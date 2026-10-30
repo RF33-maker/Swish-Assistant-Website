@@ -289,6 +289,49 @@
   padding-bottom: max(12px, env(safe-area-inset-bottom));
 }
 
+/* The iOS app: pages sit below the status bar and above the tab bar. */
+html.native-app {
+  --app-tab-bar-height: calc(52px + env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html.native-app body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: var(--app-tab-bar-height);
+}
+
+/* Keeps scrolled content and sticky headers out from under the clock. */
+html.native-app body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top);
+  z-index: 60;
+  background: #fff;
+}
+
+html.native-app.dark body::before {
+  background: #0a0a0f;
+}
+
+html.native-app .sticky.top-0 {
+  top: env(safe-area-inset-top);
+}
+
+/* On a phone the game comes first; the league's banner and tabs push it off screen. */
+html.native-app [data-game-open] .app-hide-on-game {
+  display: none;
+}
+
+html.native-app .app-tab-bar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+html.native-app .app-sheet-head {
+  padding-top: calc(1rem + env(safe-area-inset-top));
+}
+
 /* Scouting report editor. The news article editor is a ProseMirror too, but
    styles its own body (.sa-article, further down), so it's left out here. */
 .ProseMirror:not(.sa-article) {

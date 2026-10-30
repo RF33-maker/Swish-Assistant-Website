@@ -7,6 +7,7 @@ import { useGlobalSearch } from "@/hooks/useGlobalSearch"
 import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar"
 import SiteNav from "@/components/layout/SiteNav"
 import { compactLogoUrl } from "@/lib/compactLogo"
+import { isNativeApp } from "@/lib/nativeApp"
 
 /**
  * The public site header and navigation.
@@ -60,7 +61,7 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
           {hideSearch ? (
             <>
               {/* Mobile: balances the menu button so the logo sits dead centre. */}
-              <span className="lg:hidden h-10 w-10 flex-shrink-0" aria-hidden="true" />
+              {!isNativeApp && <span className="lg:hidden h-10 w-10 flex-shrink-0" aria-hidden="true" />}
               <div className="flex-1 flex justify-center">
                 <button
                   type="button"
@@ -167,7 +168,8 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
           </>
           )}
 
-          <Sheet>
+          {/* The app's More tab opens this menu instead. */}
+          {!isNativeApp && <Sheet>
             <SheetTrigger asChild>
               <button
                 type="button"
@@ -185,7 +187,7 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
               </div>
               <SiteNav inSheet />
             </SheetContent>
-          </Sheet>
+          </Sheet>}
         </div>
       </header>
     </>

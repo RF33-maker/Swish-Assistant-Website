@@ -7,6 +7,8 @@ import { Analytics } from '@vercel/analytics/react';
 import { useAnalyticsConsent } from "@/hooks/use-analytics-consent";
 import { HelmetProvider } from "react-helmet-async";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import AppTabBar from "@/components/layout/AppTabBar";
+import { isNativeApp } from "@/lib/nativeApp";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth";
@@ -176,8 +178,10 @@ function App() {
               <TooltipProvider>
                 <Toaster />
                 <Router />
+                {isNativeApp && <AppTabBar />}
                 <ConditionalAnalytics />
-                <CookieBanner />
+                {/* The app sets essential storage only, so it has nothing to ask. */}
+                {!isNativeApp && <CookieBanner />}
               </TooltipProvider>
             </AuthProvider>
           </QueryClientProvider>

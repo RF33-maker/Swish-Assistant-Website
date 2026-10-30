@@ -4065,6 +4065,7 @@ export default function LeaguePage() {
       
       <div
         className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen relative`}
+        data-game-open={activeSection === 'game' && selectedGameKey ? '' : undefined}
         style={{ '--ch-accent': readableBrand.body } as React.CSSProperties}
       >
         <div className="relative z-10">
@@ -4110,7 +4111,7 @@ export default function LeaguePage() {
           )}
 
           <section
-            className="ch-hero ch-rise h-60 sm:h-72 md:h-[21rem] bg-[#0b0e13]"
+            className="app-hide-on-game ch-hero ch-rise h-60 sm:h-72 md:h-[21rem] bg-[#0b0e13]"
             style={{
               backgroundImage: `url(${displayBannerUrl || LeagueDefaultImage})`,
               backgroundSize: "cover",
@@ -4308,7 +4309,7 @@ export default function LeaguePage() {
           )}
 
           {/* Section tabs */}
-          <div className="mt-4 md:mt-5 border-b border-[color:var(--ch-border)]">
+          <div className="app-hide-on-game mt-4 md:mt-5 border-b border-[color:var(--ch-border)]">
             <nav className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide -mx-1" aria-label="League sections">
               {([
                   {

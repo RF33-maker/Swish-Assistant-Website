@@ -9,6 +9,7 @@ import { useScores } from "@/lib/scores"
 import { useNavLeagues } from "@/lib/navLeagues"
 import { claimEntry, useMyClaim, usePendingClaimCount } from "@/lib/playerClaims"
 import { compactLogoUrl } from "@/lib/compactLogo"
+import { isNativeApp } from "@/lib/nativeApp"
 
 /**
  * The site's navigation list, rendered in two places from one source:
@@ -127,11 +128,12 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
             </>,
             "player-profile",
           )}
-          {internalLink("/coaches-hub", location.startsWith("/coaches-hub"), <>
+          {/* Coach and league tools stay on the website for the first app release. */}
+          {!isNativeApp && internalLink("/coaches-hub", location.startsWith("/coaches-hub"), <>
             <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
             Coaches Hub
           </>, "coaches-hub")}
-          {internalLink("/league-management", location.startsWith("/league-management"), <>
+          {!isNativeApp && internalLink("/league-management", location.startsWith("/league-management"), <>
             <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
             League Admin
           </>, "league-admin")}
@@ -179,6 +181,7 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
         <ThemeToggle />
       </div>
 
+      {!isNativeApp && <>
       <SectionLabel>More from Swish</SectionLabel>
       <a
         href="https://www.statsthread.co.uk"
@@ -219,6 +222,7 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
       >
         Subscribe
       </a>
+      </>}
       </div>
     </nav>
   )

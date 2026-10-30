@@ -26,6 +26,7 @@ import { InstagramFeedSection } from "@/components/InstagramFeedSection"
 import { useAuth } from "@/hooks/use-auth"
 import { useReadableTeamColor } from "@/hooks/useReadableColor"
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader"
+import { isNativeApp } from "@/lib/nativeApp";
 
 const PLATFORM_INSTAGRAM_HANDLE = "swishassistant"
 const HOSTED_LEAGUE_LOGOS = [Ballpark, NBLBE, BCB, SLB]
@@ -72,6 +73,7 @@ export default function LandingPage() {
   useEffect(() => {
     if (authLoading) return;
     if (user) return; // already logged in — don't bother them
+    if (isNativeApp) return;
     const dismissed = sessionStorage.getItem("sa_welcome_dismissed");
     if (dismissed) return;
     const t = setTimeout(() => setShowPopup(true), 2000);
