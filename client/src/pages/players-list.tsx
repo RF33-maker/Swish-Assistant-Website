@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
 import { areSamePlayer } from "@/hooks/useGlobalSearch";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
+import { isNativeApp } from "@/lib/nativeApp";
 
 const SITE_URL = "https://swishassistant.com";
 const MIN_QUERY = 2;
@@ -236,7 +237,7 @@ export default function PlayersListPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by player name"
             autoComplete="off"
-            autoFocus
+            autoFocus={!isNativeApp}
             className="ch-input w-full h-12 md:h-14 pl-12 pr-12 text-[16px] md:text-[17px] [&::-webkit-search-cancel-button]:hidden"
             data-testid="players-search"
           />

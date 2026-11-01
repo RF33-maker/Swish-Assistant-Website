@@ -1,5 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
+import { Keyboard } from "@capacitor/keyboard";
 import { Share } from "@capacitor/share";
 import { StatusBar, Style } from "@capacitor/status-bar";
 
@@ -77,6 +78,24 @@ export function installNativeApp() {
     }
     originalClick.call(this);
   };
+
+  // The app's text boxes are mostly name searches, and autocorrect turns
+  // surnames into other words: "Murtagh" becomes "Murray's". This runs on
+  // touch, because iOS has already set up the keyboard by the time of focus.
+  document.addEventListener(
+    "touchstart",
+    (e) => {
+      if (e.target instanceof HTMLInputElement) {
+        e.target.setAttribute("autocorrect", "off");
+        e.target.spellcheck = false;
+      }
+    },
+    { capture: true, passive: true },
+  );
+
+  void Keyboard.setAccessoryBarVisible({ isVisible: false });
+  void Keyboard.addListener("keyboardWillShow", () => root.classList.add("keyboard-open"));
+  void Keyboard.addListener("keyboardWillHide", () => root.classList.remove("keyboard-open"));
 
   syncStatusBar();
   new MutationObserver(syncStatusBar).observe(root, { attributes: true, attributeFilter: ["class"] });

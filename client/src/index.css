@@ -307,7 +307,7 @@ html.native-app body::before {
   position: fixed;
   inset: 0 0 auto;
   height: env(safe-area-inset-top);
-  z-index: 60;
+  z-index: 45; /* Under the menu's overlay, which should dim this too. */
   background: #fff;
 }
 
@@ -326,6 +326,14 @@ html.native-app [data-game-open] .app-hide-on-game {
 
 html.native-app .app-tab-bar {
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+html.native-app.keyboard-open .app-tab-bar {
+  display: none;
+}
+
+html.native-app.keyboard-open body {
+  padding-bottom: 0;
 }
 
 html.native-app .app-sheet-head {

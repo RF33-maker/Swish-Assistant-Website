@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useLocation } from "wouter"
 import { App as CapacitorApp } from "@capacitor/app"
 import { Home, Menu, Newspaper, Radio, Users } from "lucide-react"
@@ -40,6 +40,40 @@ export default function AppTabBar() {
       void listener.then((l) => l.remove())
     }
   }, [setLocation])
+
+  // A new screen starts at the top; going back keeps the place you left.
+  const wentBack = useRef(false)
+  useEffect(() => {
+    const onPop = () => {
+      wentBack.current = true
+    }
+    window.addEventListener("popstate", onPop)
+    return () => window.removeEventListener("popstate", onPop)
+  }, [])
+  useEffect(() => {
+    if (!wentBack.current) window.scrollTo(0, 0)
+    wentBack.current = false
+  }, [location])
+
+  // An iPhone has no back button, so a swipe in from the left edge goes back.
+  useEffect(() => {
+    let start: { x: number; y: number } | null = null
+    const onStart = (e: TouchEvent) => {
+      const touch = e.touches[0]
+      start = e.touches.length === 1 && touch.clientX < 24 ? { x: touch.clientX, y: touch.clientY } : null
+    }
+    const onEnd = (e: TouchEvent) => {
+      const touch = e.changedTouches[0]
+      if (start && touch.clientX - start.x > 80 && Math.abs(touch.clientY - start.y) < 60) history.back()
+      start = null
+    }
+    window.addEventListener("touchstart", onStart, { passive: true })
+    window.addEventListener("touchend", onEnd, { passive: true })
+    return () => {
+      window.removeEventListener("touchstart", onStart)
+      window.removeEventListener("touchend", onEnd)
+    }
+  }, [])
 
   return (
     <nav
