@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useLocation } from "wouter"
 import { App as CapacitorApp } from "@capacitor/app"
-import { Home, Menu, Newspaper, Radio, Users } from "lucide-react"
+import { Home, Menu, Newspaper, Radio, Sparkles } from "lucide-react"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import SiteNav from "@/components/layout/SiteNav"
 import SwishLogo from "@/assets/Swish Assistant Logo.png"
@@ -87,8 +87,10 @@ export default function AppTabBar() {
         <Radio className="h-5 w-5" aria-hidden="true" />
         {liveCount > 0 && <span className="absolute top-1.5 ml-6 h-2 w-2 rounded-full bg-red-500" aria-label={`${liveCount} live`} />}
       </Tab>
-      <Tab href="/players" active={location.startsWith("/player")} label="Players">
-        <Users className="h-5 w-5" aria-hidden="true" />
+      {/* Ask Swish keeps the scope of the page you were on, so Ask from a
+          game page asks about that game. Players lives under More. */}
+      <Tab href="/ask" active={location.startsWith("/ask")} label="Ask">
+        <Sparkles className="h-5 w-5" aria-hidden="true" />
       </Tab>
       <Tab href="/news" active={location.startsWith("/news")} label="News">
         <Newspaper className="h-5 w-5" aria-hidden="true" />

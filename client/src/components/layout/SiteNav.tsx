@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
-import { Home, Radio, Newspaper, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard } from "lucide-react"
+import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard } from "lucide-react"
 import { SheetClose } from "@/components/ui/sheet"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import StatsThreadLogo from "@/assets/statsthread-logo.svg"
@@ -80,6 +80,11 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
         <Radio className="h-4 w-4 shrink-0" aria-hidden="true" />
         Scores
         {liveCount > 0 && <LiveCount count={liveCount} />}
+      </>)}
+      {/* The app's tab bar gives its Players slot to Ask Swish, so Players moves here. */}
+      {isNativeApp && internalLink("/players", location.startsWith("/player"), <>
+        <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+        Players
       </>)}
       {internalLink("/news", location.startsWith("/news"), <>
         <Newspaper className="h-4 w-4 shrink-0" aria-hidden="true" />
