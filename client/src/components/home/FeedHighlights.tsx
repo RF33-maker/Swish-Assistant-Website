@@ -1,14 +1,13 @@
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { tidyTeamNames, useFeed, type FeedPost } from "@/lib/feed";
+import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, useFeed, type FeedPost } from "@/lib/feed";
 import { withoutSeason } from "@/lib/leagueKeys";
 import { TeamLogo } from "@/components/TeamLogo";
 import SectionHeader from "@/components/home/SectionHeader";
 
 /** The app's Home: the latest three posts from your Following feed, with a way into the Feed tab. */
 
-const kindLabel: Record<FeedPost["kind"], string> = { final: "Final", performance: "Big game", streak: "Win streak", hot: "On a run", preview: "Preview", news: "News" };
 
 export default function FeedHighlights() {
   const { user } = useAuth();

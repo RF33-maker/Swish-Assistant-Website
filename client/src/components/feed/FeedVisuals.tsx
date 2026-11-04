@@ -481,6 +481,115 @@ function PreviewVisual({ v }: { v: Extract<FeedVisual, { type: "preview" }> }) {
   );
 }
 
+// ── Season boards ──────────────────────────────────────────────────────────
+
+const one1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+
+function OnOffBoard({ v }: { v: Extract<FeedVisual, { type: "onoff" }> }) {
+  const [top, ...rest] = v.players;
+  const max = Math.max(Math.abs(top.on), Math.abs(top.off), 1);
+  const bar = (label: string, value: number) => (
+    <div className="flex items-center gap-3">
+      <div className="w-16 text-[12px] text-[color:var(--ch-text-2)]">{label}</div>
+      <div className="flex-1 h-6 relative">
+        <div
+          className="absolute inset-y-0 left-0 rounded-md"
+          style={{ width: `${Math.max(4, (Math.abs(value) / max) * 100)}%`, background: value >= 0 ? "var(--ch-win)" : "var(--ch-loss)", opacity: 0.85 }}
+        />
+      </div>
+      <div className={`w-12 text-right ch-display text-[18px] tabular-nums ${value >= 0 ? "text-[color:var(--ch-win)]" : "text-[color:var(--ch-loss)]"}`}>{signed(Math.round(value * 10) / 10)}</div>
+    </div>
+  );
+  return (
+    <Panel className="space-y-3">
+      <Kicker>Net rating per 100 possessions</Kicker>
+      <div className="flex items-center gap-2 text-[15px] font-bold text-[color:var(--ch-text)]">
+        {top.team && <TeamLogo teamName={top.team} leagueId={v.leagueId} size="xs" />}
+        {top.name}
+        <span className="font-normal text-[13px] text-[color:var(--ch-muted)]">· {top.minutes} min</span>
+      </div>
+      {bar("On court", top.on)}
+      {bar("Off court", top.off)}
+      {rest.length > 0 && (
+        <div className="pt-3 border-t border-[color:var(--ch-border)] space-y-1.5">
+          <div className="text-[11px] text-[color:var(--ch-muted)]">Next biggest swings among the busiest players</div>
+          {rest.map((p) => (
+            <div key={p.playerId} className="flex items-center gap-2 text-[13px]">
+              {p.team ? <TeamLogo teamName={p.team} leagueId={v.leagueId} size="xs" /> : <span className="w-5" />}
+              <span className="flex-1 min-w-0 truncate text-[color:var(--ch-text)]">{p.name}</span>
+              <span className={`tabular-nums font-semibold ${p.on - p.off >= 0 ? "text-[color:var(--ch-win)]" : "text-[color:var(--ch-loss)]"}`}>{signed(Math.round((p.on - p.off) * 10) / 10)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function LandscapeSlide({ v }: { v: Extract<FeedVisual, { type: "landscape" }> }) {
+  const xs = v.teams.map((t) => t.oppg), ys = v.teams.map((t) => t.ppg);
+  const pad = 3;
+  const [xMin, xMax] = [Math.min(...xs) - pad, Math.max(...xs) + pad];
+  const [yMin, yMax] = [Math.min(...ys) - pad, Math.max(...ys) + pad];
+  const avg = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+  // Fewer points allowed is better, so defence runs right to left: the best teams sit top right.
+  const left = (oppg: number) => ((xMax - oppg) / (xMax - xMin)) * 100;
+  const top = (ppg: number) => ((yMax - ppg) / (yMax - yMin)) * 100;
+  const corner = "absolute text-[10px] uppercase tracking-[0.1em] text-[color:var(--ch-muted)]";
+  return (
+    <Panel className="!p-3">
+      <div className="px-1 pb-2"><Kicker>Points scored v allowed, per game</Kicker></div>
+      <div className="relative w-full aspect-[4/3] rounded-lg border border-[color:var(--ch-border)] overflow-hidden">
+        <div className="absolute inset-y-0 border-l border-dashed border-[color:var(--ch-border-strong)]" style={{ left: `${left(avg(xs))}%` }} />
+        <div className="absolute inset-x-0 border-t border-dashed border-[color:var(--ch-border-strong)]" style={{ top: `${top(avg(ys))}%` }} />
+        <span className={`${corner} top-1.5 right-2`}>Good both ends</span>
+        <span className={`${corner} top-1.5 left-2`}>Shootouts</span>
+        <span className={`${corner} bottom-1.5 right-2`}>Grind it out</span>
+        <span className={`${corner} bottom-1.5 left-2`}>Work to do</span>
+        {v.teams.map((t) => (
+          <div
+            key={t.team}
+            className="absolute -translate-x-1/2 -translate-y-1/2"
+            style={{ left: `${Math.min(94, Math.max(6, left(t.oppg)))}%`, top: `${Math.min(92, Math.max(8, top(t.ppg)))}%` }}
+            title={`${clubDisplayName(t.team)}: ${one1(t.ppg)} scored, ${one1(t.oppg)} allowed`}
+          >
+            <TeamLogo teamName={t.team} leagueId={v.leagueId} size="xs" />
+            <span className="sr-only">{clubDisplayName(t.team)}: {one1(t.ppg)} scored, {one1(t.oppg)} allowed</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-1.5 px-1 flex justify-between text-[11px] text-[color:var(--ch-muted)]">
+        <span>← More allowed</span>
+        <span>Fewer allowed →</span>
+      </div>
+    </Panel>
+  );
+}
+
+const LEADER_LABEL: Record<string, string> = { pts: "Points", reb: "Rebounds", ast: "Assists", tpm: "Threes", stl: "Steals" };
+
+function LeadersSlide({ v }: { v: Extract<FeedVisual, { type: "leaders" }> }) {
+  const max = Math.max(...v.rows.map((r) => r.value), 0.1);
+  return (
+    <Panel className="space-y-2.5">
+      <Kicker>{LEADER_LABEL[v.stat]} per game</Kicker>
+      {v.rows.map((r, i) => (
+        <div key={`${r.name}-${r.team}`} className="grid grid-cols-[1rem_1.25rem_1fr_2.75rem] items-center gap-2">
+          <span className={`text-[12px] tabular-nums ${i === 0 ? "font-bold text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}`}>{i + 1}</span>
+          <TeamLogo teamName={r.team} leagueId={v.leagueId} size="xs" />
+          <div className="min-w-0">
+            <div className={`truncate text-[14px] ${i === 0 ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text)]"}`}>{r.name}</div>
+            <div className="mt-1 h-1.5 rounded-full bg-[color:var(--ch-border)]">
+              <div className="h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: i === 0 ? "var(--ch-accent)" : "var(--ch-border-strong)" }} />
+            </div>
+          </div>
+          <span className="text-right ch-display text-[18px] tabular-nums text-[color:var(--ch-text)]">{one1(r.value)}</span>
+        </div>
+      ))}
+    </Panel>
+  );
+}
+
 function FinalVisual({ v }: { v: Extract<FeedVisual, { type: "final" }> }) {
   const [ref, seen] = useInView<HTMLDivElement>();
   const { data: onOff } = useOnOff(v, seen);
@@ -515,5 +624,11 @@ export function FeedVisualView({ visual }: { visual: FeedVisual }) {
       return <HotSlide v={visual} />;
     case "preview":
       return <PreviewVisual v={visual} />;
+    case "onoff":
+      return <OnOffBoard v={visual} />;
+    case "landscape":
+      return <LandscapeSlide v={visual} />;
+    case "leaders":
+      return <LeadersSlide v={visual} />;
   }
 }

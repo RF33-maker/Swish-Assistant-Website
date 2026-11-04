@@ -7,7 +7,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
 import { FeedVisualView } from "@/components/feed/FeedVisuals";
-import { tidyTeamNames, useFeed, useFeedLikes, useToggleLike, type FeedLeague, type FeedMode, type FeedPost } from "@/lib/feed";
+import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
+import { clubDisplayName } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
 
 /**
@@ -131,13 +132,63 @@ function shortAgo(at: string) {
   return `${Math.round(mins / 1440)}d`;
 }
 
-const kindLabel: Record<FeedPost["kind"], string> = { final: "Final", performance: "Big game", streak: "Win streak", hot: "On a run", preview: "Preview", news: "News" };
 
 /** "Fri 19:30" — match times are UK wall-clock, stored as UTC. */
 const tipOff = (at: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at)).replace(",", "");
 
-function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void }) {
+/**
+ * "Who wins?" under a preview: two buttons, then once you've picked (or the
+ * game has started) the split, with yours marked. You can change it until tip-off.
+ */
+function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | undefined; onPick: (side: PickSide) => void }) {
+  if (post.visual?.type !== "preview") return null;
+  const [home, away] = [post.visual.home.team, post.visual.away.team];
+  const open = Date.parse(post.at) > Date.now();
+  const mine = state?.mine ?? null;
+  const total = (state?.home ?? 0) + (state?.away ?? 0);
+  const reveal = !!mine || !open;
+  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+  const side = (s: PickSide, team: string) => {
+    const n = state?.[s] ?? 0;
+    const chosen = mine === s;
+    return (
+      <button
+        key={s}
+        type="button"
+        disabled={!open}
+        onClick={() => onPick(s)}
+        aria-pressed={chosen}
+        className={`relative flex-1 min-w-0 overflow-hidden rounded-xl border px-3 py-2 text-left text-[13px] leading-tight font-semibold transition-colors ${
+          chosen ? "border-[color:var(--ch-accent)] text-[color:var(--ch-text)]" : "border-[color:var(--ch-border)] text-[color:var(--ch-text-2)]"
+        }`}
+      >
+        {reveal && (
+          <span
+            className="absolute inset-y-0 left-0 transition-[width] duration-500"
+            style={{ width: `${pct(n)}%`, background: chosen ? "color-mix(in srgb, var(--ch-accent) 22%, transparent)" : "color-mix(in srgb, var(--ch-text) 8%, transparent)" }}
+            aria-hidden="true"
+          />
+        )}
+        <span className="relative flex h-full items-center justify-between gap-2">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{clubDisplayName(team)}</span>
+          {reveal && <span className="shrink-0 tabular-nums">{pct(n)}%</span>}
+        </span>
+      </button>
+    );
+  };
+  return (
+    <div className="mt-3">
+      <div className="mb-1.5 text-[12px] text-[color:var(--ch-muted)]">
+        {open ? (mine ? "Your pick is in. You can change it until tip-off." : "Who wins? Pick to see how everyone else called it.") : "Picks are closed."}
+        {reveal && total > 0 ? ` ${total.toLocaleString("en-GB")} ${total === 1 ? "pick" : "picks"}.` : ""}
+      </div>
+      <div className="flex gap-2">{side("home", home)}{side("away", away)}</div>
+    </div>
+  );
+}
+
+function Post({ post, like, onLike, pick, onPick }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void; pick?: PickState; onPick?: (side: PickSide) => void }) {
   const ago = post.kind === "preview" ? tipOff(post.at) : shortAgo(post.at);
   return (
     <article className="py-4 flex gap-3">
@@ -170,6 +221,7 @@ function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; m
             <img src={post.imageUrl} alt="" loading="lazy" className="mt-3 w-full aspect-[16/9] object-cover rounded-lg" />
           )}
         </Link>
+        {post.kind === "preview" && onPick && <PickBar post={post} state={pick} onPick={onPick} />}
         {post.visual && (
           <div className="mt-3">
             <FeedVisualView visual={post.visual} />
@@ -206,6 +258,16 @@ export default function FeedPage() {
   const keys = useMemo(() => visible.map((p) => p.key), [visible]);
   const { data: likes } = useFeedLikes(keys);
   const toggleLike = useToggleLike(keys);
+  const previewKeys = useMemo(() => visible.filter((p) => p.kind === "preview").map((p) => p.key), [visible]);
+  const { data: picks } = useFeedPicks(previewKeys);
+  const setPick = useSetPick(previewKeys);
+  const onPick = (key: string, side: PickSide) => {
+    if (!user) {
+      toast({ title: "Log in to pick a winner" });
+      return;
+    }
+    setPick.mutate({ postKey: key, pick: side });
+  };
 
 
   const onLike = (key: string) => {
@@ -257,7 +319,7 @@ export default function FeedPage() {
           {(mode !== "following" || user) &&
             visible.map((p) => (
               <div key={p.key}>
-                <Post post={p} like={likes?.[p.key]} onLike={() => onLike(p.key)} />
+                <Post post={p} like={likes?.[p.key]} onLike={() => onLike(p.key)} pick={picks?.[p.key]} onPick={(side) => onPick(p.key, side)} />
               </div>
             ))}
         </div>

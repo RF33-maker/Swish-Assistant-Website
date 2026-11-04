@@ -33,7 +33,16 @@ export function tidyTeamNames(text: string): string {
 
 const WINDOW_DAYS = 10;
 
-export type FeedPostKind = "final" | "performance" | "streak" | "hot" | "preview" | "news";
+export type FeedPostKind = "final" | "performance" | "streak" | "hot" | "preview" | "onoff" | "landscape" | "leaders" | "news";
+
+/** Each kind's label in a post's header, unless the post has its own badge. */
+export const FEED_KIND_LABEL: Record<FeedPostKind, string> = {
+  final: "Final", performance: "Big game", streak: "Win streak", hot: "On a run", preview: "Preview",
+  onoff: "On/off", landscape: "League landscape", leaders: "Leaders", news: "News",
+};
+
+/** The stat a leaders post ranks, rotating round by round. */
+export type LeaderStat = "pts" | "reb" | "ast" | "tpm" | "stl";
 
 /** How many days ahead upcoming games are previewed. */
 const PREVIEW_DAYS = 4;
@@ -69,7 +78,10 @@ export type FeedVisual =
   | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine }
   | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string; leagueId: string }> }
   | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> }
-  | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null };
+  | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null }
+  | { type: "onoff"; leagueId: string; players: Array<{ playerId: string; name: string; team: string; on: number; off: number; minutes: number }> }
+  | { type: "landscape"; leagueId: string; teams: Array<{ team: string; ppg: number; oppg: number; games: number }> }
+  | { type: "leaders"; leagueId: string; stat: LeaderStat; rows: Array<{ name: string; team: string; value: number; games: number; playerId: string | null }> };
 
 export interface FeedPost {
   key: string;
@@ -624,6 +636,159 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     posts.push(...previews);
   }
 
+  // Season boards, one of each per league per round: on/off for its busiest
+  // players, the league landscape, and a category's leaders.
+  const played = Array.from(new Set(senior.map((g) => g.league_id)));
+  if (played.length) {
+    const latestIn = new Map<string, string>();
+    for (const g of senior) if (!latestIn.has(g.league_id) || g.matchtime > latestIn.get(g.league_id)!) latestIn.set(g.league_id, g.matchtime);
+    const signedN = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${n1(Math.abs(v))}`;
+    type OnOffRow = { league_id: string; player_id: string; player_name: string; games: number; on_secs: number; on_nrtg: number; off_nrtg: number; nrtg_diff: number };
+    type LeaderRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null; avg_tpm: number | null; avg_stl: number | null };
+    const [onOffRows, leaderRows] = await Promise.all([
+      allRows<OnOffRow>((a, b) =>
+        supabase
+          .from("player_on_off_season")
+          .select("league_id, player_id, player_name, games, on_secs, on_nrtg, off_nrtg, nrtg_diff")
+          .in("league_id", played)
+          .eq("qualified", true)
+          .order("on_secs", { ascending: false })
+          .range(a, b), 2),
+      allRows<LeaderRow>((a, b) =>
+        supabase
+          .from("v_player_season_averages")
+          .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast, avg_tpm, avg_stl")
+          .in("league_id", played)
+          .gte("games_played", 3)
+          .order("avg_pts", { ascending: false })
+          .range(a, b), 5),
+    ]);
+
+    // On/off: of each league's ten busiest players, the five whose team is most better with them on court.
+    const onOffPick = new Map<string, OnOffRow[]>();
+    for (const leagueId of played) {
+      const busiest = onOffRows.filter((r) => r.league_id === leagueId && r.games >= 3).slice(0, 10);
+      const best = [...busiest].sort((a, b) => Number(b.nrtg_diff) - Number(a.nrtg_diff)).slice(0, 5);
+      if (best.length >= 3 && Number(best[0].nrtg_diff) > 0) onOffPick.set(leagueId, best);
+    }
+    const onOffIds = Array.from(onOffPick.values()).flat().map((r) => r.player_id);
+    const { data: onOffTeams } = onOffIds.length
+      ? await supabase.from("player_stats").select("player_id, team_name, league_id").in("player_id", onOffIds).in("league_id", played).limit(2000)
+      : { data: [] as Array<{ player_id: string; team_name: string; league_id: string }> };
+    const teamOf = (playerId: string, leagueId: string) => (onOffTeams ?? []).find((r) => r.player_id === playerId && r.league_id === leagueId)?.team_name ?? "";
+
+    const STATS: Array<{ stat: LeaderStat; label: string; unit: string; col: keyof LeaderRow }> = [
+      { stat: "pts", label: "scoring", unit: "points", col: "avg_pts" },
+      { stat: "reb", label: "rebounding", unit: "rebounds", col: "avg_reb" },
+      { stat: "ast", label: "assists", unit: "assists", col: "avg_ast" },
+      { stat: "tpm", label: "threes", unit: "threes", col: "avg_tpm" },
+      { stat: "stl", label: "steals", unit: "steals", col: "avg_stl" },
+    ];
+
+    played.forEach((leagueId, li) => {
+      const comp = compById.get(leagueId);
+      const at = latestIn.get(leagueId)!;
+      const round = at.slice(0, 10);
+      const where = comp ? withoutSeason(comp.name) : "the league";
+      const base = {
+        at,
+        leagueKey: leagueKeyOf(comp),
+        leagueId,
+        competition: comp?.name ?? null,
+        imageUrl: null,
+        href: comp ? `/competition/${comp.slug}` : "/feed",
+      };
+
+      const onOff = onOffPick.get(leagueId);
+      if (onOff) {
+        const top = onOff[0];
+        const team = teamOf(top.player_id, leagueId);
+        const minutes = Math.round(Number(top.on_secs) / 60);
+        posts.push({
+          ...base,
+          key: `onoff:${leagueId}:${round}`,
+          kind: "onoff",
+          teams: team ? [team] : [],
+          playerIds: [top.player_id],
+          headline: `${top.player_name}: ${signedN(Number(top.nrtg_diff))} on/off`,
+          body:
+            `${team || "Their team"} are ${n1(Number(top.nrtg_diff))} points per 100 possessions better with ${top.player_name} on the court this season: ` +
+            `${signedN(Number(top.on_nrtg))} with, ${signedN(Number(top.off_nrtg))} without, over ${minutes} minutes. The biggest swing among ${where}'s ten busiest players.`,
+          badge: "On/off",
+          weight: 3,
+          href: `/player/${top.player_id}`,
+          team: team || null,
+          visual: {
+            type: "onoff",
+            leagueId,
+            players: onOff.map((r) => ({ playerId: r.player_id, name: r.player_name, team: teamOf(r.player_id, leagueId), on: Number(r.on_nrtg), off: Number(r.off_nrtg), minutes: Math.round(Number(r.on_secs) / 60) })),
+          },
+        });
+      }
+
+      // Landscape: every team's points scored against points allowed, three games or more.
+      const sideRows = new Map<string, { for: number; against: number; games: number }>();
+      for (const g of seasonGames) {
+        if (g.league_id !== leagueId) continue;
+        const pair = seasonSides.get(g.game_key) ?? [];
+        if (pair.length !== 2) continue;
+        for (const [me, them] of [[pair[0], pair[1]], [pair[1], pair[0]]]) {
+          const key = Array.from(sideRows.keys()).find((k) => isSameTeam(k, me.name)) ?? me.name;
+          const row = sideRows.get(key) ?? { for: 0, against: 0, games: 0 };
+          row.for += me.pts; row.against += them.pts; row.games += 1;
+          sideRows.set(key, row);
+        }
+      }
+      const land = Array.from(sideRows.entries())
+        .filter(([, r]) => r.games >= 3)
+        .map(([team, r]) => ({ team, ppg: r.for / r.games, oppg: r.against / r.games, games: r.games }));
+      if (land.length >= 6) {
+        const attack = [...land].sort((a, b) => b.ppg - a.ppg)[0];
+        const defence = [...land].sort((a, b) => a.oppg - b.oppg)[0];
+        const margin = [...land].sort((a, b) => b.ppg - b.oppg - (a.ppg - a.oppg))[0];
+        posts.push({
+          ...base,
+          key: `landscape:${leagueId}:${round}`,
+          kind: "landscape",
+          teams: [],
+          playerIds: [],
+          headline: `${where}: the landscape`,
+          body:
+            `Best attack: ${attack.team} (${n1(attack.ppg)} a game). Best defence: ${defence.team} (${n1(defence.oppg)} allowed). ` +
+            `Biggest margin: ${margin.team} (${signedN(margin.ppg - margin.oppg)}). Top right is where you want to be.`,
+          badge: "League landscape",
+          weight: 3,
+          team: null,
+          visual: { type: "landscape", leagueId, teams: land },
+        });
+      }
+
+      // Leaders: one category per round, rotating, for players with three games or more.
+      const day = Math.floor(Date.parse(round) / 86_400_000);
+      const pick = STATS[(day + li) % STATS.length];
+      const rows = leaderRows
+        .filter((r) => r.league_id === leagueId && r[pick.col] != null)
+        .sort((a, b) => Number(b[pick.col]) - Number(a[pick.col]))
+        .slice(0, 5);
+      if (rows.length >= 3 && Number(rows[0][pick.col]) > 0) {
+        const v = (r: LeaderRow) => Number(r[pick.col]);
+        posts.push({
+          ...base,
+          key: `leaders:${leagueId}:${pick.stat}:${round}`,
+          kind: "leaders",
+          teams: [rows[0].team_name],
+          playerIds: [],
+          headline: `${where} leaders: ${pick.label}`,
+          body: `${rows[0].player_name} leads with ${n1(v(rows[0]))} ${pick.unit} a game, ahead of ${rows[1].player_name} (${n1(v(rows[1]))}) and ${rows[2].player_name} (${n1(v(rows[2]))}).`,
+          badge: "Leaders",
+          weight: 3,
+          team: rows[0].team_name,
+          visual: { type: "leaders", leagueId, stat: pick.stat, rows: rows.map((r) => ({ name: r.player_name, team: r.team_name, value: v(r), games: r.games_played, playerId: null })) },
+        });
+      }
+    });
+  }
+
   for (const a of articles ?? []) {
     const tags = (a.news_article_tags ?? []) as Array<{ kind: string; key: string; label: string }>;
     const leagueTag = tags.find((t) => t.kind === "league");
@@ -773,6 +938,68 @@ export function useToggleLike(postKeys: string[]) {
       queryClient.setQueryData<Record<string, LikeState>>(key, (all = {}) => {
         const cur = all[postKey] ?? { count: 0, mine: false };
         return { ...all, [postKey]: { count: Math.max(0, cur.count + (liked ? -1 : 1)), mine: !liked } };
+      });
+      return { previous };
+    },
+    onError: (_e, _v, context) => queryClient.setQueryData(key, context?.previous),
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
+
+// ── Pick the winner (public.feed_picks, supabase/migrations/20261107_feed_picks.sql) ──
+
+export type PickSide = "home" | "away";
+export interface PickState { home: number; away: number; mine: PickSide | null }
+
+const picksKey = (userId: string | undefined, keys: string[]) => ["feed-picks", userId ?? null, keys.join("|")] as const;
+
+/** The home/away split for these previews, and the signed-in user's own pick. */
+export function useFeedPicks(postKeys: string[]) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: picksKey(user?.id, postKeys),
+    enabled: postKeys.length > 0,
+    staleTime: 30 * 1000,
+    queryFn: async (): Promise<Record<string, PickState>> => {
+      const [{ data: counts }, mineRes] = await Promise.all([
+        supabase.rpc("feed_pick_counts", { keys: postKeys }),
+        user
+          ? supabase.from("feed_picks").select("post_key, pick").in("post_key", postKeys)
+          : Promise.resolve({ data: [] as Array<{ post_key: string; pick: PickSide }> }),
+      ]);
+      const mine = new Map((mineRes.data ?? []).map((r) => [r.post_key, r.pick as PickSide]));
+      const out: Record<string, PickState> = {};
+      for (const k of postKeys) out[k] = { home: 0, away: 0, mine: mine.get(k) ?? null };
+      for (const row of (counts ?? []) as Array<{ post_key: string; home: number; away: number }>) {
+        out[row.post_key] = { home: Number(row.home), away: Number(row.away), mine: mine.get(row.post_key) ?? null };
+      }
+      return out;
+    },
+  });
+}
+
+/** Makes or changes a pick, showing it straight away and undoing that if the save fails. */
+export function useSetPick(postKeys: string[]) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const key = picksKey(user?.id, postKeys);
+  return useMutation({
+    mutationFn: async ({ postKey, pick }: { postKey: string; pick: PickSide }) => {
+      if (!user) throw new Error("Sign in to pick a winner");
+      const { error } = await supabase
+        .from("feed_picks")
+        .upsert({ post_key: postKey, user_id: user.id, pick, updated_at: new Date().toISOString() }, { onConflict: "post_key,user_id" });
+      if (error) throw error;
+    },
+    onMutate: async ({ postKey, pick }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<Record<string, PickState>>(key);
+      queryClient.setQueryData<Record<string, PickState>>(key, (all = {}) => {
+        const cur = all[postKey] ?? { home: 0, away: 0, mine: null };
+        const next = { ...cur, mine: pick };
+        if (cur.mine) next[cur.mine] = Math.max(0, next[cur.mine] - 1);
+        next[pick] += 1;
+        return { ...all, [postKey]: next };
       });
       return { previous };
     },
