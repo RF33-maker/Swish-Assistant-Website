@@ -228,7 +228,7 @@ function ShotSlide({ v, shots }: { v: Extract<FeedVisual, { type: "performance" 
   );
 }
 
-type CardPhoto = { photo: string; focusY: number; logo: string | null };
+type CardPhoto = { photo: string; logo: string | null };
 
 function useCardPhoto(v: Extract<FeedVisual, { type: "performance" }>, enabled: boolean) {
   return useQuery({
@@ -236,10 +236,10 @@ function useCardPhoto(v: Extract<FeedVisual, { type: "performance" }>, enabled: 
     enabled,
     staleTime: Infinity,
     queryFn: async (): Promise<CardPhoto | null> => {
-      const { data: player } = await supabase.from("players").select("photo_path, photo_focus_y").eq("id", v.playerId).maybeSingle();
+      const { data: player } = await supabase.from("players").select("photo_path").eq("id", v.playerId).maybeSingle();
       if (!player?.photo_path) return null;
       const logo = await getTeamLogoCached({ leagueId: v.leagueId, teamName: v.team }).catch(() => null);
-      return { photo: playerPhotoUrl(player.photo_path), focusY: player.photo_focus_y ?? 50, logo };
+      return { photo: playerPhotoUrl(player.photo_path), logo };
     },
   });
 }
@@ -275,7 +275,10 @@ function CardSlide({ v, photo }: { v: Extract<FeedVisual, { type: "performance" 
               home_score: l.teamScore ?? 0, away_score: l.oppScore ?? 0, didWin: (l.teamScore ?? 0) > (l.oppScore ?? 0),
               home_logo_url: photo.logo ?? undefined,
               background_photo_url: photo.photo, photo_url: photo.photo,
-              photo_focus_y: photo.focusY, photo_zoom: 1, photo_position_x: 50, photo_position_y: photo.focusY,
+              // The card fits the whole photo and treats position as a shift of up to
+              // 35% of the canvas. A player's saved focus is a crop point for profile
+              // frames (often 0 or 100), so passing it here slid photos off the card.
+              photo_zoom: 1, photo_position_x: 50, photo_position_y: 50,
             }}
           />
         </div>
