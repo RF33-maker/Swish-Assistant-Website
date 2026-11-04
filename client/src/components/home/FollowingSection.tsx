@@ -9,7 +9,7 @@ import { useMyClaim } from "@/lib/playerClaims";
 import { formatTipOff, liveLabel, useScores, type ScoreGame } from "@/lib/scores";
 import { TeamLogo } from "@/components/TeamLogo";
 import SectionHeader from "@/components/home/SectionHeader";
-import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
+import { clubDisplayName, clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
 
 /**
@@ -94,20 +94,21 @@ function usePlayerIdentity(playerId: string | undefined) {
   });
 }
 
+/** One followed player or team: a card in a row you swipe through. */
 function Row({ href, image, title, detail, accent }: { href: string; image: ReactNode; title: string; detail: ReactNode; accent?: boolean }) {
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 py-3 border-b border-[color:var(--ch-border)] last:border-b-0 ${accent ? "text-orange-600 dark:text-orange-400" : ""}`}
+      className={`snap-start shrink-0 w-[240px] flex flex-col gap-2.5 rounded-2xl border bg-[color:var(--ch-surface)] dark:bg-[color:var(--ch-bg)] p-3.5 ${accent ? "border-orange-400/60" : "border-[color:var(--ch-border)]"}`}
     >
-      <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-black/5 flex items-center justify-center">
-        {image}
+      <span className="flex items-center gap-2.5">
+        <span className="h-11 w-11 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-black/5 flex items-center justify-center">
+          {image}
+        </span>
+        <span className={`min-w-0 flex-1 line-clamp-2 leading-tight font-semibold ${accent ? "text-orange-600 dark:text-orange-400" : "text-[color:var(--ch-text)]"}`}>{title}</span>
+        <ChevronRight className="h-4 w-4 shrink-0 opacity-40" aria-hidden="true" />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate font-semibold text-[color:var(--ch-text)]">{title}</span>
-        <span className="block truncate text-[13px] text-[color:var(--ch-text-2)]">{detail}</span>
-      </span>
-      <ChevronRight className="h-4 w-4 shrink-0 opacity-40" aria-hidden="true" />
+      <span className="text-[13px] leading-snug text-[color:var(--ch-text-2)]">{detail}</span>
     </Link>
   );
 }
@@ -124,7 +125,7 @@ function PlayerPhoto({ follow }: { follow: Pick<Follow, "label" | "image_url"> }
 function latestDetail(game: LatestGame | null | undefined, loading: boolean): ReactNode {
   if (loading) return "Loading last game…";
   if (!game) return "No games yet this season";
-  return [game.line, game.opponent && `vs ${game.opponent}`, game.result, game.date && shortDate(game.date)]
+  return [game.line, game.opponent && `vs ${clubDisplayName(game.opponent)}`, game.result, game.date && shortDate(game.date)]
     .filter(Boolean)
     .join(" · ");
 }
@@ -141,11 +142,13 @@ function PlayerRow({ follow }: { follow: Follow }) {
   );
 }
 
+/** Whether a schedule's team name is this followed team ("X" and "X Senior Men I" are the same club). */
+const isOurs = (follow: Follow, team: string) => team === follow.label || clubSlug(team) === follow.key || isSameTeam(team, follow.label);
+
 /** A team's live game, else its next tip-off, else its latest result, from the week of scores the home page already loads. */
 function teamGame(follow: Follow, scores: ReturnType<typeof useScores>["data"]): { game: ScoreGame; state: "live" | "next" | "result" } | null {
   if (!scores) return null;
-  const plays = (g: ScoreGame) =>
-    [g.home_team, g.away_team].some((t) => t === follow.label || clubSlug(t) === follow.key);
+  const plays = (g: ScoreGame) => [g.home_team, g.away_team].some((t) => isOurs(follow, t));
   const live = scores.live.find(plays);
   if (live) return { game: live, state: "live" };
   const next = scores.upcoming.days.flatMap((d) => d.games).find(plays);
@@ -161,10 +164,10 @@ function TeamRow({ follow, scores }: { follow: Follow; scores: ReturnType<typeof
   if (found) {
     const { game, state } = found;
     href = `/game/${encodeURIComponent(game.game_key)}`;
-    const matchup = `${game.home_team} ${game.home_score ?? ""}–${game.away_score ?? ""} ${game.away_team}`;
+    const matchup = `${clubDisplayName(game.home_team)} ${game.home_score ?? ""}–${game.away_score ?? ""} ${clubDisplayName(game.away_team)}`;
     detail =
       state === "live" ? <><span className="font-semibold text-red-600 dark:text-red-400">{liveLabel(game.status)}</span> · {matchup}</>
-      : state === "next" ? `Next: vs ${game.home_team === follow.label ? game.away_team : game.home_team} · ${shortDate(game.match_time)} ${formatTipOff(game.match_time)}`
+      : state === "next" ? `Next: vs ${clubDisplayName(isOurs(follow, game.home_team) ? game.away_team : game.home_team)} · ${shortDate(game.match_time)} ${formatTipOff(game.match_time)}`
       : `Final · ${matchup}`;
   }
   return (
@@ -221,10 +224,16 @@ export default function FollowingSection() {
           </div>
         </div>
       ) : (
-        <div className="mt-2">
-          {approvedClaim && <MyLatestGame playerId={approvedClaim.player_id} name={approvedClaim.player_name} />}
-          {teams.map((f) => <TeamRow key={f.id} follow={f} scores={scores} />)}
-          {players.map((f) => <PlayerRow key={f.id} follow={f} />)}
+        <div className="mt-3">
+          {(approvedClaim || teams.length > 0 || players.length > 0) && (
+            <div className="-mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x snap-mandatory scroll-px-5">
+              <div className="flex gap-3 w-max pb-1">
+                {approvedClaim && <MyLatestGame playerId={approvedClaim.player_id} name={approvedClaim.player_name} />}
+                {teams.map((f) => <TeamRow key={f.id} follow={f} scores={scores} />)}
+                {players.map((f) => <PlayerRow key={f.id} follow={f} />)}
+              </div>
+            </div>
+          )}
           {!isLoading && follows.length === 0 && (
             <div className="py-3">
               <p className="text-sm text-[color:var(--ch-text-2)]">

@@ -22,6 +22,10 @@ import HistoryComingSoon from "@/components/home/HistoryComingSoon"
 import AudienceSection from "@/components/home/AudienceSection"
 import HomeFooter from "@/components/home/HomeFooter"
 import FollowingSection from "@/components/home/FollowingSection"
+import UpNextCard from "@/components/home/UpNextCard"
+import YourLeaguesSection from "@/components/home/YourLeaguesSection"
+import FeedHighlights from "@/components/home/FeedHighlights"
+import { useFollows } from "@/lib/follows"
 import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
 import { useAuth } from "@/hooks/use-auth"
@@ -67,6 +71,8 @@ function HostedLeaguesBand() {
 export default function LandingPage() {
   const [, setLocation] = useLocation()
   const { user, isLoading: authLoading } = useAuth();
+  const { data: follows = [] } = useFollows();
+  const followedLeagues = follows.filter((f) => f.kind === "league").map((f) => ({ leagueId: f.league_id, label: f.label }));
   const [showPopup, setShowPopup] = useState(false);
   const accent = useReadableTeamColor(SWISH_ORANGE).body;
 
@@ -193,8 +199,14 @@ export default function LandingPage() {
           performances. */}
       <HomeTodayBar />
 
-      {/* The app is the user's own: who they follow comes before everything else. */}
-      {isNativeApp && <FollowingSection />}
+      {/* The app is the user's own: their next game, who they follow, their
+          leagues' tables and Feed come before everything else. */}
+      {isNativeApp && <>
+        <UpNextCard />
+        <FollowingSection />
+        <YourLeaguesSection />
+        <FeedHighlights />
+      </>}
 
       {/* data-story="scores": the scores and the performances — the hoop
           from the search bar hangs behind both as they scroll over it. */}
@@ -203,23 +215,26 @@ export default function LandingPage() {
           <ScoresBlock />
         </div>
 
-        <TrendingPerformanceSection />
+        <TrendingPerformanceSection preferred={isNativeApp ? followedLeagues : undefined} />
       </div>
 
-      <div data-story="leagues">
-        <ExploreSection />
-      </div>
+      {/* The app has league chips at the top and its own tabs; this is for the website. */}
+      {!isNativeApp && (
+        <div data-story="leagues">
+          <ExploreSection />
+        </div>
+      )}
 
       <div data-story="news">
         <LatestNewsSection />
       </div>
 
-      {/* Podcast, top players & socials */}
+      {/* Podcast, top players & socials; the app keeps the top players. */}
       <div data-story="media">
-      <PodcastSection />
+      {!isNativeApp && <PodcastSection />}
       <TopPlayersSection />
-
-      {/* Stay Connected — Instagram feed */}
+      {/* Stay Connected — Instagram feed (website only) */}
+      {!isNativeApp && (
       <section className="py-12 md:py-16" aria-labelledby="social-heading">
         <div className="max-w-7xl mx-auto px-5 md:px-8">
           <SectionHeader
@@ -231,6 +246,7 @@ export default function LandingPage() {
           <InstagramFeedSection handle={PLATFORM_INSTAGRAM_HANDLE} title="" />
         </div>
       </section>
+      )}
       </div>
 
       {/* What Swish is, what it sells, and the newsletter are for website

@@ -3,6 +3,10 @@ import { ArrowRight, Trophy } from "lucide-react";
 import { useScores } from "@/lib/scores";
 import { useNavLeagues } from "@/lib/navLeagues";
 import HomeSearch from "@/components/home/HomeSearch";
+import { isNativeApp } from "@/lib/nativeApp";
+import { useGreeting } from "@/lib/greeting";
+import { formatTipOff, liveLabel } from "@/lib/scores";
+import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 
 /**
  * The top of the homepage: a compact "today" bar rather than a marketing
@@ -15,6 +19,10 @@ export default function HomeTodayBar() {
   const { data: leagues = [] } = useNavLeagues();
   const liveCount = scores?.live.length ?? 0;
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const greeting = useGreeting();
+  const game = isNativeApp ? greeting.gameday : null;
+  const live = !!game && !!scores?.live.some((g) => g.game_key === game.game_key);
+  const opponent = game && greeting.team ? (isSameTeam(game.home_team, greeting.team) ? game.away_team : game.home_team) : null;
 
   return (
     <div data-story="top" className="relative w-full max-w-7xl mx-auto px-5 md:px-8 pt-6 md:pt-9 pb-6 md:pb-8">
@@ -32,9 +40,35 @@ export default function HomeTodayBar() {
         )}
       </div>
       <h1 className="ch-rise ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2.25rem] md:text-[3.25rem] mt-1.5 text-center text-[color:var(--ch-text)]" style={{ animationDelay: "80ms" }}>
-        Today on SwishAssistant
-        <span className="sr-only"> — basketball stats, league insights and AI-powered scouting</span>
+        {!isNativeApp ? (
+          <>
+            Today on SwishAssistant
+            <span className="sr-only"> — basketball stats, league insights and AI-powered scouting</span>
+          </>
+        ) : game ? (
+          <>
+            It's <span className="text-[color:var(--ch-accent)]">gameday</span>{greeting.name ? `, ${greeting.name}` : ""}
+          </>
+        ) : (
+          `Good ${greeting.part}${greeting.name ? `, ${greeting.name}` : ""}`
+        )}
       </h1>
+      {game && opponent && (
+        <Link
+          href={`/game/${encodeURIComponent(game.game_key)}`}
+          className="ch-rise mt-2 flex items-center justify-center gap-1.5 text-[14px] font-semibold text-[color:var(--ch-text-2)] hover:underline underline-offset-2"
+          style={{ animationDelay: "140ms" }}
+        >
+          {live ? (
+            <span className="text-red-600 dark:text-red-400">{liveLabel(game.status)}</span>
+          ) : (
+            <span>Tip-off {formatTipOff(game.match_time)}</span>
+          )}
+          <span aria-hidden="true">·</span>
+          <span>v {clubDisplayName(opponent)}</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      )}
 
       {/* relative z-30: keeps the suggestion list above the chips and
           scores below, despite the entrance animation's stacking context. */}

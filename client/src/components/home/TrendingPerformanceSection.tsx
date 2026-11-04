@@ -7,6 +7,7 @@ import SectionHeader from "@/components/home/SectionHeader";
 import TradingCard, { type TradingCardPerformance } from "@/components/cards/TradingCard";
 import { Flame, Loader2, Trophy } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
+import { withoutSeason } from "@/lib/leagueKeys";
 
 interface PerfRow {
   league_id: string;
@@ -182,13 +183,21 @@ function CompetitionMark({ competition }: { competition?: TrendingCompetition })
  */
 export default function TrendingPerformanceSection({
   headerClassName = "max-w-7xl mx-auto px-5 md:px-8",
+  preferred = [],
 }: {
   /** Where the heading sits, so it can line up with the page around it. */
   headerClassName?: string;
+  /** Leagues to open on (the app's followed leagues), matched by competition id or by name without the season. */
+  preferred?: Array<{ leagueId: string | null; label: string }>;
 } = {}) {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
-  const [competition, setCompetition] = useState(LATEST);
+  const [competition, setCompetitionState] = useState(LATEST);
+  const [picked, setPicked] = useState(false);
+  const setCompetition = (c: string) => {
+    setPicked(true);
+    setCompetitionState(c);
+  };
 
   const { data, isLoading, isPlaceholderData } = useQuery<TrendingData>({
     queryKey: trendingKey(competition),
@@ -205,6 +214,18 @@ export default function TrendingPerformanceSection({
   useEffect(() => {
     if (data?.competitions.length) setOptions(data.competitions);
   }, [data?.competitions]);
+
+  // Open on the first followed league that has played recently, until the reader picks one.
+  const preferredKey = preferred.map((p) => `${p.leagueId}|${p.label}`).join(",");
+  useEffect(() => {
+    if (picked || !options.length || !preferred.length) return;
+    const norm = (n: string) => withoutSeason(n).toLowerCase();
+    const hit = preferred
+      .map((p) => options.find((o) => o.league_id === p.leagueId || norm(o.name) === p.label.toLowerCase()))
+      .find(Boolean);
+    if (hit && hit.league_id !== competition) setCompetitionState(hit.league_id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [options, preferredKey, picked]);
 
   // Opening the picker warms every competition, so a choice lands quickly.
   const prefetchCompetitions = () => {
