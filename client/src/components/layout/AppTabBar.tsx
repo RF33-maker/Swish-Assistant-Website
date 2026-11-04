@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useLocation } from "wouter"
 import { App as CapacitorApp } from "@capacitor/app"
-import { Home, Menu, Newspaper, Radio, Sparkles } from "lucide-react"
+import { Home, Menu, Radio, Rss, Sparkles } from "lucide-react"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import SiteNav from "@/components/layout/SiteNav"
 import SwishLogo from "@/assets/Swish Assistant Logo.png"
@@ -92,8 +92,8 @@ export default function AppTabBar() {
       <Tab href="/ask" active={location.startsWith("/ask")} label="Ask">
         <Sparkles className="h-5 w-5" aria-hidden="true" />
       </Tab>
-      <Tab href="/news" active={location.startsWith("/news")} label="News">
-        <Newspaper className="h-5 w-5" aria-hidden="true" />
+      <Tab href="/feed" active={location.startsWith("/feed")} label="Feed">
+        <Rss className="h-5 w-5" aria-hidden="true" />
       </Tab>
       <Sheet>
         <SheetTrigger asChild>

@@ -8,12 +8,12 @@ import { useAuth } from "@/hooks/use-auth";
  * page, and later decide who gets which notifications.
  */
 
-export type FollowKind = "player" | "team";
+export type FollowKind = "player" | "team" | "league";
 
 export interface Follow {
   id: string;
   kind: FollowKind;
-  /** /player/<key> or /team/<key>. */
+  /** /player/<key> or /team/<key>; a league's is its nav key, "league:<slug>" or "competition:<slug>". */
   key: string;
   label: string;
   subtitle: string | null;
@@ -26,8 +26,13 @@ export interface Follow {
 
 export type NewFollow = Omit<Follow, "id" | "created_at">;
 
-export const followHref = (f: Pick<Follow, "kind" | "key">) =>
-  `/${f.kind}/${encodeURIComponent(f.key)}`;
+export const followHref = (f: Pick<Follow, "kind" | "key">) => {
+  if (f.kind === "league") {
+    const [type, slug] = f.key.split(":");
+    return `/${type}/${slug}`;
+  }
+  return `/${f.kind}/${encodeURIComponent(f.key)}`;
+};
 
 const followsKey = (userId: string | undefined) => ["user-follows", userId] as const;
 

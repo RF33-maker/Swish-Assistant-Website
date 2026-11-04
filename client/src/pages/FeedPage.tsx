@@ -1,0 +1,190 @@
+import { useMemo, useState } from "react";
+import { Link } from "wouter";
+import { Heart, Newspaper } from "lucide-react";
+import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
+import { TeamLogo } from "@/components/TeamLogo";
+import { useAuth } from "@/hooks/use-auth";
+import { toast } from "@/hooks/use-toast";
+import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
+import { useFeed, useFeedLikes, useToggleLike, type FeedLeague, type FeedPost } from "@/lib/feed";
+
+/**
+ * /feed — the app's Feed tab: final scores, big games and news, with the
+ * players, teams and leagues you follow first and everything else after.
+ */
+
+const PAGE = 25;
+
+function LeagueChips({ leagues }: { leagues: FeedLeague[] }) {
+  const { user } = useAuth();
+  const { data: follows = [] } = useFollows();
+  const toggle = useToggleFollow();
+  const followed = new Set(follows.filter((f) => f.kind === "league").map((f) => f.key));
+  // Followed leagues first, so your picks stay in view.
+  const ordered = [...leagues].sort((a, b) => Number(followed.has(b.key)) - Number(followed.has(a.key)));
+
+  const onPick = (l: FeedLeague) => {
+    if (!user) {
+      toast({ title: "Log in to pick your leagues", description: "Your leagues come first in the Feed." });
+      return;
+    }
+    toggle.mutate({
+      following: followed.has(l.key),
+      follow: { kind: "league", key: l.key, label: l.label, subtitle: null, image_url: null, league_id: l.leagueId, player_ids: [] },
+    });
+  };
+
+  if (!leagues.length) return null;
+  return (
+    <div className="-mx-4 px-4 overflow-x-auto scrollbar-hide">
+      <div className="flex gap-2 w-max pb-1">
+        {ordered.map((l) => {
+          const on = followed.has(l.key);
+          return (
+            <button
+              key={l.key}
+              type="button"
+              onClick={() => onPick(l)}
+              aria-pressed={on}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold border transition-colors ${
+                on
+                  ? "bg-[color:var(--ch-accent)] border-[color:var(--ch-accent)] text-white"
+                  : "border-[color:var(--ch-border)] text-[color:var(--ch-text-2)]"
+              }`}
+            >
+              {l.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function LikeButton({ like, onToggle }: { like: { count: number; mine: boolean } | undefined; onToggle: () => void }) {
+  const mine = !!like?.mine;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={mine}
+      aria-label={mine ? "Unlike" : "Like"}
+      className={`inline-flex items-center gap-1.5 text-[13px] tabular-nums py-1 pr-2 ${
+        mine ? "text-rose-500" : "text-[color:var(--ch-muted)]"
+      }`}
+    >
+      <Heart className="h-[18px] w-[18px]" fill={mine ? "currentColor" : "none"} aria-hidden="true" />
+      {like?.count ? like.count : ""}
+    </button>
+  );
+}
+
+/** "5m", "20h", "3d" */
+function shortAgo(at: string) {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(at).getTime()) / 60000));
+  if (mins < 60) return `${mins}m`;
+  if (mins < 48 * 60) return `${Math.round(mins / 60)}h`;
+  return `${Math.round(mins / 1440)}d`;
+}
+
+const kindLabel: Record<FeedPost["kind"], string> = { final: "Final", performance: "Big game", news: "News" };
+
+function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void }) {
+  const ago = shortAgo(post.at);
+  return (
+    <article className="py-4 flex gap-3">
+      <div className="shrink-0 pt-0.5">
+        {post.team && post.leagueId ? (
+          <TeamLogo teamName={post.team} leagueId={post.leagueId} size="sm" />
+        ) : (
+          <div className="h-8 w-8 rounded-full bg-[color:var(--ch-surface-2)] grid place-items-center text-[color:var(--ch-accent)]">
+            <Newspaper className="h-4 w-4" aria-hidden="true" />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[12px] text-[color:var(--ch-muted)] truncate">
+          <span className="font-semibold text-[color:var(--ch-accent)]">{post.badge ?? kindLabel[post.kind]}</span>
+          {post.competition ? ` · ${post.competition}` : ""} · {ago}
+        </div>
+        <Link href={post.href} className="block mt-1">
+          <h2 className="text-[16px] font-bold leading-snug text-[color:var(--ch-text)]">{post.headline}</h2>
+          {post.body && <p className="mt-1 text-[14px] leading-relaxed text-[color:var(--ch-text-2)] line-clamp-4">{post.body}</p>}
+          {post.imageUrl && (
+            <img src={post.imageUrl} alt="" loading="lazy" className="mt-3 w-full aspect-[16/9] object-cover rounded-lg" />
+          )}
+        </Link>
+        <div className="mt-1.5 -ml-0.5">
+          <LikeButton like={like} onToggle={onLike} />
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export default function FeedPage() {
+  const { user } = useAuth();
+  const { posts, leagues, isLoading, isError } = useFeed();
+  const { data: follows = [] } = useFollows();
+  const [shown, setShown] = useState(PAGE);
+  const visible = posts.slice(0, shown);
+  const keys = useMemo(() => visible.map((p) => p.key), [visible]);
+  const { data: likes } = useFeedLikes(keys);
+  const toggleLike = useToggleLike(keys);
+
+  const hasPicks = follows.some((f: Follow) => f.kind === "league" || f.kind === "team" || f.kind === "player");
+  const firstOther = visible.findIndex((p) => p.tier === 2);
+
+  const onLike = (key: string) => {
+    if (!user) {
+      toast({ title: "Log in to like posts" });
+      return;
+    }
+    toggleLike.mutate({ postKey: key, liked: !!likes?.[key]?.mine });
+  };
+
+  return (
+    <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
+      <SiteHeader />
+      <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">
+        <header className="mb-4">
+          <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Feed</h1>
+          <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">
+            {hasPicks ? "Your players, teams and leagues first." : "Pick your leagues and they'll come first."}
+          </p>
+        </header>
+
+        <LeagueChips leagues={leagues} />
+
+        {isLoading && <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading the Feed…</p>}
+        {isError && <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">The Feed didn't load. Try again in a moment.</p>}
+
+        <div className="mt-2 divide-y divide-[color:var(--ch-border)]">
+          {visible.map((p, i) => (
+            <div key={p.key}>
+              {hasPicks && i === firstOther && i > 0 && (
+                <div className="pt-5 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ch-muted)]">
+                  Around the leagues
+                </div>
+              )}
+              <Post post={p} like={likes?.[p.key]} onLike={() => onLike(p.key)} />
+            </div>
+          ))}
+        </div>
+
+        {shown < posts.length && (
+          <button
+            type="button"
+            onClick={() => setShown((n) => n + PAGE)}
+            className="mt-4 w-full rounded-full border border-[color:var(--ch-border)] py-2.5 text-sm font-semibold text-[color:var(--ch-text)]"
+          >
+            Show more
+          </button>
+        )}
+        {!isLoading && !posts.length && !isError && (
+          <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Nothing from the last ten days yet.</p>
+        )}
+      </main>
+    </div>
+  );
+}
