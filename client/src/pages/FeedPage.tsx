@@ -6,6 +6,7 @@ import { TeamLogo } from "@/components/TeamLogo";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
+import { FeedVisualView } from "@/components/feed/FeedVisuals";
 import { useFeed, useFeedLikes, useToggleLike, type FeedLeague, type FeedPost } from "@/lib/feed";
 
 /**
@@ -87,7 +88,7 @@ function shortAgo(at: string) {
   return `${Math.round(mins / 1440)}d`;
 }
 
-const kindLabel: Record<FeedPost["kind"], string> = { final: "Final", performance: "Big game", news: "News" };
+const kindLabel: Record<FeedPost["kind"], string> = { final: "Final", performance: "Big game", streak: "Win streak", hot: "On a run", news: "News" };
 
 function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void }) {
   const ago = shortAgo(post.at);
@@ -114,6 +115,11 @@ function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; m
             <img src={post.imageUrl} alt="" loading="lazy" className="mt-3 w-full aspect-[16/9] object-cover rounded-lg" />
           )}
         </Link>
+        {post.visual && (
+          <div className="mt-3">
+            <FeedVisualView visual={post.visual} />
+          </div>
+        )}
         <div className="mt-1.5 -ml-0.5">
           <LikeButton like={like} onToggle={onLike} />
         </div>

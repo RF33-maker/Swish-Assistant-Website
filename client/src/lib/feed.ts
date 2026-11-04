@@ -21,7 +21,25 @@ import { isYouthCompetition } from "@shared/youth";
 
 const WINDOW_DAYS = 10;
 
-export type FeedPostKind = "final" | "performance" | "news";
+export type FeedPostKind = "final" | "performance" | "streak" | "hot" | "news";
+
+/** Box score line for a big game, enough to draw the performance card. */
+export interface FeedStatLine {
+  minutes: string | null;
+  pts: number; reb: number; ast: number; stl: number; blk: number; tov: number;
+  fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number;
+  plusMinus: number | null;
+  teamScore: number | null;
+  oppScore: number | null;
+  opponent: string;
+}
+
+/** What the post draws under its text. Shots, on/off and photos load when the post is shown. */
+export type FeedVisual =
+  | { type: "final"; gameKey: string; leagueId: string; home: string; away: string; homeScore: number; awayScore: number; quarters: Array<{ home: number; away: number }>; topHome: { name: string; pts: number } | null; topAway: { name: string; pts: number } | null }
+  | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine }
+  | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string }> }
+  | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; inStreak: boolean }> };
 
 export interface FeedPost {
   key: string;
@@ -42,6 +60,9 @@ export interface FeedPost {
   /** Who the post is about, for its avatar. */
   team: string | null;
   imageUrl: string | null;
+  visual?: FeedVisual;
+  /** How much the post deserves a look, 0 (routine) up; orders posts within a day. */
+  weight: number;
 }
 
 interface Competition {
@@ -82,6 +103,21 @@ export interface FeedLeague {
   leagueId: string | null;
   posts: number;
 }
+
+/** Every row of a query, a page at a time (the API caps each at 1,000). */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null }>, maxPages = 6): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < maxPages; i++) {
+    const { data } = await page(i * 1000, i * 1000 + 999);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+const ukDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+const dayMonth = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
+const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
 async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }> {
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
@@ -134,9 +170,9 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
           .in("game_key", keys),
         supabase
           .from("player_stats")
-          .select("game_key, player_id, full_name, team_name, spoints, sreboundstotal, sassists, sthreepointersmade")
+          .select("game_key, player_id, full_name, team_name, sminutes, spoints, sreboundstotal, sassists, ssteals, sblocks, sturnovers, sfieldgoalsmade, sfieldgoalsattempted, sthreepointersmade, sthreepointersattempted, sfreethrowsmade, sfreethrowsattempted, splusminuspoints")
           .in("game_key", keys)
-          .or("spoints.gte.28,sreboundstotal.gte.16,sassists.gte.11,and(spoints.gte.20,sreboundstotal.gte.10),and(spoints.gte.20,sassists.gte.10)")
+          .or("spoints.gte.28,sreboundstotal.gte.16,sassists.gte.11,and(spoints.gte.20,sreboundstotal.gte.10),and(spoints.gte.20,sassists.gte.10),and(spoints.gte.10,sreboundstotal.gte.10,sassists.gte.10)")
           .limit(400),
       ])
     : [{ data: [] }, { data: [] }];
@@ -148,6 +184,40 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
 
   const posts: FeedPost[] = [];
   const gameByKey = new Map(senior.map((g) => [g.game_key, g]));
+  const gameHref = (leagueId: string, gameKey: string) => {
+    const comp = compById.get(leagueId);
+    return comp ? `/competition/${comp.slug}/game/${encodeURIComponent(gameKey)}` : `/game/${encodeURIComponent(gameKey)}`;
+  };
+
+  // The season so far in every league with a recent game, for streaks and season highs.
+  const activeLeagues = Array.from(new Set(senior.map((g) => g.league_id)));
+  const { data: windowScorers } = keys.length
+    ? await supabase.from("player_stats").select("player_id").in("game_key", keys).gte("spoints", 20).limit(1000)
+    : { data: [] as Array<{ player_id: string | null }> };
+  const candidateIds = Array.from(new Set([...(windowScorers ?? []), ...(big ?? [])].map((r) => r.player_id).filter(Boolean))) as string[];
+  const [seasonGames, seasonTeams, history] = activeLeagues.length
+    ? await Promise.all([
+        allRows<{ game_key: string; matchtime: string; hometeam: string; awayteam: string; league_id: string }>((a, b) =>
+          supabase.from("game_schedule").select("game_key, matchtime, hometeam, awayteam, league_id").eq("status", "final").in("league_id", activeLeagues).order("matchtime").order("game_key").range(a, b)),
+        allRows<{ game_key: string; name: string; tot_spoints: number | null }>((a, b) =>
+          supabase.from("team_stats").select("game_key, name, tot_spoints").in("league_id", activeLeagues).order("id").range(a, b)),
+        candidateIds.length
+          ? allRows<{ player_id: string; game_key: string; full_name: string; team_name: string; spoints: number | null; sreboundstotal: number | null; sassists: number | null }>((a, b) =>
+              supabase.from("player_stats").select("player_id, game_key, full_name, team_name, spoints, sreboundstotal, sassists").in("player_id", candidateIds).in("league_id", activeLeagues).order("id").range(a, b))
+          : Promise.resolve([]),
+      ])
+    : [[], [], []];
+  const seasonGameByKey = new Map(seasonGames.map((g) => [g.game_key, g]));
+  const seasonSides = new Map<string, Array<{ name: string; pts: number }>>();
+  for (const t of seasonTeams) {
+    if (t.tot_spoints == null) continue;
+    (seasonSides.get(t.game_key) ?? seasonSides.set(t.game_key, []).get(t.game_key)!).push({ name: t.name, pts: t.tot_spoints });
+  }
+  const opponentIn = (gameKey: string, team: string) => {
+    const g = seasonGameByKey.get(gameKey);
+    if (!g) return "";
+    return isSameTeam(g.hometeam, team) ? g.awayteam : g.hometeam;
+  };
 
   for (const g of senior) {
     const comp = compById.get(g.league_id);
@@ -181,9 +251,15 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       playerIds: [],
       headline: `${g.hometeam} ${home.tot_spoints}–${away.tot_spoints} ${g.awayteam}`,
       body: recap.slice(0, 3).join(" "),
-      href: comp ? `/competition/${comp.slug}/game/${encodeURIComponent(g.game_key)}` : `/game/${encodeURIComponent(g.game_key)}`,
+      href: gameHref(g.league_id, g.game_key),
       team: home.tot_spoints >= away.tot_spoints ? g.hometeam : g.awayteam,
       imageUrl: null,
+      weight: Math.abs(home.tot_spoints - away.tot_spoints) <= 3 || recap.some((l) => l.includes("before coming back")) ? 2 : 0,
+      visual: {
+        type: "final", gameKey: g.game_key, leagueId: g.league_id, home: g.hometeam, away: g.awayteam,
+        homeScore: home.tot_spoints, awayScore: away.tot_spoints, quarters,
+        topHome: topScorer(home), topAway: topScorer(away),
+      },
     });
   }
 
@@ -205,6 +281,9 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       ? own > opp.tot_spoints ? `a ${own}–${opp.tot_spoints} win over ${opp.name}` : `a ${opp.tot_spoints}–${own} loss to ${opp.name}`
       : opp ? `the game against ${opp.name}` : "their latest game";
     const label = doubles >= 3 ? "Triple-double" : doubles === 2 ? "Double-double" : null;
+    // A season high: more points than in any earlier game this season (with a few to compare against).
+    const earlier = history.filter((h) => h.player_id === p.player_id && h.game_key !== p.game_key && (seasonGameByKey.get(h.game_key)?.matchtime ?? "") < g.matchtime);
+    const seasonHigh = earlier.length >= 3 && earlier.every((h) => (h.spoints ?? 0) < pts);
     posts.push({
       key: `perf:${p.game_key}:${p.player_id}`,
       kind: "performance",
@@ -216,10 +295,129 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       playerIds: [p.player_id],
       headline: `${p.full_name}: ${[`${pts} PTS`, reb >= 5 ? `${reb} REB` : null, ast >= 5 ? `${ast} AST` : null].filter(Boolean).join(" · ")}`,
       body: `${label ? `${label === "Triple-double" ? "A triple-double" : "A double-double"} for ${p.full_name}: ` : `${p.full_name} had `}${listJoin([`${pts} points`, ...extras])} for ${p.team_name} in ${result}.`,
-      badge: label ?? undefined,
+      badge: label ?? (seasonHigh ? "Season high" : undefined),
+      weight: label === "Triple-double" ? 5 : seasonHigh || pts >= 35 ? 4 : label ? 3 : 2,
       href: `/player/${p.player_id}`,
       team: p.team_name,
       imageUrl: null,
+      visual: {
+        type: "performance", gameKey: p.game_key, playerId: p.player_id, playerName: p.full_name, team: p.team_name, leagueId: g.league_id,
+        line: {
+          minutes: p.sminutes ?? null, pts, reb, ast, stl: p.ssteals ?? 0, blk: p.sblocks ?? 0, tov: p.sturnovers ?? 0,
+          fgm: p.sfieldgoalsmade ?? 0, fga: p.sfieldgoalsattempted ?? 0, tpm: threes, tpa: p.sthreepointersattempted ?? 0,
+          ftm: p.sfreethrowsmade ?? 0, fta: p.sfreethrowsattempted ?? 0, plusMinus: p.splusminuspoints ?? null,
+          teamScore: own ?? null, oppScore: opp?.tot_spoints ?? null, opponent: opp?.name ?? "",
+        },
+      },
+    });
+    if (seasonHigh && label) posts[posts.length - 1].body += ` ${pts} points is a season high.`;
+    else if (seasonHigh) posts[posts.length - 1].body += " It's a season high.";
+  }
+
+  // Win streaks: four or more in a row, still alive after a game in the window.
+  const windowStart = since;
+  for (const leagueId of activeLeagues) {
+    const comp = compById.get(leagueId);
+    const leagueGames = seasonGames.filter((g) => g.league_id === leagueId).sort((a, b) => b.matchtime.localeCompare(a.matchtime));
+    const teams = new Map<string, string>();
+    for (const g of leagueGames) for (const t of [g.hometeam, g.awayteam]) if (!Array.from(teams.keys()).some((k) => isSameTeam(k, t))) teams.set(t, t);
+    for (const team of Array.from(teams.keys())) {
+      const played = leagueGames.filter((g) => isSameTeam(g.hometeam, team) || isSameTeam(g.awayteam, team));
+      if (!played.length || played[0].matchtime < windowStart) continue;
+      const results: Array<{ won: boolean; opponent: string; score: string; gameKey: string; at: string; margin: number } | null> = played.map((g) => {
+        const sides = seasonSides.get(g.game_key) ?? [];
+        const mine = sides.find((x) => isSameTeam(x.name, team));
+        const theirs = sides.find((x) => x !== mine);
+        if (!mine || !theirs || mine.pts === theirs.pts) return null;
+        return { won: mine.pts > theirs.pts, opponent: isSameTeam(g.hometeam, team) ? g.awayteam : g.hometeam, score: `${mine.pts}–${theirs.pts}`, gameKey: g.game_key, at: g.matchtime, margin: mine.pts - theirs.pts };
+      });
+      // An unknown result ends the run: better to miss a streak than claim a false one.
+      let n = 0;
+      while (n < results.length && results[n]?.won) n++;
+      if (n < 4) continue;
+      const run = results.slice(0, n) as NonNullable<(typeof results)[number]>[];
+      const latest = run[0];
+      const lastLoss = results[n];
+      const avgMargin = run.reduce((s, r) => s + r.margin, 0) / n;
+      const unbeaten = n === results.length;
+      posts.push({
+        key: `streak:${leagueId}:${clubSlug(team)}:${latest.gameKey}`,
+        kind: "streak",
+        at: latest.at,
+        leagueKey: leagueKeyOf(comp),
+        leagueId,
+        competition: comp?.name ?? null,
+        teams: [team],
+        playerIds: [],
+        headline: unbeaten ? `${team} are ${n}–0` : `${team} have won ${n} straight`,
+        body:
+          `${unbeaten ? `Still unbeaten in ${comp?.name ?? "the league"}` : `${n} wins in a row in ${comp?.name ?? "the league"}`}, by an average of ${n1(avgMargin)} points. ` +
+          `Latest: ${latest.score} against ${latest.opponent}.` +
+          (lastLoss ? ` The last loss was to ${lastLoss.opponent} on ${dayMonth(lastLoss.at)}.` : ""),
+        badge: unbeaten ? "Unbeaten" : "Win streak",
+        weight: 4,
+        href: gameHref(leagueId, latest.gameKey),
+        team,
+        imageUrl: null,
+        visual: { type: "form", team, leagueId, results: results.slice(0, Math.min(results.length, Math.max(n + 1, 5))).filter(Boolean).reverse() as Array<{ won: boolean; opponent: string; score: string }> },
+      });
+    }
+  }
+
+  // Hot streaks: three or more straight games at 20+ (or 25+, 30+), or straight double-doubles.
+  const byPlayer = new Map<string, typeof history>();
+  for (const h of history) (byPlayer.get(h.player_id) ?? byPlayer.set(h.player_id, []).get(h.player_id)!).push(h);
+  for (const [playerId, rows] of Array.from(byPlayer.entries())) {
+    const games = rows
+      .filter((r) => seasonGameByKey.has(r.game_key))
+      .sort((a, b) => seasonGameByKey.get(b.game_key)!.matchtime.localeCompare(seasonGameByKey.get(a.game_key)!.matchtime));
+    const latest = games[0];
+    const latestGame = latest && seasonGameByKey.get(latest.game_key);
+    if (!latest || !latestGame || latestGame.matchtime < windowStart) continue;
+    const comp = compById.get(latestGame.league_id);
+    if (!comp || isYouthCompetition(comp)) continue;
+    const runOf = (ok: (r: (typeof games)[number]) => boolean) => { let n = 0; while (n < games.length && ok(games[n])) n++; return n; };
+    const isDD = (r: (typeof games)[number]) => [r.spoints ?? 0, r.sreboundstotal ?? 0, r.sassists ?? 0].filter((v) => v >= 10).length >= 2;
+    const dd = runOf(isDD);
+    const pick = dd >= 3
+      ? { stat: "dd" as const, threshold: 10, n: dd }
+      : ([30, 25, 20].map((t) => ({ stat: "pts" as const, threshold: t, n: runOf((r) => (r.spoints ?? 0) >= t) })).find((x) => x.n >= 3) ?? null);
+    if (!pick) continue;
+    const run = games.slice(0, pick.n);
+    const avg = (f: (r: (typeof games)[number]) => number) => n1(run.reduce((s, r) => s + f(r), 0) / pick.n);
+    const name = latest.full_name;
+    const whole = pick.n === games.length && games.length >= 3;
+    posts.push({
+      key: `hot:${playerId}:${latest.game_key}:${pick.stat}`,
+      kind: "hot",
+      at: latestGame.matchtime,
+      leagueKey: leagueKeyOf(comp),
+      leagueId: latestGame.league_id,
+      competition: comp.name,
+      teams: [latest.team_name],
+      playerIds: [playerId],
+      headline: pick.stat === "dd"
+        ? `${name}: ${pick.n} straight double-doubles`
+        : `${name}: ${pick.threshold}+ in ${pick.n} straight`,
+      body: pick.stat === "dd"
+        ? `${name} has a double-double in ${whole ? `every game this season (${pick.n})` : `${pick.n} games running`}, averaging ${avg((r) => r.spoints ?? 0)} points, ${avg((r) => r.sreboundstotal ?? 0)} rebounds and ${avg((r) => r.sassists ?? 0)} assists over the run.`
+        : `${name} has scored ${pick.threshold} or more in ${whole ? `every game this season (${pick.n})` : `${pick.n} straight games`} for ${latest.team_name}, averaging ${avg((r) => r.spoints ?? 0)} points over the run.`,
+      badge: "On a run",
+      weight: 4,
+      href: `/player/${playerId}`,
+      team: latest.team_name,
+      imageUrl: null,
+      visual: {
+        type: "hot",
+        stat: pick.stat,
+        threshold: pick.threshold,
+        games: games.slice(0, Math.min(games.length, pick.n + 3)).reverse().map((r, i, arr) => ({
+          value: r.spoints ?? 0,
+          label: pick.stat === "dd" ? `${r.spoints ?? 0}/${r.sreboundstotal ?? 0}/${r.sassists ?? 0}` : String(r.spoints ?? 0),
+          opponent: opponentIn(r.game_key, r.team_name),
+          inStreak: i >= arr.length - pick.n,
+        })),
+      },
     });
   }
 
@@ -239,6 +437,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       headline: a.title,
       body: a.summary ?? "",
       href: `/news/${a.slug || a.id}`,
+      weight: 3,
       team: null,
       imageUrl: a.image_url,
     });
@@ -278,9 +477,31 @@ export function useFeed() {
   const myPlayerId = claim?.status === "approved" ? claim.player_id : null;
 
   const posts = useMemo(() => {
-    const ranked = (query.data?.posts ?? []).map((p) => ({ p, tier: tierOf(p, follows, myPlayerId) }));
-    ranked.sort((a, b) => a.tier - b.tier || b.p.at.localeCompare(a.p.at));
-    return ranked.map((r) => ({ ...r.p, tier: r.tier }));
+    // Group by tier, then by day (newest first). Within a day the best posts lead,
+    // with finals spread between them, so a busy night isn't a wall of scores.
+    const groups = new Map<string, Array<FeedPost & { tier: number }>>();
+    for (const p of query.data?.posts ?? []) {
+      const tier = tierOf(p, follows, myPlayerId);
+      const day = ukDay(p.at);
+      const k = `${tier}|${day}`;
+      (groups.get(k) ?? groups.set(k, []).get(k)!).push({ ...p, tier });
+    }
+    const order = Array.from(groups.keys()).sort((a, b) => {
+      const [ta, da] = a.split("|"), [tb, db] = b.split("|");
+      return Number(ta) - Number(tb) || db.localeCompare(da);
+    });
+    const byWeight = (a: FeedPost, b: FeedPost) => b.weight - a.weight || b.at.localeCompare(a.at);
+    return order.flatMap((k) => {
+      const all = groups.get(k)!;
+      const highlights = all.filter((p) => p.kind !== "final").sort(byWeight);
+      const finals = all.filter((p) => p.kind === "final").sort(byWeight);
+      const out: typeof all = [];
+      while (highlights.length || finals.length) {
+        out.push(...highlights.splice(0, 2));
+        out.push(...finals.splice(0, 1));
+      }
+      return out;
+    });
   }, [query.data, follows, myPlayerId]);
 
   return { ...query, posts, leagues: query.data?.leagues ?? [] };

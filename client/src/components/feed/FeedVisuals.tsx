@@ -1,0 +1,370 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/lib/supabase";
+import { TeamLogo } from "@/components/TeamLogo";
+import { HalfCourt, CW, CH, MADE_STROKE, projectShot, type ShotData } from "@/components/ShotChart";
+import { PhotoOverlayPlayerPerformanceCardV1 } from "@/components/social/PhotoOverlayPlayerPerformanceCardV1";
+import { playerPhotoUrl } from "@/lib/playerPhotos";
+import { getTeamLogoCached } from "@/utils/teamLogoCache";
+import { boxSeconds, swingCallouts, teamGameOnOff } from "@/lib/gameOnOff";
+import { isSameTeam } from "@shared/teamIdentity";
+import type { FeedVisual } from "@/lib/feed";
+
+/**
+ * The pictures under Feed posts. Anything that needs another query (shots,
+ * on/off, the player's photo) waits until the post scrolls into view.
+ */
+
+function useInView<T extends Element>(): [React.RefObject<T>, boolean] {
+  const ref = useRef<T>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { rootMargin: "300px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  return [ref, seen];
+}
+
+const short = (team: string) => team.replace(/\b(Basketball|Club|BC)\b/gi, "").trim().split(/\s+/).slice(0, 2).join(" ");
+
+const signed = (v: number): string => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "0");
+
+/** Swipeable slides with dots, like a multi-photo post. One slide is just the slide. */
+function Slides({ children }: { children: ReactNode[] }) {
+  const slides = children.filter(Boolean);
+  const [index, setIndex] = useState(0);
+  if (slides.length <= 1) return <>{slides}</>;
+  return <SlideTrack slides={slides} index={index} setIndex={setIndex} />;
+}
+
+function SlideTrack({ slides, index, setIndex }: { slides: ReactNode[]; index: number; setIndex: (i: number) => void }) {
+  return (
+    <div>
+      <div
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          setIndex(Math.round(el.scrollLeft / (el.clientWidth + 12)));
+        }}
+        className="flex gap-3 overflow-x-auto snap-x snap-mandatory scrollbar-hide rounded-xl"
+      >
+        {slides.map((s, i) => (
+          <div key={i} className="snap-center shrink-0 w-full flex flex-col [&>*]:flex-1">
+            {s}
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex justify-center gap-1.5" aria-hidden="true">
+        {slides.map((_, i) => (
+          <span key={i} className={`h-1.5 rounded-full transition-all ${i === index ? "w-4 bg-[color:var(--ch-accent)]" : "w-1.5 bg-[color:var(--ch-border-strong)]"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const Panel = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
+  <div className={`rounded-xl bg-[color:var(--ch-surface-2)] p-4 ${className}`}>{children}</div>
+);
+
+const Kicker = ({ children }: { children: ReactNode }) => (
+  <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ch-muted)]">{children}</div>
+);
+
+// ── Final score ────────────────────────────────────────────────────────────
+
+function ScoreSlide({ v }: { v: Extract<FeedVisual, { type: "final" }> }) {
+  const homeWon = v.homeScore > v.awayScore;
+  const q = v.quarters.filter((x) => x.home > 0 || x.away > 0);
+  const row = (team: string, score: number, won: boolean, side: "home" | "away") => (
+    <div className="flex items-center gap-3">
+      <TeamLogo teamName={team} leagueId={v.leagueId} size="sm" />
+      <div className={`flex-1 min-w-0 truncate text-[15px] ${won ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{team}</div>
+      <div className="hidden min-[380px]:flex gap-2 tabular-nums text-[12px] text-[color:var(--ch-muted)]">
+        {q.map((x, i) => (
+          <span key={i} className="w-5 text-center">{x[side]}</span>
+        ))}
+      </div>
+      <div className={`ch-display w-12 text-right text-[28px] leading-none tabular-nums ${won ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-muted)]"}`}>{score}</div>
+    </div>
+  );
+  return (
+    <Panel className="h-full flex flex-col justify-center gap-3">
+      <div className="flex items-center justify-between">
+        <Kicker>Final</Kicker>
+        <div className="hidden min-[380px]:flex gap-2 mr-14 text-[11px] text-[color:var(--ch-muted)]">
+          {q.map((_, i) => (
+            <span key={i} className="w-5 text-center">{i < 4 ? `Q${i + 1}` : "OT"}</span>
+          ))}
+        </div>
+      </div>
+      {row(v.home, v.homeScore, homeWon, "home")}
+      {row(v.away, v.awayScore, !homeWon, "away")}
+      {(v.topHome || v.topAway) && (
+        <div className="pt-3 border-t border-[color:var(--ch-border)] grid grid-cols-2 gap-3">
+          {[{ team: v.home, p: v.topHome }, { team: v.away, p: v.topAway }].map(({ team, p }) => (
+            <div key={team} className="min-w-0">
+              <div className="text-[11px] text-[color:var(--ch-muted)] truncate">Top scorer · {short(team)}</div>
+              {p ? (
+                <div className="text-[13px] text-[color:var(--ch-text)] truncate">
+                  <span className="ch-display text-[16px] tabular-nums mr-1.5">{p.pts}</span>
+                  {p.name}
+                </div>
+              ) : (
+                <div className="text-[13px] text-[color:var(--ch-muted)]">—</div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+interface BoxRow { player_id: string | null; full_name: string; team_name: string; sminutes: string | number | null; splusminuspoints: number | null }
+
+type OnOffCallout = { team: string; name: string; on: number; off: number; seconds: number; offSeconds: number };
+
+function useOnOff(v: Extract<FeedVisual, { type: "final" }>, enabled: boolean) {
+  return useQuery({
+    queryKey: ["feed-onoff", v.gameKey],
+    enabled,
+    staleTime: Infinity,
+    queryFn: async (): Promise<OnOffCallout | null> => {
+      const { data } = await supabase
+        .from("player_stats")
+        .select("player_id, full_name, team_name, sminutes, splusminuspoints")
+        .eq("game_key", v.gameKey);
+      const rows = (data ?? []) as BoxRow[];
+      // The winners' biggest swing: how much better they were with that player on the court.
+      const winner = v.homeScore > v.awayScore ? v.home : v.away;
+      const [wPts, lPts] = v.homeScore > v.awayScore ? [v.homeScore, v.awayScore] : [v.awayScore, v.homeScore];
+      const mine = rows.filter((r) => isSameTeam(r.team_name, winner));
+      const result = teamGameOnOff({
+        teamPoints: wPts,
+        oppPoints: lPts,
+        players: mine.map((r, i) => ({ key: r.player_id || `${i}`, playerId: r.player_id, seconds: boxSeconds(r.sminutes), plusMinus: r.splusminuspoints })),
+      });
+      const call = result.addsUp ? swingCallouts(result.players) : null;
+      if (!call || call.best.swing <= 0) return null;
+      const who = mine.find((r, i) => (r.player_id || `${i}`) === call.best.key);
+      return who ? { team: winner, name: who.full_name, on: call.best.on, off: call.best.off, seconds: call.best.seconds, offSeconds: call.best.offSeconds } : null;
+    },
+  });
+}
+
+function OnOffSlide({ data }: { data: OnOffCallout }) {
+  const max = Math.max(Math.abs(data.on), Math.abs(data.off), 1);
+  const bar = (label: string, value: number, mins: number) => (
+    <div className="flex items-center gap-3">
+      <div className="w-16 text-[12px] text-[color:var(--ch-text-2)]">{label}<div className="text-[11px] text-[color:var(--ch-muted)]">{mins} min</div></div>
+      <div className="flex-1 h-6 relative">
+        <div
+          className="absolute inset-y-0 left-0 rounded-md"
+          style={{ width: `${Math.max(4, (Math.abs(value) / max) * 100)}%`, background: value >= 0 ? "var(--ch-win)" : "var(--ch-loss)", opacity: 0.85 }}
+        />
+      </div>
+      <div className={`w-10 text-right ch-display text-[20px] tabular-nums ${value >= 0 ? "text-[color:var(--ch-win)]" : "text-[color:var(--ch-loss)]"}`}>{signed(value)}</div>
+    </div>
+  );
+  return (
+    <Panel className="space-y-3 h-full">
+      <Kicker>Swing of the game</Kicker>
+      <div className="text-[15px] text-[color:var(--ch-text)]">
+        <span className="font-bold">{data.name}</span>
+        <span className="text-[color:var(--ch-text-2)]">: {data.team} were {signed(data.on)} with them on court, {signed(data.off)} without.</span>
+      </div>
+      {bar("On court", data.on, Math.round(data.seconds / 60))}
+      {bar("Off court", data.off, Math.round(data.offSeconds / 60))}
+    </Panel>
+  );
+}
+
+// ── Big game ───────────────────────────────────────────────────────────────
+
+function useShots(v: Extract<FeedVisual, { type: "performance" }>, enabled: boolean) {
+  return useQuery({
+    queryKey: ["feed-shots", v.gameKey, v.playerId],
+    enabled,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data } = await supabase.from("shot_chart").select("x, y, success, shot_type").eq("game_key", v.gameKey).eq("player_id", v.playerId);
+      return (data ?? []) as ShotData[];
+    },
+  });
+}
+
+/** Crop the court below the deepest shot (most never pass the top of the key's far side). */
+const courtHeight = (shots: ShotData[]) =>
+  Math.round(Math.min(CH, Math.max(330, ...shots.map((s) => projectShot(s).sy + 30))));
+
+function ShotSlide({ v, shots }: { v: Extract<FeedVisual, { type: "performance" }>; shots: ShotData[] }) {
+  const made = shots.filter((s) => s.success).length;
+  return (
+    <Panel className="!p-3 h-full">
+      <div className="flex items-baseline justify-between px-1 pb-2">
+        <Kicker>Shot chart</Kicker>
+        <div className="text-[12px] text-[color:var(--ch-text-2)] tabular-nums">
+          {made}/{shots.length} FG · {v.line.tpm}/{v.line.tpa} 3PT
+        </div>
+      </div>
+      <svg viewBox={`0 0 ${CW} ${courtHeight(shots)}`} className="w-full h-auto" role="img" aria-label={`${v.playerName}'s shots`}>
+        <HalfCourt />
+        {shots.map((s, i) => {
+          const { sx, sy } = projectShot(s);
+          return s.success ? (
+            <circle key={i} cx={sx} cy={sy} r={9} fill="var(--ch-accent)" stroke={MADE_STROKE} strokeWidth={1.5} />
+          ) : (
+            <g key={i} stroke="var(--ch-muted)" strokeWidth={3} strokeLinecap="round">
+              <line x1={sx - 6} y1={sy - 6} x2={sx + 6} y2={sy + 6} />
+              <line x1={sx - 6} y1={sy + 6} x2={sx + 6} y2={sy - 6} />
+            </g>
+          );
+        })}
+      </svg>
+    </Panel>
+  );
+}
+
+type CardPhoto = { photo: string; focusY: number; logo: string | null };
+
+function useCardPhoto(v: Extract<FeedVisual, { type: "performance" }>, enabled: boolean) {
+  return useQuery({
+    queryKey: ["feed-card", v.playerId],
+    enabled,
+    staleTime: Infinity,
+    queryFn: async (): Promise<CardPhoto | null> => {
+      const { data: player } = await supabase.from("players").select("photo_path, photo_focus_y").eq("id", v.playerId).maybeSingle();
+      if (!player?.photo_path) return null;
+      const logo = await getTeamLogoCached({ leagueId: v.leagueId, teamName: v.team }).catch(() => null);
+      return { photo: playerPhotoUrl(player.photo_path), focusY: player.photo_focus_y ?? 50, logo };
+    },
+  });
+}
+
+/** The Swish Social performance card, scaled down to the post's width. */
+function CardSlide({ v, photo }: { v: Extract<FeedVisual, { type: "performance" }>; photo: CardPhoto }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const l = v.line;
+  const ts = l.fga + 0.44 * l.fta > 0 ? ((l.pts / (2 * (l.fga + 0.44 * l.fta))) * 100).toFixed(1) : "0.0";
+  const scale = width / 1080;
+  return (
+    <div ref={ref} className="rounded-xl overflow-hidden bg-[color:var(--ch-surface-2)] w-full" style={{ aspectRatio: "1080 / 1350" }}>
+      {width > 0 && (
+        <div style={{ width: 1080, height: 1350, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+          <PhotoOverlayPlayerPerformanceCardV1
+            data={{
+              player_name: v.playerName,
+              team_name: v.team,
+              opponent_name: l.opponent,
+              minutes: Math.round(boxSeconds(l.minutes) / 60),
+              points: l.pts, rebounds: l.reb, assists: l.ast, steals: l.stl, blocks: l.blk,
+              fg: `${l.fgm}/${l.fga}`, three_pt: `${l.tpm}/${l.tpa}`, ft: `${l.ftm}/${l.fta}`,
+              turnovers: l.tov, ts_percent: ts, plus_minus: l.plusMinus == null ? "" : l.plusMinus > 0 ? `+${l.plusMinus}` : String(l.plusMinus),
+              home_score: l.teamScore ?? 0, away_score: l.oppScore ?? 0, didWin: (l.teamScore ?? 0) > (l.oppScore ?? 0),
+              home_logo_url: photo.logo ?? undefined,
+              background_photo_url: photo.photo, photo_url: photo.photo,
+              photo_focus_y: photo.focusY, photo_zoom: 1, photo_position_x: 50, photo_position_y: photo.focusY,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Streaks ────────────────────────────────────────────────────────────────
+
+
+function FormSlide({ v }: { v: Extract<FeedVisual, { type: "form" }> }) {
+  return (
+    <Panel>
+      <Kicker>Last {v.results.length}</Kicker>
+      <div className="mt-3 flex gap-1.5">
+        {v.results.map((r, i) => (
+          <div key={i} className="flex-1 min-w-0 text-center">
+            <div
+              className={`mx-auto h-9 w-9 rounded-full grid place-items-center ch-display text-[16px] text-white ${r.won ? "bg-[color:var(--ch-win)]" : "bg-[color:var(--ch-loss)]"}`}
+            >
+              {r.won ? "W" : "L"}
+            </div>
+            <div className="mt-1.5 text-[11px] tabular-nums text-[color:var(--ch-text-2)]">{r.score}</div>
+            <div className="text-[10px] text-[color:var(--ch-muted)] truncate">{short(r.opponent)}</div>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function HotSlide({ v }: { v: Extract<FeedVisual, { type: "hot" }> }) {
+  const max = Math.max(...v.games.map((g) => g.value), v.threshold, 1);
+  const H = 110;
+  return (
+    <Panel>
+      <Kicker>{v.stat === "dd" ? "Points / rebounds / assists, game by game" : `Points, game by game · line at ${v.threshold}`}</Kicker>
+      <div className="mt-3 relative flex items-end gap-1.5" style={{ height: H + 50 }}>
+        {v.stat === "pts" && (
+          // Sits over the bars' base: the opponent row below them is 22px plus a 4px gap.
+          <div className="absolute left-0 right-0 border-t border-dashed border-[color:var(--ch-muted)] opacity-60" style={{ bottom: 26 + (v.threshold / max) * H }} />
+        )}
+        {v.games.map((g, i) => (
+          <div key={i} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
+            <div className={`text-[11px] tabular-nums mb-1 ${g.inStreak ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-muted)]"}`}>{g.label}</div>
+            <div
+              className="w-full rounded-t-md"
+              style={{ height: Math.max(4, (g.value / max) * H), background: g.inStreak ? "var(--ch-accent)" : "var(--ch-border-strong)" }}
+            />
+            <div className="mt-1 h-[22px] w-full text-[10px] leading-tight text-center text-[color:var(--ch-muted)] truncate">{short(g.opponent)}</div>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function FinalVisual({ v }: { v: Extract<FeedVisual, { type: "final" }> }) {
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const { data: onOff } = useOnOff(v, seen);
+  return (
+    <div ref={ref}>
+      <Slides>{[<ScoreSlide key="s" v={v} />, onOff ? <OnOffSlide key="o" data={onOff} /> : null]}</Slides>
+    </div>
+  );
+}
+
+function PerformanceVisual({ v }: { v: Extract<FeedVisual, { type: "performance" }> }) {
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const { data: shots, isFetched: shotsDone } = useShots(v, seen);
+  const { data: photo, isFetched: photoDone } = useCardPhoto(v, seen);
+  const hasShots = !!shots && shots.length >= 5;
+  return (
+    <div ref={ref} className={!seen || !shotsDone || !photoDone ? "min-h-[200px]" : undefined}>
+      <Slides>{[photo ? <CardSlide key="c" v={v} photo={photo} /> : null, hasShots ? <ShotSlide key="s" v={v} shots={shots!} /> : null]}</Slides>
+    </div>
+  );
+}
+
+export function FeedVisualView({ visual }: { visual: FeedVisual }) {
+  switch (visual.type) {
+    case "final":
+      return <FinalVisual v={visual} />;
+    case "performance":
+      return <PerformanceVisual v={visual} />;
+    case "form":
+      return <FormSlide v={visual} />;
+    case "hot":
+      return <HotSlide v={visual} />;
+  }
+}
