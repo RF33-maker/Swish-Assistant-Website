@@ -165,7 +165,7 @@ function PerfCard({
         onKeyDown={canViewProfile ? (e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goToPlayer(); }
         } : undefined}
-        className={`group w-full text-left ch-tile transition-all px-3 pt-2.5 pb-2 focus:outline-none focus:ring-2 focus:ring-orange-400 ${canViewProfile ? "hover:shadow-md hover:border-orange-300 dark:hover:border-orange-500/50 cursor-pointer" : ""}`}
+        className={`group w-full text-left bg-transparent border border-[color:var(--ch-border)] rounded-[10px] transition-all px-3 pt-2.5 pb-2 focus:outline-none focus:ring-2 focus:ring-orange-400 ${canViewProfile ? "hover:shadow-md hover:border-orange-300 dark:hover:border-orange-500/50 cursor-pointer" : ""}`}
         data-testid="league-trending-perf-card"
       >
         {/* Top row: avatar + name + team — pr-9 leaves room for the share button */}
