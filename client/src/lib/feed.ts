@@ -7,7 +7,7 @@ import { useMyClaim } from "@/lib/playerClaims";
 import { gameRecap } from "@shared/recaps";
 import { clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
-import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
+import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
 
 /**
  * Team names as fans say them, inside running text: "Gloucester City Kings
@@ -33,7 +33,24 @@ export function tidyTeamNames(text: string): string {
 
 const WINDOW_DAYS = 10;
 
-export type FeedPostKind = "final" | "performance" | "streak" | "hot" | "news";
+export type FeedPostKind = "final" | "performance" | "streak" | "hot" | "preview" | "news";
+
+/** How many days ahead upcoming games are previewed. */
+const PREVIEW_DAYS = 4;
+
+/** One side of an upcoming game: its season so far and the player to watch. */
+export interface PreviewSide {
+  team: string;
+  wins: number;
+  losses: number;
+  /** Place in the league on win rate, then points difference; null before a game. */
+  rank: number | null;
+  /** Oldest first, up to five. */
+  form: boolean[];
+  ppg: number | null;
+  oppg: number | null;
+  star: { name: string; playerId: string | null; pts: number; reb: number; ast: number; games: number } | null;
+}
 
 /** Box score line for a big game, enough to draw the performance card. */
 export interface FeedStatLine {
@@ -51,7 +68,8 @@ export type FeedVisual =
   | { type: "final"; gameKey: string; leagueId: string; home: string; away: string; homeScore: number; awayScore: number; quarters: Array<{ home: number; away: number }>; topHome: { name: string; pts: number } | null; topAway: { name: string; pts: number } | null }
   | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine }
   | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string; leagueId: string }> }
-  | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> };
+  | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> }
+  | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null };
 
 export interface FeedPost {
   key: string;
@@ -125,7 +143,7 @@ const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }> {
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
-  const [{ data: comps }, { data: brands }, { data: games }, { data: articles }] = await Promise.all([
+  const [{ data: comps }, { data: brands }, { data: games }, { data: articles }, { data: upcoming }] = await Promise.all([
     supabase.from("competitions").select(COMP_COLUMNS).eq("is_public", true),
     supabase.from("leagues").select(BRAND_COLUMNS),
     supabase
@@ -142,6 +160,14 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       .gte("published_at", new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
       .order("published_at", { ascending: false })
       .limit(15),
+    supabase
+      .from("game_schedule")
+      .select("game_key, matchtime, hometeam, awayteam, league_id")
+      .eq("status", "scheduled")
+      .gte("matchtime", new Date().toISOString())
+      .lte("matchtime", new Date(Date.now() + PREVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString())
+      .order("matchtime")
+      .limit(120),
   ]);
 
   const lk = leagueKeys((comps ?? []) as LeagueCompRow[], (brands ?? []) as LeagueBrandRow[]);
@@ -155,6 +181,10 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     return c && !isYouthCompetition(c);
   });
   const gameKeys = senior.map((g) => g.game_key);
+  const coming = (upcoming ?? []).filter((g) => {
+    const c = compById.get(g.league_id);
+    return c && !isYouthCompetition(c) && g.hometeam && g.awayteam;
+  });
 
   const [{ data: teamRows }, { data: big }] = gameKeys.length
     ? await Promise.all([
@@ -184,7 +214,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
   };
 
   // The season so far in every league with a recent game, for streaks and season highs.
-  const activeLeagues = Array.from(new Set(senior.map((g) => g.league_id)));
+  const activeLeagues = Array.from(new Set([...senior, ...coming].map((g) => g.league_id)));
   const { data: windowScorers } = gameKeys.length
     ? await supabase.from("player_stats").select("player_id").in("game_key", gameKeys).gte("spoints", 20).limit(1000)
     : { data: [] as Array<{ player_id: string | null }> };
@@ -416,6 +446,185 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     });
   }
 
+  // Upcoming games: each side's season so far, the player to watch, and whatever makes it worth a look.
+  if (coming.length) {
+    const comingLeagues = Array.from(new Set(coming.map((g) => g.league_id)));
+    type AvgRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null };
+    const averages = await allRows<AvgRow>((a, b) =>
+      supabase
+        .from("v_player_season_averages")
+        .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast")
+        .in("league_id", comingLeagues)
+        .gte("games_played", 2)
+        .order("avg_pts", { ascending: false })
+        .range(a, b), 4);
+
+    // Every team's results in each league, newest first, for records, form and the table.
+    type Result = { won: boolean; for: number; against: number; opponent: string; at: string };
+    const resultsOf = new Map<string, Map<string, Result[]>>();
+    for (const g of seasonGames) {
+      const sides = seasonSides.get(g.game_key) ?? [];
+      for (const [team, opp] of [[g.hometeam, g.awayteam], [g.awayteam, g.hometeam]]) {
+        const mine = sides.find((x) => isSameTeam(x.name, team));
+        const theirs = sides.find((x) => x !== mine);
+        if (!mine || !theirs || mine.pts === theirs.pts) continue;
+        const league = resultsOf.get(g.league_id) ?? resultsOf.set(g.league_id, new Map()).get(g.league_id)!;
+        const key = Array.from(league.keys()).find((k) => isSameTeam(k, team)) ?? team;
+        (league.get(key) ?? league.set(key, []).get(key)!).push({ won: mine.pts > theirs.pts, for: mine.pts, against: theirs.pts, opponent: opp, at: g.matchtime });
+      }
+    }
+    resultsOf.forEach((league) => league.forEach((rows) => rows.sort((a, b) => b.at.localeCompare(a.at))));
+    const tableOf = (leagueId: string) => {
+      const league = resultsOf.get(leagueId) ?? new Map<string, Result[]>();
+      return Array.from(league.entries())
+        .map(([team, rows]) => ({ team, pct: rows.filter((r) => r.won).length / rows.length, diff: rows.reduce((s, r) => s + r.for - r.against, 0) }))
+        .sort((a, b) => b.pct - a.pct || b.diff - a.diff);
+    };
+    const tables = new Map(comingLeagues.map((id) => [id, tableOf(id)]));
+
+    const sideOf = (leagueId: string, team: string): PreviewSide => {
+      const league = resultsOf.get(leagueId);
+      const key = league && Array.from(league.keys()).find((k) => isSameTeam(k, team));
+      const rows = (key && league?.get(key)) || [];
+      const table = tables.get(leagueId) ?? [];
+      const at = table.findIndex((t) => isSameTeam(t.team, team));
+      const star = averages
+        .filter((r) => r.league_id === leagueId && isSameTeam(r.team_name, team) && r.avg_pts != null)
+        .sort((a, b) => Number(b.avg_pts) - Number(a.avg_pts))[0];
+      return {
+        team,
+        wins: rows.filter((r) => r.won).length,
+        losses: rows.filter((r) => !r.won).length,
+        rank: rows.length && at >= 0 ? at + 1 : null,
+        form: rows.slice(0, 5).map((r) => r.won).reverse(),
+        ppg: rows.length ? rows.reduce((s, r) => s + r.for, 0) / rows.length : null,
+        oppg: rows.length ? rows.reduce((s, r) => s + r.against, 0) / rows.length : null,
+        star: star ? { name: star.player_name, playerId: null, pts: Number(star.avg_pts), reb: Number(star.avg_reb ?? 0), ast: Number(star.avg_ast ?? 0), games: star.games_played } : null,
+      };
+    };
+    const run = (leagueId: string, team: string) => {
+      const league = resultsOf.get(leagueId);
+      const key = league && Array.from(league.keys()).find((k) => isSameTeam(k, team));
+      const rows = (key && league?.get(key)) || [];
+      let n = 0;
+      while (n < rows.length && rows[n].won) n++;
+      return n;
+    };
+    const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+    const record = (s: PreviewSide) => `${s.wins}–${s.losses}`;
+
+    const previews = coming.map((g) => {
+      const comp = compById.get(g.league_id);
+      const home = sideOf(g.league_id, g.hometeam);
+      const away = sideOf(g.league_id, g.awayteam);
+      const lines: string[] = [];
+      let badge: string | undefined;
+      let weight = 1;
+
+      const played = (s: PreviewSide) => s.wins + s.losses;
+      const where = comp ? withoutSeason(comp.name) : "the league";
+      if (!played(home) && !played(away)) {
+        lines.push(`${g.hometeam} host ${g.awayteam} in ${where}.`);
+      } else {
+        lines.push(`${g.hometeam} (${record(home)}) host ${g.awayteam} (${record(away)}) in ${where}.`);
+      }
+      // Top of the table: both in the top three with a few games played.
+      if (home.rank && away.rank && home.rank <= 3 && away.rank <= 3 && played(home) >= 3 && played(away) >= 3) {
+        const [hi, lo] = home.rank < away.rank ? [home, away] : [away, home];
+        lines.push(`It's ${ordinal(hi.rank!)} v ${ordinal(lo.rank!)} in the table.`);
+        badge = "Top of the table";
+        weight += 3;
+      }
+      const unbeaten = (s: PreviewSide) => s.losses === 0 && s.wins >= 3;
+      if (unbeaten(home) && unbeaten(away)) {
+        lines.push(`Both are unbeaten, so one run ends here.`);
+        badge ??= "Unbeaten on the line";
+        weight += 3;
+      } else for (const s of [home, away]) {
+        const n = run(g.league_id, s.team);
+        if (unbeaten(s)) {
+          lines.push(`${s.team} put their ${record(s)} start on the line.`);
+          badge ??= "Unbeaten on the line";
+          weight += 2;
+        } else if (n >= 4) {
+          lines.push(`${s.team} have won ${n} straight.`);
+          badge ??= "Streak on the line";
+          weight += 1;
+        }
+      }
+      // A rematch of a game earlier this season.
+      const met = seasonGames
+        .filter((x) => x.league_id === g.league_id && ((isSameTeam(x.hometeam, g.hometeam) && isSameTeam(x.awayteam, g.awayteam)) || (isSameTeam(x.hometeam, g.awayteam) && isSameTeam(x.awayteam, g.hometeam))))
+        .sort((a, b) => b.matchtime.localeCompare(a.matchtime))[0];
+      let lastMeeting: string | null = null;
+      if (met) {
+        const sides = seasonSides.get(met.game_key) ?? [];
+        const [a, b] = [...sides].sort((x, y) => y.pts - x.pts);
+        if (a && b && a.pts !== b.pts) {
+          const winner = isSameTeam(a.name, g.hometeam) ? g.hometeam : g.awayteam;
+          lastMeeting = `${winner} won ${a.pts}–${b.pts} on ${dayMonth(met.matchtime)}`;
+          lines.push(`Rematch: ${lastMeeting}.`);
+          badge ??= "Rematch";
+          weight += 1;
+        }
+      }
+      // The two teams' top scorers, and a duel when both are scoring big.
+      if (home.star && away.star) {
+        const duel = home.star.pts >= 18 && away.star.pts >= 18;
+        lines.push(`${duel ? "Scoring duel" : "Players to watch"}: ${home.star.name} (${home.star.pts.toFixed(1)} PPG) v ${away.star.name} (${away.star.pts.toFixed(1)} PPG).`);
+        if (duel) {
+          badge ??= "Scoring duel";
+          weight += 2;
+        }
+      }
+
+      const post: FeedPost = {
+        key: `preview:${g.game_key}`,
+        kind: "preview",
+        at: g.matchtime,
+        leagueKey: leagueKeyOf(comp),
+        leagueId: g.league_id,
+        competition: comp?.name ?? null,
+        teams: [g.hometeam, g.awayteam],
+        playerIds: [],
+        headline: `${g.hometeam} v ${g.awayteam}`,
+        body: lines.join(" "),
+        badge,
+        weight,
+        href: gameHref(g.league_id, g.game_key),
+        team: g.hometeam,
+        imageUrl: null,
+        visual: { type: "preview", leagueId: g.league_id, at: g.matchtime, home, away, lastMeeting },
+      };
+      return post;
+    });
+
+    // Player ids for the players to watch, so their photos and profiles can load.
+    const names = Array.from(new Set(previews.flatMap((p) => p.visual?.type === "preview" ? [p.visual.home.star?.name, p.visual.away.star?.name] : []).filter(Boolean))) as string[];
+    if (names.length) {
+      const { data: ids } = await supabase
+        .from("player_stats")
+        .select("player_id, full_name, team_name, league_id")
+        .in("league_id", comingLeagues)
+        .in("full_name", names)
+        .not("player_id", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1000);
+      for (const p of previews) {
+        if (p.visual?.type !== "preview") continue;
+        for (const side of [p.visual.home, p.visual.away]) {
+          if (!side.star) continue;
+          const hit = (ids ?? []).find((r) => r.league_id === p.leagueId && r.full_name === side.star!.name && isSameTeam(r.team_name, side.team));
+          if (hit?.player_id) {
+            side.star.playerId = hit.player_id;
+            p.playerIds.push(hit.player_id);
+          }
+        }
+      }
+    }
+    posts.push(...previews);
+  }
+
   for (const a of articles ?? []) {
     const tags = (a.news_article_tags ?? []) as Array<{ kind: string; key: string; label: string }>;
     const leagueTag = tags.find((t) => t.kind === "league");
@@ -475,9 +684,11 @@ export function useFeed() {
     // Group by tier, then by day (newest first). Within a day the best posts lead,
     // with finals spread between them, so a busy night isn't a wall of scores.
     const groups = new Map<string, Array<FeedPost & { tier: number }>>();
+    // Previews of games still to come sit with today's posts.
+    const today = ukDay(new Date().toISOString());
     for (const p of query.data?.posts ?? []) {
       const tier = tierOf(p, follows, myPlayerId);
-      const day = ukDay(p.at);
+      const day = p.kind === "preview" ? today : ukDay(p.at);
       const k = `${tier}|${day}`;
       (groups.get(k) ?? groups.set(k, []).get(k)!).push({ ...p, tier });
     }
@@ -488,12 +699,19 @@ export function useFeed() {
     const byWeight = (a: FeedPost, b: FeedPost) => b.weight - a.weight || b.at.localeCompare(a.at);
     return order.flatMap((k) => {
       const all = groups.get(k)!;
-      const highlights = all.filter((p) => p.kind !== "final").sort(byWeight);
+      const highlights = all.filter((p) => p.kind !== "final" && p.kind !== "preview").sort(byWeight);
       const finals = all.filter((p) => p.kind === "final").sort(byWeight);
+      // Every preview for who you follow, the best few from everywhere else; soonest first on a tie.
+      const tier = Number(k.split("|")[0]);
+      const previews = all
+        .filter((p) => p.kind === "preview")
+        .sort((a, b) => b.weight - a.weight || a.at.localeCompare(b.at))
+        .slice(0, tier === 0 ? undefined : tier === 1 ? 10 : 5);
       const out: typeof all = [];
-      while (highlights.length || finals.length) {
+      while (highlights.length || finals.length || previews.length) {
         out.push(...highlights.splice(0, 2));
         out.push(...finals.splice(0, 1));
+        out.push(...previews.splice(0, 1));
       }
       return out;
     });

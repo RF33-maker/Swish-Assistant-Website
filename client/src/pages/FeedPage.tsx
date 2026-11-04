@@ -89,10 +89,14 @@ function shortAgo(at: string) {
   return `${Math.round(mins / 1440)}d`;
 }
 
-const kindLabel: Record<FeedPost["kind"], string> = { final: "Final", performance: "Big game", streak: "Win streak", hot: "On a run", news: "News" };
+const kindLabel: Record<FeedPost["kind"], string> = { final: "Final", performance: "Big game", streak: "Win streak", hot: "On a run", preview: "Preview", news: "News" };
+
+/** "Fri 19:30" — match times are UK wall-clock, stored as UTC. */
+const tipOff = (at: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at)).replace(",", "");
 
 function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void }) {
-  const ago = shortAgo(post.at);
+  const ago = post.kind === "preview" ? tipOff(post.at) : shortAgo(post.at);
   return (
     <article className="py-4 flex gap-3">
       <div className="shrink-0 pt-0.5">
@@ -107,7 +111,10 @@ function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; m
       <div className="min-w-0 flex-1">
         <div className="text-[12px] text-[color:var(--ch-muted)] truncate">
           <span className="font-semibold text-[color:var(--ch-accent)]">{post.badge ?? kindLabel[post.kind]}</span>
-          {post.competition ? ` · ${withoutSeason(post.competition)}` : ""} · {ago}
+          {/* A preview's tip-off matters more than its league, so it comes first. */}
+          {post.kind === "preview" ? ` · ${ago}` : ""}
+          {post.competition ? ` · ${withoutSeason(post.competition)}` : ""}
+          {post.kind === "preview" ? "" : ` · ${ago}`}
         </div>
         <Link href={post.href} className="block mt-1">
           {/* Our own posts are short and shown whole; an article's summary is a teaser. */}

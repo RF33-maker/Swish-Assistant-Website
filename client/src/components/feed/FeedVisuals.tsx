@@ -8,7 +8,7 @@ import { playerPhotoUrl } from "@/lib/playerPhotos";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { boxSeconds, swingCallouts, teamGameOnOff } from "@/lib/gameOnOff";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
-import type { FeedVisual } from "@/lib/feed";
+import type { FeedVisual, PreviewSide } from "@/lib/feed";
 
 /**
  * The pictures under Feed posts. Anything that needs another query (shots,
@@ -341,6 +341,146 @@ function HotSlide({ v }: { v: Extract<FeedVisual, { type: "hot" }> }) {
   );
 }
 
+// ── Upcoming game ──────────────────────────────────────────────────────────
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+const one = (v: number | null) => (v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1));
+
+/** "Friday 7 Nov, 19:30" — match times are UK wall-clock, stored as UTC. */
+const tipOffLong = (at: string) =>
+  new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at));
+
+function FormDots({ form, align }: { form: boolean[]; align: "start" | "end" }) {
+  if (!form.length) return <div className="h-2" />;
+  return (
+    <div className={`flex gap-1 ${align === "end" ? "justify-end" : "justify-start"}`} aria-label={`Last ${form.length}: ${form.map((w) => (w ? "W" : "L")).join(" ")}`}>
+      {form.map((won, i) => (
+        <span key={i} className={`h-2 w-2 rounded-full ${won ? "bg-[color:var(--ch-win)]" : "bg-[color:var(--ch-loss)]"}`} />
+      ))}
+    </div>
+  );
+}
+
+function TapeSlide({ v }: { v: Extract<FeedVisual, { type: "preview" }> }) {
+  const side = (s: PreviewSide, align: "start" | "end") => (
+    <div className={`min-w-0 flex flex-col gap-1.5 ${align === "end" ? "items-end text-right" : "items-start text-left"}`}>
+      <TeamLogo teamName={s.team} leagueId={v.leagueId} size="md" />
+      <div className="w-full line-clamp-2 leading-tight text-[14px] font-semibold text-[color:var(--ch-text)] [overflow-wrap:anywhere]">{clubDisplayName(s.team)}</div>
+      <div className="ch-display text-[26px] leading-none tabular-nums text-[color:var(--ch-text)]">
+        {s.wins}–{s.losses}
+      </div>
+      <div className="text-[11px] text-[color:var(--ch-muted)]">{s.rank ? `${ordinal(s.rank)} in the table` : "First game"}</div>
+      <FormDots form={s.form} align={align} />
+    </div>
+  );
+  // The better number in each row is the one in bold: more points scored, fewer let in.
+  const stat = (label: string, h: number | null, a: number | null, higherIsBetter: boolean) => {
+    const best = h == null || a == null || h === a ? null : (h > a) === higherIsBetter ? "h" : "a";
+    return (
+      <div className="grid grid-cols-[1fr_auto_1fr] items-baseline gap-3">
+        <span className={`tabular-nums text-[15px] ${best === "h" ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{one(h)}</span>
+        <span className="text-[11px] uppercase tracking-[0.1em] text-[color:var(--ch-muted)]">{label}</span>
+        <span className={`tabular-nums text-[15px] text-right ${best === "a" ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{one(a)}</span>
+      </div>
+    );
+  };
+  return (
+    <Panel className="h-full flex flex-col gap-4">
+      <Kicker>{tipOffLong(v.at)}</Kicker>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-3">
+        {side(v.home, "start")}
+        <div className="pt-3 ch-display text-[18px] text-[color:var(--ch-muted)]">v</div>
+        {side(v.away, "end")}
+      </div>
+      {(v.home.ppg != null || v.away.ppg != null) && (
+        <div className="space-y-1.5 pt-3 border-t border-[color:var(--ch-border)]">
+          {stat("Scored", v.home.ppg, v.away.ppg, true)}
+          {stat("Allowed", v.home.oppg, v.away.oppg, false)}
+        </div>
+      )}
+      {v.lastMeeting && <div className="text-[12px] text-[color:var(--ch-text-2)]">Last time: {v.lastMeeting}</div>}
+    </Panel>
+  );
+}
+
+function useStarPhotos(ids: string[], enabled: boolean) {
+  return useQuery({
+    queryKey: ["feed-star-photos", ids.join(",")],
+    enabled: enabled && ids.length > 0,
+    staleTime: Infinity,
+    queryFn: async (): Promise<Record<string, string>> => {
+      const { data } = await supabase.from("players").select("id, photo_path, photo_path_bg_removed").in("id", ids);
+      const out: Record<string, string> = {};
+      for (const p of data ?? []) {
+        const path = p.photo_path_bg_removed || p.photo_path;
+        if (path) out[p.id] = playerPhotoUrl(path);
+      }
+      return out;
+    },
+  });
+}
+
+const initialsOf = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+
+function DuelSlide({ v, photos }: { v: Extract<FeedVisual, { type: "preview" }>; photos: Record<string, string> }) {
+  const h = v.home.star!, a = v.away.star!;
+  const duel = h.pts >= 18 && a.pts >= 18;
+  const who = (s: PreviewSide, star: NonNullable<PreviewSide["star"]>, align: "start" | "end") => {
+    const photo = star.playerId ? photos[star.playerId] : undefined;
+    return (
+      <div className={`min-w-0 flex flex-col gap-1.5 ${align === "end" ? "items-end text-right" : "items-start text-left"}`}>
+        <div className="relative h-16 w-16 rounded-full overflow-hidden bg-[color:var(--ch-surface)] ring-1 ring-[color:var(--ch-border)] grid place-items-center">
+          {photo ? <img src={photo} alt="" loading="lazy" className="h-full w-full object-cover object-top" /> : <span className="text-sm font-bold text-[color:var(--ch-muted)]">{initialsOf(star.name)}</span>}
+        </div>
+        <div className="w-full line-clamp-2 leading-tight text-[14px] font-semibold text-[color:var(--ch-text)] [overflow-wrap:anywhere]">{star.name}</div>
+        <div className="flex items-center gap-1 text-[11px] text-[color:var(--ch-muted)]">
+          <TeamLogo teamName={s.team} leagueId={v.leagueId} size="xs" />
+          <span className="truncate">{short(s.team)}</span>
+        </div>
+      </div>
+    );
+  };
+  // Bars grow out from the middle, so the bigger number reaches further.
+  const row = (label: string, hv: number, av: number) => {
+    const max = Math.max(hv, av, 1);
+    return (
+      <div className="grid grid-cols-[2.5rem_1fr_2.5rem_1fr_2.5rem] items-center gap-2">
+        <span className={`tabular-nums text-[15px] ${hv > av ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{one(hv)}</span>
+        <div className="h-2 flex justify-end"><div className="h-full rounded-l-full" style={{ width: `${(hv / max) * 100}%`, background: hv >= av ? "var(--ch-accent)" : "var(--ch-border-strong)" }} /></div>
+        <span className="text-center text-[11px] uppercase tracking-[0.1em] text-[color:var(--ch-muted)]">{label}</span>
+        <div className="h-2 flex"><div className="h-full rounded-r-full" style={{ width: `${(av / max) * 100}%`, background: av >= hv ? "var(--ch-accent)" : "var(--ch-border-strong)" }} /></div>
+        <span className={`tabular-nums text-[15px] text-right ${av > hv ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{one(av)}</span>
+      </div>
+    );
+  };
+  return (
+    <Panel className="h-full flex flex-col gap-4">
+      <Kicker>{duel ? "Scoring duel" : "Players to watch"} · per game</Kicker>
+      <div className="grid grid-cols-2 gap-4">
+        {who(v.home, h, "start")}
+        {who(v.away, a, "end")}
+      </div>
+      <div className="space-y-2">
+        {row("Pts", h.pts, a.pts)}
+        {row("Reb", h.reb, a.reb)}
+        {row("Ast", h.ast, a.ast)}
+      </div>
+    </Panel>
+  );
+}
+
+function PreviewVisual({ v }: { v: Extract<FeedVisual, { type: "preview" }> }) {
+  const [ref, seen] = useInView<HTMLDivElement>();
+  const ids = [v.home.star?.playerId, v.away.star?.playerId].filter(Boolean) as string[];
+  const { data: photos = {} } = useStarPhotos(ids, seen);
+  const hasDuel = !!v.home.star && !!v.away.star;
+  return (
+    <div ref={ref}>
+      <Slides>{[<TapeSlide key="t" v={v} />, hasDuel ? <DuelSlide key="d" v={v} photos={photos} /> : null]}</Slides>
+    </div>
+  );
+}
+
 function FinalVisual({ v }: { v: Extract<FeedVisual, { type: "final" }> }) {
   const [ref, seen] = useInView<HTMLDivElement>();
   const { data: onOff } = useOnOff(v, seen);
@@ -373,5 +513,7 @@ export function FeedVisualView({ visual }: { visual: FeedVisual }) {
       return <FormSlide v={visual} />;
     case "hot":
       return <HotSlide v={visual} />;
+    case "preview":
+      return <PreviewVisual v={visual} />;
   }
 }
