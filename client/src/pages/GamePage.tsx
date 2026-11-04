@@ -25,6 +25,7 @@ import { GameOverviewSections, TeamStatsComparison, GAME_TAB_LIST_CLASS, GAME_TA
 import { gameRecap } from "@shared/recaps";
 import { playerPath, teamPath } from "@shared/seo";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
+import { isNativeApp } from "@/lib/nativeApp";
 
 interface GameSchedule {
   game_key: string;
@@ -376,6 +377,15 @@ export default function GamePage() {
   });
 
   const leagueSlug = leagueData?.slug || publicBrandingData?.slug;
+
+  // The website's server sends /game/<key> on to the game inside its
+  // competition's page. The app routes on the phone and never asks the
+  // server, so it makes the same move here.
+  useEffect(() => {
+    if (isNativeApp && leagueSlug && gameKey && !isTestMode) {
+      navigate(`/competition/${leagueSlug}/game/${encodeURIComponent(gameKey)}`, { replace: true });
+    }
+  }, [leagueSlug, gameKey, isTestMode, navigate]);
 
   const { data: playerStats, isLoading: statsLoading } = useQuery({
     queryKey: ['game-player-stats', gameKey, isTestMode],

@@ -4065,7 +4065,7 @@ export default function LeaguePage() {
             sit here now live in the sidebar's Account section. */}
         <div className="sticky top-0 z-50">
           <SiteHeader />
-          <div className="ch-glass border-b border-[color:var(--ch-border)] px-3 md:px-6">
+          <div className="app-hide-on-game ch-glass border-b border-[color:var(--ch-border)] px-3 md:px-6">
           {/* Game Results / Live / Upcoming Carousel */}
           {league?.league_id && (
             <div className="-mx-3 md:-mx-6">
