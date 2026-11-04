@@ -7,7 +7,7 @@ import { PhotoOverlayPlayerPerformanceCardV1 } from "@/components/social/PhotoOv
 import { playerPhotoUrl } from "@/lib/playerPhotos";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { boxSeconds, swingCallouts, teamGameOnOff } from "@/lib/gameOnOff";
-import { isSameTeam } from "@shared/teamIdentity";
+import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 import type { FeedVisual } from "@/lib/feed";
 
 /**
@@ -28,7 +28,7 @@ function useInView<T extends Element>(): [React.RefObject<T>, boolean] {
   return [ref, seen];
 }
 
-const short = (team: string) => team.replace(/\b(Basketball|Club|BC)\b/gi, "").trim().split(/\s+/).slice(0, 2).join(" ");
+const short = (team: string) => clubDisplayName(team).replace(/\b(Basketball|Club|BC)\b/gi, "").trim().split(/\s+/).slice(0, 2).join(" ");
 
 const signed = (v: number): string => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "0");
 
@@ -81,22 +81,22 @@ function ScoreSlide({ v }: { v: Extract<FeedVisual, { type: "final" }> }) {
   const row = (team: string, score: number, won: boolean, side: "home" | "away") => (
     <div className="flex items-center gap-3">
       <TeamLogo teamName={team} leagueId={v.leagueId} size="sm" />
-      <div className={`flex-1 min-w-0 truncate text-[15px] ${won ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{team}</div>
-      <div className="hidden min-[380px]:flex gap-2 tabular-nums text-[12px] text-[color:var(--ch-muted)]">
+      <div className={`flex-1 min-w-0 line-clamp-2 leading-tight text-[14px] [overflow-wrap:anywhere] ${won ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{clubDisplayName(team)}</div>
+      <div className="hidden min-[380px]:flex gap-1.5 tabular-nums text-[12px] text-[color:var(--ch-muted)]">
         {q.map((x, i) => (
-          <span key={i} className="w-5 text-center">{x[side]}</span>
+          <span key={i} className="w-[18px] text-center">{x[side]}</span>
         ))}
       </div>
-      <div className={`ch-display w-12 text-right text-[28px] leading-none tabular-nums ${won ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-muted)]"}`}>{score}</div>
+      <div className={`ch-display w-10 text-right text-[26px] leading-none tabular-nums ${won ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-muted)]"}`}>{score}</div>
     </div>
   );
   return (
     <Panel className="h-full flex flex-col justify-center gap-3">
       <div className="flex items-center justify-between">
         <Kicker>Final</Kicker>
-        <div className="hidden min-[380px]:flex gap-2 mr-14 text-[11px] text-[color:var(--ch-muted)]">
+        <div className="hidden min-[380px]:flex gap-1.5 mr-[52px] text-[11px] text-[color:var(--ch-muted)]">
           {q.map((_, i) => (
-            <span key={i} className="w-5 text-center">{i < 4 ? `Q${i + 1}` : "OT"}</span>
+            <span key={i} className="w-[18px] text-center">{i < 4 ? `Q${i + 1}` : "OT"}</span>
           ))}
         </div>
       </div>
@@ -106,9 +106,9 @@ function ScoreSlide({ v }: { v: Extract<FeedVisual, { type: "final" }> }) {
         <div className="pt-3 border-t border-[color:var(--ch-border)] grid grid-cols-2 gap-3">
           {[{ team: v.home, p: v.topHome }, { team: v.away, p: v.topAway }].map(({ team, p }) => (
             <div key={team} className="min-w-0">
-              <div className="text-[11px] text-[color:var(--ch-muted)] truncate">Top scorer · {short(team)}</div>
+              <div className="text-[11px] leading-snug text-[color:var(--ch-muted)]">Top scorer · {short(team)}</div>
               {p ? (
-                <div className="text-[13px] text-[color:var(--ch-text)] truncate">
+                <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text)]">
                   <span className="ch-display text-[16px] tabular-nums mr-1.5">{p.pts}</span>
                   {p.name}
                 </div>
@@ -300,7 +300,11 @@ function FormSlide({ v }: { v: Extract<FeedVisual, { type: "form" }> }) {
               {r.won ? "W" : "L"}
             </div>
             <div className="mt-1.5 text-[11px] tabular-nums text-[color:var(--ch-text-2)]">{r.score}</div>
-            <div className="text-[10px] text-[color:var(--ch-muted)] truncate">{short(r.opponent)}</div>
+            {/* Names don't fit a column this narrow; the opponent's badge does. */}
+            <div className="mt-1.5 flex justify-center" title={`v ${clubDisplayName(r.opponent)}`}>
+              <TeamLogo teamName={r.opponent} leagueId={r.leagueId} size="xs" />
+              <span className="sr-only">v {clubDisplayName(r.opponent)}</span>
+            </div>
           </div>
         ))}
       </div>
@@ -326,7 +330,10 @@ function HotSlide({ v }: { v: Extract<FeedVisual, { type: "hot" }> }) {
               className="w-full rounded-t-md"
               style={{ height: Math.max(4, (g.value / max) * H), background: g.inStreak ? "var(--ch-accent)" : "var(--ch-border-strong)" }}
             />
-            <div className="mt-1 h-[22px] w-full text-[10px] leading-tight text-center text-[color:var(--ch-muted)] truncate">{short(g.opponent)}</div>
+            <div className="mt-1 h-[22px] w-full flex justify-center items-center" title={`v ${clubDisplayName(g.opponent)}`}>
+              <TeamLogo teamName={g.opponent} leagueId={g.leagueId} size="xs" />
+              <span className="sr-only">v {clubDisplayName(g.opponent)}</span>
+            </div>
           </div>
         ))}
       </div>

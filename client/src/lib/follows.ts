@@ -94,6 +94,26 @@ export function useToggleFollow() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: ["follower-count"] });
     },
   });
 }
+
+/**
+ * How many accounts follow this player, team or league
+ * (public.follower_counts, supabase/migrations/20261106_follower_counts.sql).
+ */
+export function useFollowerCount(kind: FollowKind, key: string | null | undefined) {
+  return useQuery({
+    queryKey: ["follower-count", kind, key],
+    enabled: !!key,
+    staleTime: 60 * 1000,
+    queryFn: async (): Promise<number> => {
+      const { data, error } = await supabase.rpc("follower_counts", { p_kind: kind, p_keys: [key] });
+      if (error) throw error;
+      return Number((data as Array<{ followers: number }> | null)?.[0]?.followers ?? 0);
+    },
+  });
+}
+
+export const followersLabel = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "follower" : "followers"}`;

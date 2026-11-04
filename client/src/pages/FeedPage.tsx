@@ -7,7 +7,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
 import { FeedVisualView } from "@/components/feed/FeedVisuals";
-import { useFeed, useFeedLikes, useToggleLike, type FeedLeague, type FeedPost } from "@/lib/feed";
+import { tidyTeamNames, useFeed, useFeedLikes, useToggleLike, type FeedLeague, type FeedPost } from "@/lib/feed";
+import { withoutSeason } from "@/lib/leagueKeys";
 
 /**
  * /feed — the app's Feed tab: final scores, big games and news, with the
@@ -106,11 +107,16 @@ function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; m
       <div className="min-w-0 flex-1">
         <div className="text-[12px] text-[color:var(--ch-muted)] truncate">
           <span className="font-semibold text-[color:var(--ch-accent)]">{post.badge ?? kindLabel[post.kind]}</span>
-          {post.competition ? ` · ${post.competition}` : ""} · {ago}
+          {post.competition ? ` · ${withoutSeason(post.competition)}` : ""} · {ago}
         </div>
         <Link href={post.href} className="block mt-1">
-          <h2 className="text-[16px] font-bold leading-snug text-[color:var(--ch-text)]">{post.headline}</h2>
-          {post.body && <p className="mt-1 text-[14px] leading-relaxed text-[color:var(--ch-text-2)] line-clamp-4">{post.body}</p>}
+          {/* Our own posts are short and shown whole; an article's summary is a teaser. */}
+          <h2 className="text-[16px] font-bold leading-snug text-[color:var(--ch-text)]">{post.kind === "news" ? post.headline : tidyTeamNames(post.headline)}</h2>
+          {post.body && (
+            <p className={`mt-1 text-[14px] leading-relaxed text-[color:var(--ch-text-2)] ${post.kind === "news" ? "line-clamp-4" : ""}`}>
+              {post.kind === "news" ? post.body : tidyTeamNames(post.body)}
+            </p>
+          )}
           {post.imageUrl && (
             <img src={post.imageUrl} alt="" loading="lazy" className="mt-3 w-full aspect-[16/9] object-cover rounded-lg" />
           )}

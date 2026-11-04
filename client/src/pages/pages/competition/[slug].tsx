@@ -3,6 +3,7 @@ import { useRoute, useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { Trophy, ArrowLeft, Users } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
+import LeagueFollowButton from "@/components/LeagueFollowButton";
 import BCBLogo from "@/assets/BCB Logo.jpg";
 import LeagueDefaultImage from "@/assets/league-default.jpg";
 import { compactLogoUrl } from "@/lib/compactLogo";
@@ -249,6 +250,9 @@ export default function CompetitionPage() {
               {league.description && (
                 <p className="mt-2 text-sm text-white/75 max-w-xl line-clamp-2">{league.description}</p>
               )}
+              <div className="mt-3 text-white empty:hidden">
+                <LeagueFollowButton target={{ brandSlug: league.slug, women: /^women/i.test(selectedGender) }} />
+              </div>
             </div>
           </div>
         </section>

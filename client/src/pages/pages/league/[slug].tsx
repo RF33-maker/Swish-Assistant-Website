@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useLocation, useParams } from "wouter";
+import LeagueFollowButton from "@/components/LeagueFollowButton";
 import { supabase, getSupabaseForLeague, getDataLeagueId } from "@/lib/supabase";
 import { fetchLeagueChildren, stopLabel } from "@/lib/leagueChildren";
 import { normalizeInstagramHandle } from "@/lib/instagram";
@@ -4129,6 +4130,11 @@ export default function LeaguePage() {
                   {(displayLeagueName || "League Name").replace(/\s*FIBA$/i, "")}
                 </h2>
                 <div className="flex items-center gap-2 flex-wrap mt-3">
+                {slug && (
+                  <span className="text-white empty:hidden">
+                    <LeagueFollowButton target={{ compSlug: slug }} />
+                  </span>
+                )}
                 {isBritishChampionship && britishChampionshipSeasons.length > 1 ? (
                   <select
                     value={currentBritishChampionshipSeason}

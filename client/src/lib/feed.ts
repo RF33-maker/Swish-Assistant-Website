@@ -10,6 +10,17 @@ import { isYouthCompetition } from "@shared/youth";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
 
 /**
+ * Team names as fans say them, inside running text: "Gloucester City Kings
+ * Senior Men I" → "Gloucester City Kings", "London Lions Senior Men II" →
+ * "London Lions II". Display only; matching keeps the raw names.
+ */
+export function tidyTeamNames(text: string): string {
+  return text
+    .replace(/\s+Senior\s+Men(?:\s+(II|III|IV))?(?:\s+I\b)?/g, (_m, roman?: string) => (roman ? ` ${roman}` : ""))
+    .replace(/\s+Senior\s+Women(?:\s+(II|III|IV))?(?:\s+I\b)?/g, (_m, roman?: string) => ` Women${roman ? ` ${roman}` : ""}`);
+}
+
+/**
  * The app's Feed. Posts aren't stored: each is built from the data when the
  * Feed loads, written from the stats by template (like the game recaps), and
  * carries a stable key ("final:<game_key>", "perf:<game_key>:<player_id>",
@@ -39,8 +50,8 @@ export interface FeedStatLine {
 export type FeedVisual =
   | { type: "final"; gameKey: string; leagueId: string; home: string; away: string; homeScore: number; awayScore: number; quarters: Array<{ home: number; away: number }>; topHome: { name: string; pts: number } | null; topAway: { name: string; pts: number } | null }
   | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine }
-  | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string }> }
-  | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; inStreak: boolean }> };
+  | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string; leagueId: string }> }
+  | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> };
 
 export interface FeedPost {
   key: string;
@@ -307,12 +318,12 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     for (const team of Array.from(teams.keys())) {
       const played = leagueGames.filter((g) => isSameTeam(g.hometeam, team) || isSameTeam(g.awayteam, team));
       if (!played.length || played[0].matchtime < windowStart) continue;
-      const results: Array<{ won: boolean; opponent: string; score: string; gameKey: string; at: string; margin: number } | null> = played.map((g) => {
+      const results: Array<{ won: boolean; opponent: string; score: string; leagueId: string; gameKey: string; at: string; margin: number } | null> = played.map((g) => {
         const sides = seasonSides.get(g.game_key) ?? [];
         const mine = sides.find((x) => isSameTeam(x.name, team));
         const theirs = sides.find((x) => x !== mine);
         if (!mine || !theirs || mine.pts === theirs.pts) return null;
-        return { won: mine.pts > theirs.pts, opponent: isSameTeam(g.hometeam, team) ? g.awayteam : g.hometeam, score: `${mine.pts}–${theirs.pts}`, gameKey: g.game_key, at: g.matchtime, margin: mine.pts - theirs.pts };
+        return { won: mine.pts > theirs.pts, opponent: isSameTeam(g.hometeam, team) ? g.awayteam : g.hometeam, score: `${mine.pts}–${theirs.pts}`, leagueId: g.league_id, gameKey: g.game_key, at: g.matchtime, margin: mine.pts - theirs.pts };
       });
       // An unknown result ends the run: better to miss a streak than claim a false one.
       let n = 0;
@@ -342,7 +353,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         href: gameHref(leagueId, latest.gameKey),
         team,
         imageUrl: null,
-        visual: { type: "form", team, leagueId, results: results.slice(0, Math.min(results.length, Math.max(n + 1, 5))).filter(Boolean).reverse() as Array<{ won: boolean; opponent: string; score: string }> },
+        visual: { type: "form", team, leagueId, results: results.slice(0, Math.min(results.length, Math.max(n + 1, 5))).filter(Boolean).reverse() as Array<{ won: boolean; opponent: string; score: string; leagueId: string }> },
       });
     }
   }
@@ -398,6 +409,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
           value: r.spoints ?? 0,
           label: pick.stat === "dd" ? `${r.spoints ?? 0}/${r.sreboundstotal ?? 0}/${r.sassists ?? 0}` : String(r.spoints ?? 0),
           opponent: opponentIn(r.game_key, r.team_name),
+          leagueId: seasonGameByKey.get(r.game_key)?.league_id ?? latestGame.league_id,
           inStreak: i >= arr.length - pick.n,
         })),
       },
