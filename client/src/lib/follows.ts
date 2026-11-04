@@ -13,7 +13,7 @@ export type FollowKind = "player" | "team" | "league";
 export interface Follow {
   id: string;
   kind: FollowKind;
-  /** /player/<key> or /team/<key>; a league's is its nav key, "league:<slug>" or "competition:<slug>". */
+  /** /player/<key> or /team/<key>; a league's is "league:<brand>", "league:<brand>:women" or "competition:<slug>" (lib/leagueKeys.ts). */
   key: string;
   label: string;
   subtitle: string | null;
@@ -28,6 +28,7 @@ export type NewFollow = Omit<Follow, "id" | "created_at">;
 
 export const followHref = (f: Pick<Follow, "kind" | "key">) => {
   if (f.kind === "league") {
+    // "league:<brand>", "league:<brand>:women" or "competition:<slug>"
     const [type, slug] = f.key.split(":");
     return `/${type}/${slug}`;
   }

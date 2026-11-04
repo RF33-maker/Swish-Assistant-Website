@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
-import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles } from "lucide-react"
+import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, SlidersHorizontal } from "lucide-react"
 import { SheetClose } from "@/components/ui/sheet"
 import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { ThemeToggle } from "@/components/ThemeToggle"
@@ -143,6 +143,10 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
           {/* These were buttons in the league page's own header; that header
               is replaced by this shared one, so they live here now — and are
               reachable from every page, not just league pages. */}
+          {isNativeApp && internalLink("/preferences", location.startsWith("/preferences"), <>
+            <SlidersHorizontal className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Your preferences
+          </>, "preferences")}
           {internalLink("/dashboard", location.startsWith("/dashboard"), <>
             <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
             Dashboard

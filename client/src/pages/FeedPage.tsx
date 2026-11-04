@@ -156,7 +156,12 @@ export default function FeedPage() {
         <header className="mb-4">
           <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Feed</h1>
           <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">
-            {hasPicks ? "Your players, teams and leagues first." : "Pick your leagues and they'll come first."}
+            {hasPicks ? "Your players, teams and leagues first." : "Pick your leagues and they'll come first."}{" "}
+            {user && (
+              <Link href="/preferences" className="font-semibold text-[color:var(--ch-accent)] whitespace-nowrap">
+                Edit preferences
+              </Link>
+            )}
           </p>
         </header>
 

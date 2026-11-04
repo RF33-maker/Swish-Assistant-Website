@@ -64,6 +64,7 @@ import CookiePolicyPage from "@/pages/cookies";
 import { CookieBanner } from "@/components/CookieBanner";
 import AskSwishPage from "@/pages/AskSwishPage";
 import FeedPage from "@/pages/FeedPage";
+import PreferencesPage from "@/pages/PreferencesPage";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
 
@@ -123,6 +124,7 @@ function Router() {
       <Route path="/widget/:type" component={WidgetPage} />
       <Route path="/embed" component={EmbedGuide} />
       <Route path="/feed" component={FeedPage} />
+      <Route path="/preferences" component={PreferencesPage} />
       <Route path="/news" component={NewsIndexPage} />
       <Route path="/british-basketball-history" component={BritishBasketballHistoryPage} />
       <Route path="/swish-score" component={SwishScorePage} />

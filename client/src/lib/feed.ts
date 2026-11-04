@@ -7,6 +7,7 @@ import { useMyClaim } from "@/lib/playerClaims";
 import { gameRecap } from "@shared/recaps";
 import { clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
+import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
 
 /**
  * The app's Feed. Posts aren't stored: each is built from the data when the
@@ -65,15 +66,6 @@ export interface FeedPost {
   weight: number;
 }
 
-interface Competition {
-  league_id: string;
-  slug: string;
-  name: string;
-  age_group: string | null;
-  competition_id: string | null;
-  parent_league_id: string | null;
-}
-
 interface TeamRow {
   game_key: string;
   name: string;
@@ -123,8 +115,8 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
   const [{ data: comps }, { data: brands }, { data: games }, { data: articles }] = await Promise.all([
-    supabase.from("competitions").select("league_id, slug, name, age_group, competition_id, parent_league_id").eq("is_public", true),
-    supabase.from("leagues").select("id, slug, name"),
+    supabase.from("competitions").select(COMP_COLUMNS).eq("is_public", true),
+    supabase.from("leagues").select(BRAND_COLUMNS),
     supabase
       .from("game_schedule")
       .select("game_key, matchtime, hometeam, awayteam, league_id")
@@ -141,37 +133,28 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       .limit(15),
   ]);
 
-  const compById = new Map((comps ?? []).map((c) => [c.league_id, c as Competition]));
-  const compBySlug = new Map((comps ?? []).map((c) => [c.slug, c as Competition]));
-  const brandById = new Map((brands ?? []).map((b) => [b.id, b as { id: string; slug: string; name: string }]));
-  const brandBySlug = new Map((brands ?? []).map((b) => [b.slug as string, b.name as string]));
-  // A competition belongs to its brand's league when it has one ("league:nbl-division-one"),
-  // else to its parent competition, else it is its own.
-  const leagueKeyOf = (c: Competition | undefined): string | null => {
-    if (!c) return null;
-    const brand = c.competition_id ? brandById.get(c.competition_id) : undefined;
-    if (brand) return `league:${brand.slug}`;
-    const parent = c.parent_league_id ? compById.get(c.parent_league_id) : undefined;
-    return parent && parent !== c ? leagueKeyOf(parent) : `competition:${c.slug}`;
-  };
+  const lk = leagueKeys((comps ?? []) as LeagueCompRow[], (brands ?? []) as LeagueBrandRow[]);
+  const compById = lk.compById;
+  const compBySlug = new Map((comps ?? []).map((c) => [c.slug, c as LeagueCompRow]));
+  const leagueKeyOf = (c: LeagueCompRow | undefined) => lk.keyOf(c);
 
   // Public, senior games only.
   const senior = (games ?? []).filter((g) => {
     const c = compById.get(g.league_id);
     return c && !isYouthCompetition(c);
   });
-  const keys = senior.map((g) => g.game_key);
+  const gameKeys = senior.map((g) => g.game_key);
 
-  const [{ data: teamRows }, { data: big }] = keys.length
+  const [{ data: teamRows }, { data: big }] = gameKeys.length
     ? await Promise.all([
         supabase
           .from("team_stats")
           .select("game_key, name, tot_spoints, p1_score, p2_score, p3_score, p4_score, game_leaders_json")
-          .in("game_key", keys),
+          .in("game_key", gameKeys),
         supabase
           .from("player_stats")
           .select("game_key, player_id, full_name, team_name, sminutes, spoints, sreboundstotal, sassists, ssteals, sblocks, sturnovers, sfieldgoalsmade, sfieldgoalsattempted, sthreepointersmade, sthreepointersattempted, sfreethrowsmade, sfreethrowsattempted, splusminuspoints")
-          .in("game_key", keys)
+          .in("game_key", gameKeys)
           .or("spoints.gte.28,sreboundstotal.gte.16,sassists.gte.11,and(spoints.gte.20,sreboundstotal.gte.10),and(spoints.gte.20,sassists.gte.10),and(spoints.gte.10,sreboundstotal.gte.10,sassists.gte.10)")
           .limit(400),
       ])
@@ -191,8 +174,8 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
 
   // The season so far in every league with a recent game, for streaks and season highs.
   const activeLeagues = Array.from(new Set(senior.map((g) => g.league_id)));
-  const { data: windowScorers } = keys.length
-    ? await supabase.from("player_stats").select("player_id").in("game_key", keys).gte("spoints", 20).limit(1000)
+  const { data: windowScorers } = gameKeys.length
+    ? await supabase.from("player_stats").select("player_id").in("game_key", gameKeys).gte("spoints", 20).limit(1000)
     : { data: [] as Array<{ player_id: string | null }> };
   const candidateIds = Array.from(new Set([...(windowScorers ?? []), ...(big ?? [])].map((r) => r.player_id).filter(Boolean))) as string[];
   const [seasonGames, seasonTeams, history] = activeLeagues.length
@@ -445,10 +428,10 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
 
   // The leagues in the Feed, busiest first, for the pick-your-leagues chips.
   const leagues = new Map<string, FeedLeague>();
+  const optionByKey = new Map(lk.options(Array.from(compById.values())).map((o) => [o.key, o]));
   for (const p of posts) {
     if (!p.leagueKey) continue;
-    const [type, slug] = p.leagueKey.split(":");
-    const label = (type === "league" ? brandBySlug.get(slug) : compBySlug.get(slug)?.name) ?? p.competition ?? slug;
+    const label = optionByKey.get(p.leagueKey)?.label ?? p.competition ?? p.leagueKey;
     const l = leagues.get(p.leagueKey) ?? { key: p.leagueKey, label, leagueId: p.leagueId, posts: 0 };
     l.posts += 1;
     l.leagueId ??= p.leagueId;

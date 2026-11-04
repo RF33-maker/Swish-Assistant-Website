@@ -9,7 +9,8 @@ import { useMyClaim } from "@/lib/playerClaims";
 import { formatTipOff, liveLabel, useScores, type ScoreGame } from "@/lib/scores";
 import { TeamLogo } from "@/components/TeamLogo";
 import SectionHeader from "@/components/home/SectionHeader";
-import { clubSlug } from "@shared/teamIdentity";
+import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
+import { withoutSeason } from "@/lib/leagueKeys";
 
 /**
  * The app's home page starts with the people who opened it: the player's own
@@ -155,7 +156,7 @@ function teamGame(follow: Follow, scores: ReturnType<typeof useScores>["data"]):
 
 function TeamRow({ follow, scores }: { follow: Follow; scores: ReturnType<typeof useScores>["data"] }) {
   const found = teamGame(follow, scores);
-  let detail: ReactNode = follow.subtitle || "No games this week";
+  let detail: ReactNode = follow.subtitle ? withoutSeason(follow.subtitle) : "No games this week";
   let href = followHref(follow);
   if (found) {
     const { game, state } = found;
@@ -170,7 +171,7 @@ function TeamRow({ follow, scores }: { follow: Follow; scores: ReturnType<typeof
     <Row
       href={href}
       image={<TeamLogo teamName={follow.label} leagueId={follow.league_id ?? ""} size="sm" />}
-      title={follow.label}
+      title={clubDisplayName(follow.label)}
       detail={detail}
     />
   );
@@ -202,7 +203,12 @@ export default function FollowingSection() {
 
   return (
     <section className="max-w-7xl mx-auto w-full px-5 md:px-8 pt-8 pb-6" aria-labelledby="following-heading">
-      <SectionHeader id="following-heading" eyebrow="For you" title="Following" />
+      <SectionHeader
+        id="following-heading"
+        eyebrow="For you"
+        title="Following"
+        action={user ? <Link href="/preferences" className="text-sm font-semibold text-orange-600 dark:text-orange-400">Edit preferences</Link> : undefined}
+      />
 
       {!user ? (
         <div className="mt-3">
@@ -220,10 +226,14 @@ export default function FollowingSection() {
           {teams.map((f) => <TeamRow key={f.id} follow={f} scores={scores} />)}
           {players.map((f) => <PlayerRow key={f.id} follow={f} />)}
           {!isLoading && follows.length === 0 && (
-            <p className="py-3 text-sm text-[color:var(--ch-text-2)]">
-              Tap <span className="font-semibold">Follow</span> on any player or team page and they'll appear here.{" "}
-              <Link href="/players" className="font-semibold text-orange-600 dark:text-orange-400">Find a player</Link>
-            </p>
+            <div className="py-3">
+              <p className="text-sm text-[color:var(--ch-text-2)]">
+                Pick the leagues, teams and players you care about. They'll show here and come first in your Feed.
+              </p>
+              <Link href="/preferences" className="mt-3 inline-block rounded-full bg-orange-500 px-4 py-2 text-sm font-semibold text-white">
+                Pick your favourites
+              </Link>
+            </div>
           )}
         </div>
       )}
