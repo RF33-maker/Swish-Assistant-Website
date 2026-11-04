@@ -49,6 +49,8 @@ import { fetchTeamRecordMaxes, type RecordMaxes } from "@/lib/recordMaxes";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { FlatStat, StatBar } from "@/components/FlatStat";
 import { parseMinutesPlayed, playedInGame } from "@/lib/gamesPlayed";
+import FollowButton from "@/components/FollowButton";
+import { isNativeApp } from "@/lib/nativeApp";
 
 const EMPTY_RECORD_MAXES: RecordMaxes = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
 
@@ -1502,6 +1504,22 @@ export default function TeamProfile() {
                       className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border text-xs font-semibold transition-colors ${glass}`}
                     />
                   </div>
+                  {/* App-only for now: following builds the app's home page. */}
+                  {isNativeApp && (
+                    <div className="mt-4">
+                      <FollowButton
+                        follow={{
+                          kind: "team",
+                          key: permanentSlug,
+                          label: team.name,
+                          subtitle: team.league?.name || null,
+                          image_url: null,
+                          league_id: team.league?.league_id || null,
+                          player_ids: [],
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
                 {competitionOptions.length > 1 && (
                   <div className="w-full md:w-[300px] shrink-0">

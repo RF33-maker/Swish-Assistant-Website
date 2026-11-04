@@ -21,6 +21,7 @@ import ExploreSection from "@/components/home/ExploreSection"
 import HistoryComingSoon from "@/components/home/HistoryComingSoon"
 import AudienceSection from "@/components/home/AudienceSection"
 import HomeFooter from "@/components/home/HomeFooter"
+import FollowingSection from "@/components/home/FollowingSection"
 import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
 import { useAuth } from "@/hooks/use-auth"
@@ -192,6 +193,9 @@ export default function LandingPage() {
           performances. */}
       <HomeTodayBar />
 
+      {/* The app is the user's own: who they follow comes before everything else. */}
+      {isNativeApp && <FollowingSection />}
+
       {/* data-story="scores": the scores and the performances — the hoop
           from the search bar hangs behind both as they scroll over it. */}
       <div data-story="scores">
@@ -229,6 +233,9 @@ export default function LandingPage() {
       </section>
       </div>
 
+      {/* What Swish is, what it sells, and the newsletter are for website
+          visitors; someone in the app already has it. */}
+      {!isNativeApp && <>
       <HistoryComingSoon />
 
       {/* Below the content: who Swish is and what it offers */}
@@ -477,6 +484,7 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      </>}
 
       <HomeFooter />
       </div>

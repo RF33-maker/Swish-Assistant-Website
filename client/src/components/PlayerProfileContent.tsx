@@ -17,6 +17,8 @@ import { generatePlayerAnalysis, type PlayerAnalysisData } from "@/lib/ai-analys
 import { normalizeInstagramHandle } from "@/lib/instagram";
 import { TeamLogo } from "@/components/TeamLogo";
 import { PlayerBanner } from "@/components/PlayerBanner";
+import FollowButton from "@/components/FollowButton";
+import { isNativeApp } from "@/lib/nativeApp";
 import { PlayerPerformanceSplits } from "@/components/PlayerPerformanceSplits";
 import { PillTabBar } from "@/components/PillTabBar";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
@@ -2458,9 +2460,23 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
         />
       )}
 
-      {/* Only admins and the player who claimed this profile see this. */}
+      {/* Follow is app-only for now; the preferred-name control is for
+          admins and the player who claimed this profile. */}
       {playerInfo?.playerId && (
-        <div className="mt-3 flex justify-end empty:hidden">
+        <div className="mt-3 flex items-center justify-end gap-2 empty:hidden">
+          {isNativeApp && (
+            <FollowButton
+              follow={{
+                kind: "player",
+                key: playerSlug,
+                label: playerInfo.name,
+                subtitle: playerInfo.team || null,
+                image_url: playerPhotoUrl,
+                league_id: playerInfo.leagueId || null,
+                player_ids: Array.from(new Set([playerInfo.playerId, ...playerMatches.map((m) => m.id)])),
+              }}
+            />
+          )}
           <PreferredNameControl
             playerId={playerInfo.playerId}
             currentName={playerInfo.name}
