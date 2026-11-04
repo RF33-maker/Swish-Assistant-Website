@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
 import { FeedVisualView } from "@/components/feed/FeedVisuals";
-import { tidyTeamNames, useFeed, useFeedLikes, useToggleLike, type FeedLeague, type FeedPost } from "@/lib/feed";
+import { tidyTeamNames, useFeed, useFeedLikes, useToggleLike, type FeedLeague, type FeedMode, type FeedPost } from "@/lib/feed";
 import { withoutSeason } from "@/lib/leagueKeys";
 
 /**
@@ -16,6 +16,48 @@ import { withoutSeason } from "@/lib/leagueKeys";
  */
 
 const PAGE = 25;
+
+const MODES: Array<{ mode: FeedMode; label: string }> = [
+  { mode: "following", label: "Following" },
+  { mode: "latest", label: "Latest" },
+  { mode: "popular", label: "Popular" },
+];
+const MODE_STORE = "feed-mode";
+
+function readMode(): FeedMode | null {
+  try {
+    const v = localStorage.getItem(MODE_STORE);
+    return v === "following" || v === "latest" || v === "popular" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Following / Latest / Popular, underlined like X's tabs. */
+function ModeTabs({ mode, onPick }: { mode: FeedMode; onPick: (m: FeedMode) => void }) {
+  return (
+    <div role="tablist" aria-label="Feed" className="-mx-4 px-4 flex border-b border-[color:var(--ch-border)]">
+      {MODES.map((m) => {
+        const on = m.mode === mode;
+        return (
+          <button
+            key={m.mode}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onPick(m.mode)}
+            className={`flex-1 py-3 text-[15px] transition-colors ${on ? "font-bold text-[color:var(--ch-text)]" : "font-medium text-[color:var(--ch-muted)]"}`}
+          >
+            <span className="relative inline-block pb-2.5 -mb-3">
+              {m.label}
+              {on && <span className="absolute left-0 right-0 bottom-0 h-[3px] rounded-full bg-[color:var(--ch-accent)]" />}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 function LeagueChips({ leagues }: { leagues: FeedLeague[] }) {
   const { user } = useAuth();
@@ -143,16 +185,28 @@ function Post({ post, like, onLike }: { post: FeedPost; like: { count: number; m
 
 export default function FeedPage() {
   const { user } = useAuth();
-  const { posts, leagues, isLoading, isError } = useFeed();
   const { data: follows = [] } = useFollows();
+  const hasPicks = follows.some((f: Follow) => f.kind === "league" || f.kind === "team" || f.kind === "player");
+  // Your last tab, else Following once you've picked something to follow, else Popular.
+  const [picked, setPicked] = useState<FeedMode | null>(readMode);
+  const mode: FeedMode = picked ?? (user && hasPicks ? "following" : "popular");
+  const { posts, leagues, isLoading, isError } = useFeed(mode);
   const [shown, setShown] = useState(PAGE);
+  const pickMode = (m: FeedMode) => {
+    setPicked(m);
+    setShown(PAGE);
+    window.scrollTo({ top: 0 });
+    try {
+      localStorage.setItem(MODE_STORE, m);
+    } catch {
+      /* private mode: the tab just isn't remembered */
+    }
+  };
   const visible = posts.slice(0, shown);
   const keys = useMemo(() => visible.map((p) => p.key), [visible]);
   const { data: likes } = useFeedLikes(keys);
   const toggleLike = useToggleLike(keys);
 
-  const hasPicks = follows.some((f: Follow) => f.kind === "league" || f.kind === "team" || f.kind === "player");
-  const firstOther = visible.findIndex((p) => p.tier === 2);
 
   const onLike = (key: string) => {
     if (!user) {
@@ -168,32 +222,44 @@ export default function FeedPage() {
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">
         <header className="mb-4">
           <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Feed</h1>
-          <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">
-            {hasPicks ? "Your players, teams and leagues first." : "Pick your leagues and they'll come first."}{" "}
-            {user && (
-              <Link href="/preferences" className="font-semibold text-[color:var(--ch-accent)] whitespace-nowrap">
-                Edit preferences
-              </Link>
-            )}
-          </p>
         </header>
 
-        <LeagueChips leagues={leagues} />
+        <ModeTabs mode={mode} onPick={pickMode} />
+
+        {mode === "following" && (
+          <div className="pt-3">
+            {!user ? (
+              <div className="py-6">
+                <p className="text-sm text-[color:var(--ch-text-2)]">Log in and follow players, teams and leagues to see just their games, streaks and previews here.</p>
+                <div className="mt-4 flex gap-2">
+                  <Link href="/auth?tab=register" className="rounded-full bg-orange-500 px-4 py-2 text-sm font-semibold text-white">Register free</Link>
+                  <Link href="/auth" className="rounded-full border border-[color:var(--ch-border)] px-4 py-2 text-sm font-semibold text-[color:var(--ch-text)]">Log in</Link>
+                </div>
+              </div>
+            ) : (
+              <>
+                <p className="mb-2 text-sm text-[color:var(--ch-text-2)]">
+                  {hasPicks ? "Your players, teams and leagues." : "Pick your leagues to fill this tab."}{" "}
+                  <Link href="/preferences" className="font-semibold text-[color:var(--ch-accent)] whitespace-nowrap">
+                    Edit preferences
+                  </Link>
+                </p>
+                <LeagueChips leagues={leagues} />
+              </>
+            )}
+          </div>
+        )}
 
         {isLoading && <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading the Feed…</p>}
         {isError && <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">The Feed didn't load. Try again in a moment.</p>}
 
         <div className="mt-2 divide-y divide-[color:var(--ch-border)]">
-          {visible.map((p, i) => (
-            <div key={p.key}>
-              {hasPicks && i === firstOther && i > 0 && (
-                <div className="pt-5 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ch-muted)]">
-                  Around the leagues
-                </div>
-              )}
-              <Post post={p} like={likes?.[p.key]} onLike={() => onLike(p.key)} />
-            </div>
-          ))}
+          {(mode !== "following" || user) &&
+            visible.map((p) => (
+              <div key={p.key}>
+                <Post post={p} like={likes?.[p.key]} onLike={() => onLike(p.key)} />
+              </div>
+            ))}
         </div>
 
         {shown < posts.length && (
@@ -205,8 +271,10 @@ export default function FeedPage() {
             Show more
           </button>
         )}
-        {!isLoading && !posts.length && !isError && (
-          <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Nothing from the last ten days yet.</p>
+        {!isLoading && !posts.length && !isError && (mode !== "following" || (user && hasPicks)) && (
+          <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">
+            {mode === "following" ? "Nothing from who you follow in the last ten days. Follow more teams or leagues to fill this up." : "Nothing from the last ten days yet."}
+          </p>
         )}
       </main>
     </div>

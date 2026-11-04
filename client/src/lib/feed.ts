@@ -136,7 +136,6 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   return out;
 }
 
-const ukDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const dayMonth = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
@@ -673,49 +672,56 @@ function tierOf(post: FeedPost, follows: Follow[], myPlayerId: string | null): n
   return 2;
 }
 
-export function useFeed() {
+export type FeedMode = "following" | "latest" | "popular";
+
+/** When a post went up: a game's time, an article's publish time, or for a preview the moment its game came into range. */
+export const postedAt = (p: FeedPost) =>
+  p.kind === "preview" ? new Date(new Date(p.at).getTime() - PREVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString() : p.at;
+
+/** Every post's like count, for ranking Popular. */
+function useAllLikeCounts(keys: string[], enabled: boolean) {
+  return useQuery({
+    queryKey: ["feed-like-counts-all", keys.length, keys[0] ?? ""],
+    enabled: enabled && keys.length > 0,
+    staleTime: 60 * 1000,
+    queryFn: async (): Promise<Record<string, number>> => {
+      const { data } = await supabase.rpc("feed_like_counts", { keys });
+      const out: Record<string, number> = {};
+      for (const row of (data ?? []) as Array<{ post_key: string; likes: number }>) out[row.post_key] = Number(row.likes);
+      return out;
+    },
+  });
+}
+
+/**
+ * The Feed in one of three orders, like X's tabs:
+ * - following: only the players, teams and leagues you follow, newest first;
+ * - latest: everything, newest first;
+ * - popular: likes and how much a post deserves a look, fading with age.
+ * Previews of other leagues' games only appear when they have a hook (a weight of 3 or more).
+ */
+export function useFeed(mode: FeedMode) {
   const { user } = useAuth();
   const { data: follows = [] } = useFollows();
   const { data: claim } = useMyClaim(user?.id);
   const query = useQuery({ queryKey: ["feed"], queryFn: loadFeed, staleTime: 2 * 60 * 1000, refetchInterval: 5 * 60 * 1000 });
   const myPlayerId = claim?.status === "approved" ? claim.player_id : null;
+  const allKeys = useMemo(() => (query.data?.posts ?? []).map((p) => p.key), [query.data]);
+  const { data: likeCounts } = useAllLikeCounts(allKeys, mode === "popular");
 
   const posts = useMemo(() => {
-    // Group by tier, then by day (newest first). Within a day the best posts lead,
-    // with finals spread between them, so a busy night isn't a wall of scores.
-    const groups = new Map<string, Array<FeedPost & { tier: number }>>();
-    // Previews of games still to come sit with today's posts.
-    const today = ukDay(new Date().toISOString());
-    for (const p of query.data?.posts ?? []) {
-      const tier = tierOf(p, follows, myPlayerId);
-      const day = p.kind === "preview" ? today : ukDay(p.at);
-      const k = `${tier}|${day}`;
-      (groups.get(k) ?? groups.set(k, []).get(k)!).push({ ...p, tier });
-    }
-    const order = Array.from(groups.keys()).sort((a, b) => {
-      const [ta, da] = a.split("|"), [tb, db] = b.split("|");
-      return Number(ta) - Number(tb) || db.localeCompare(da);
-    });
-    const byWeight = (a: FeedPost, b: FeedPost) => b.weight - a.weight || b.at.localeCompare(a.at);
-    return order.flatMap((k) => {
-      const all = groups.get(k)!;
-      const highlights = all.filter((p) => p.kind !== "final" && p.kind !== "preview").sort(byWeight);
-      const finals = all.filter((p) => p.kind === "final").sort(byWeight);
-      // Every preview for who you follow, the best few from everywhere else; soonest first on a tie.
-      const tier = Number(k.split("|")[0]);
-      const previews = all
-        .filter((p) => p.kind === "preview")
-        .sort((a, b) => b.weight - a.weight || a.at.localeCompare(b.at))
-        .slice(0, tier === 0 ? undefined : tier === 1 ? 10 : 5);
-      const out: typeof all = [];
-      while (highlights.length || finals.length || previews.length) {
-        out.push(...highlights.splice(0, 2));
-        out.push(...finals.splice(0, 1));
-        out.push(...previews.splice(0, 1));
-      }
-      return out;
-    });
-  }, [query.data, follows, myPlayerId]);
+    const now = Date.now();
+    const all = (query.data?.posts ?? []).map((p) => ({ ...p, tier: tierOf(p, follows, myPlayerId) }));
+    const newest = (a: FeedPost, b: FeedPost) => postedAt(b).localeCompare(postedAt(a)) || b.weight - a.weight;
+    if (mode === "following") return all.filter((p) => p.tier <= 1).sort(newest);
+    const shown = all.filter((p) => p.kind !== "preview" || p.tier <= 1 || p.weight >= 3);
+    if (mode === "latest") return shown.sort(newest);
+    const score = (p: FeedPost) => {
+      const hours = Math.max(0, (now - new Date(postedAt(p)).getTime()) / 3_600_000);
+      return (1 + p.weight + 4 * (likeCounts?.[p.key] ?? 0)) / Math.pow(hours + 6, 0.7);
+    };
+    return shown.map((p) => ({ p, s: score(p) })).sort((a, b) => b.s - a.s).map((x) => x.p);
+  }, [query.data, follows, myPlayerId, mode, likeCounts]);
 
   return { ...query, posts, leagues: query.data?.leagues ?? [] };
 }
