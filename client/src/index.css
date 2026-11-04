@@ -1128,3 +1128,118 @@ html.native-app [data-testid="ask-swish-launcher"] {
 @media (prefers-reduced-motion: reduce) {
   .sa-pro .ch-score-pop { animation: none; }
 }
+
+/* App opening (AppIntro.tsx). The page renders underneath from the start so
+   it's ready the moment the hoop flies into the header. --intro-speed is set
+   on <html> by the component (1, or 4 for the slow preview). */
+html.app-intro-open #root {
+  opacity: 0;
+}
+html.app-intro-open.app-intro-arriving #root {
+  opacity: 1;
+  transition: opacity calc(520ms * var(--intro-speed, 1)) ease-out calc(80ms * var(--intro-speed, 1));
+}
+.app-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  font-family: var(--font-display);
+}
+.app-intro-bg {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+}
+html.dark .app-intro-bg {
+  background: #0a0a0f;
+}
+.app-intro--fly .app-intro-bg {
+  opacity: 0;
+  transition: opacity calc(560ms * var(--intro-speed, 1)) ease-out calc(60ms * var(--intro-speed, 1));
+}
+.app-intro-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  will-change: transform;
+  transition: transform calc(520ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1);
+}
+.app-intro-mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-intro--word .app-intro-mark {
+  transform: translateY(var(--lift));
+}
+.app-intro--fly .app-intro-mark {
+  transition: transform calc(680ms * var(--intro-speed, 1)) cubic-bezier(0.3, 0.9, 0.25, 1);
+}
+.app-intro-word {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  transform: translateY(10px);
+}
+.app-intro-word-text {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #0f172a;
+  white-space: nowrap;
+  clip-path: inset(0 100% 0 0);
+}
+html.dark .app-intro-word-text {
+  color: #fff;
+}
+.app-intro-word-rule {
+  display: block;
+  height: 2px;
+  width: 0;
+  border-radius: 1px;
+  background: linear-gradient(90deg, #fb923c, #fbbf24);
+}
+.app-intro--word .app-intro-word {
+  opacity: 1;
+  transform: none;
+  transition: opacity calc(260ms * var(--intro-speed, 1)) ease-out, transform calc(480ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1);
+}
+.app-intro--word .app-intro-word-text {
+  clip-path: inset(0 -4% 0 0);
+  letter-spacing: 0.01em;
+  transition: clip-path calc(760ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) calc(60ms * var(--intro-speed, 1)), letter-spacing calc(900ms * var(--intro-speed, 1)) ease-out;
+}
+.app-intro--word .app-intro-word-rule {
+  width: 56px;
+  transition: width calc(520ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) calc(520ms * var(--intro-speed, 1));
+}
+.app-intro--fly .app-intro-word {
+  opacity: 0;
+  transform: translateY(-14px);
+  transition: opacity calc(240ms * var(--intro-speed, 1)) ease-in, transform calc(320ms * var(--intro-speed, 1)) ease-in;
+}
+.app-intro--fly .app-intro-word-text {
+  clip-path: inset(0 -4% 0 0);
+  letter-spacing: 0.01em;
+}
+.app-intro--fly .app-intro-word-rule {
+  width: 56px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-intro-mark, .app-intro-word, .app-intro-word-text, .app-intro-word-rule {
+    transition: none !important;
+  }
+  .app-intro--fly .app-intro-mark {
+    opacity: 0;
+    transition: opacity calc(400ms * var(--intro-speed, 1)) ease !important;
+  }
+}

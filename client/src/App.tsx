@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Redirect, Route, Switch } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -8,6 +9,7 @@ import { useAnalyticsConsent } from "@/hooks/use-analytics-consent";
 import { HelmetProvider } from "react-helmet-async";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import AppTabBar from "@/components/layout/AppTabBar";
+import AppIntro, { shouldPlayIntro } from "@/components/AppIntro";
 import { isNativeApp } from "@/lib/nativeApp";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import NotFound from "@/pages/not-found";
@@ -177,6 +179,8 @@ function ConditionalAnalytics() {
 }
 
 function App() {
+  // Decided once: the opening plays on the app's cold start only.
+  const [intro] = useState(shouldPlayIntro);
   return (
     <ErrorBoundary>
       <HelmetProvider>
@@ -190,6 +194,7 @@ function App() {
                   {/* The app reaches Ask Swish from its tab bar instead. */}
                   {!isNativeApp && <AskSwishLauncher />}
                   {isNativeApp && <AppTabBar />}
+                  {intro && <AppIntro />}
                   <ConditionalAnalytics />
                   {/* The app sets essential storage only, so it has nothing to ask. */}
                   {!isNativeApp && <CookieBanner />}
