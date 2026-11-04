@@ -340,6 +340,11 @@ html.native-app .app-sheet-head {
   padding-top: calc(1rem + env(safe-area-inset-top));
 }
 
+/* Toasts drop in from the top on phones, so keep them below the clock. */
+html.native-app .app-toast-viewport {
+  padding-top: calc(1rem + env(safe-area-inset-top));
+}
+
 /* The app reaches Ask Swish from its tab bar, so the website's floating pill,
    which would sit over the tabs, isn't shown. */
 html.native-app [data-testid="ask-swish-launcher"] {

@@ -1,12 +1,16 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
 import { Keyboard } from "@capacitor/keyboard";
 import { Share } from "@capacitor/share";
 import { StatusBar, Style } from "@capacitor/status-bar";
+import { toast } from "@/hooks/use-toast";
 
 const SITE_ORIGIN = "https://swishassistant.com";
 
 export const isNativeApp = Capacitor.isNativePlatform();
+
+// The app's own plugin, in ios/App/App/AppViewController.swift.
+const Photos = registerPlugin<{ saveImage(options: { data: string }): Promise<void> }>("Photos");
 
 type WindowWithCapacitor = Window & { CapacitorWebFetch?: typeof fetch };
 
@@ -24,13 +28,29 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-// A WebView ignores <a download>, so a file saved by the site opens the share
-// sheet instead, where "Save Image" and "Save to Files" live. The fetch has to
-// start before this returns: callers revoke the blob URL straight after click().
+// A WebView ignores <a download>, so a file saved by the site goes into Photos
+// when it's an image, and to the share sheet otherwise (PDFs, spreadsheets) or
+// when Photos access is refused. The fetch has to start before this returns:
+// callers revoke the blob URL straight after click().
 async function shareDownload(href: string, fileName: string) {
   try {
     const response = await webFetch(href);
-    const data = await blobToBase64(await response.blob());
+    const blob = await response.blob();
+    const data = await blobToBase64(blob);
+    const isImage = blob.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(fileName);
+    if (isImage) {
+      try {
+        await Photos.saveImage({ data });
+        toast({ title: "Saved to Photos" });
+        return;
+      } catch (err) {
+        if ((err as { code?: string }).code !== "DENIED") throw err;
+        toast({
+          title: "Photos access is off",
+          description: "Turn it on in Settings › Swish Assistant › Photos, or save from the share sheet.",
+        });
+      }
+    }
     const { uri } = await Filesystem.writeFile({
       path: fileName.replace(/[/\\]/g, "-"),
       data,
