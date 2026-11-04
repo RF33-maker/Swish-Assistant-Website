@@ -256,7 +256,7 @@ export default function TrendingPerformanceSection({
           </span>
         </span>
       </SelectTrigger>
-      <SelectContent className="rounded-xl p-1 shadow-xl" style={{ fontFamily: "'Inter', ui-sans-serif, system-ui, sans-serif" }}>
+      <SelectContent className="rounded-xl p-1 shadow-xl" style={{ fontFamily: "var(--font-body)" }}>
         <SelectItem value={LATEST} className="rounded-lg py-2 pr-3 text-sm font-medium">
           <span className="flex items-center gap-2.5">
             <CompetitionMark />
@@ -314,7 +314,7 @@ export default function TrendingPerformanceSection({
             ))}
           </div>
         ) : perfs.length === 0 ? (
-          <div className="ch-card mx-auto max-w-md px-6 py-10 text-center text-sm text-[color:var(--ch-text-2)]">
+          <div className="mx-auto max-w-md py-10 text-center text-sm text-[color:var(--ch-text-2)]">
             No standout performances in this competition yet.
           </div>
         ) : (

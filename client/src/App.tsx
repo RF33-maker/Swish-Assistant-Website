@@ -62,6 +62,9 @@ import PrivacyPolicyPage from "@/pages/privacy";
 import TermsOfServicePage from "@/pages/terms";
 import CookiePolicyPage from "@/pages/cookies";
 import { CookieBanner } from "@/components/CookieBanner";
+import AskSwishPage from "@/pages/AskSwishPage";
+import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
+import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
 
 
 // The old league-leaders pages now live in each league page's Leaders section.
@@ -115,6 +118,7 @@ function Router() {
       <Route path="/coach-access" component={CoachAccessPage} />
       <Route path="/game/:gameKey" component={GamePage} />
       <Route path="/scores" component={ScoresPage} />
+      <Route path="/ask" component={AskSwishPage} />
       <Route path="/widget/:type" component={WidgetPage} />
       <Route path="/embed" component={EmbedGuide} />
       <Route path="/news" component={NewsIndexPage} />
@@ -176,12 +180,16 @@ function App() {
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
               <TooltipProvider>
-                <Toaster />
-                <Router />
-                {isNativeApp && <AppTabBar />}
-                <ConditionalAnalytics />
-                {/* The app sets essential storage only, so it has nothing to ask. */}
-                {!isNativeApp && <CookieBanner />}
+                <AskSwishProvider>
+                  <Toaster />
+                  <Router />
+                  {/* The app reaches Ask Swish from its tab bar instead. */}
+                  {!isNativeApp && <AskSwishLauncher />}
+                  {isNativeApp && <AppTabBar />}
+                  <ConditionalAnalytics />
+                  {/* The app sets essential storage only, so it has nothing to ask. */}
+                  {!isNativeApp && <CookieBanner />}
+                </AskSwishProvider>
               </TooltipProvider>
             </AuthProvider>
           </QueryClientProvider>

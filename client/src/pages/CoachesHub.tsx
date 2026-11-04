@@ -20,7 +20,7 @@ import CoachTeamBanner from '@/components/coaches-hub/CoachTeamBanner';
 import AdminTeamPicker, { AdminOpponentPicker } from '@/components/coaches-hub/AdminTeamPicker';
 import ManageBilling from '@/components/coaches-hub/ManageBilling';
 import { findCoachTeam, nextFixtureFor, opponentIn } from '@/lib/coachTeam';
-import LeagueChatbot from '@/components/LeagueChatbot';
+import { useAskScope, useAskSwish } from '@/components/ask-swish/AskSwishProvider';
 import { TrendingUp, BarChart3, Users, Target, Award, Eye, Search, User, Calendar, Trophy, X, ChevronDown, Check, Lock, LayoutDashboard, LayoutGrid, ArrowLeftRight, ListOrdered, LineChart, ClipboardList, Route, Sparkles, Shield, Upload, ArrowUpRight, LogOut, type LucideIcon } from 'lucide-react';
 import { Link } from 'wouter';
 import SwishLogo from '@/assets/Swish Assistant Logo.png';
@@ -246,6 +246,9 @@ export default function CoachesHub() {
   const { query: search, setQuery: setSearch, suggestions, handleSelect: handleSelectSearch, handleSubmit: handleSubmitSearch } = useGlobalSearch();
   const [leagues, setLeagues] = useState<any[]>([]);
   const [selectedLeague, setSelectedLeague] = useState<any>(null);
+  // The hub's assistant is Ask Swish with the play-by-play and lineup tools on.
+  const { open: openAskSwish } = useAskSwish();
+  useAskScope(selectedLeague?.league_id ? { leagueId: selectedLeague.league_id, leagueName: selectedLeague.name ?? null, leagueSlug: selectedLeague.slug ?? null } : null, 'coaches-hub');
   // The coach's own team name — resolved alongside their league in
   // fetchUserLeagues, purely for a "Coaching {team}" label in the UI.
   const [coachTeamName, setCoachTeamName] = useState<string | null>(null);
@@ -254,7 +257,6 @@ export default function CoachesHub() {
   const [searchQuery, setSearchQuery] = useState('');
   const [filteredLeagues, setFilteredLeagues] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<HubTab>('overview');
-  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [leaguePickerOpen, setLeaguePickerOpen] = useState(false);
   // Deep-dive drill-in — set from a Rankings/roster row click, cleared by the
   // detail view's own back button or a league switch. Lives above the tab
@@ -827,7 +829,7 @@ export default function CoachesHub() {
   if (!user) {
     return (
       <div className="coach-hub sa-pro min-h-screen flex items-center justify-center px-4" style={hubStyle}>
-        <div className="ch-card max-w-sm w-full p-8 text-center">
+        <div className="max-w-sm w-full py-8 text-center">
           <div className="w-12 h-12 rounded-xl ch-tile flex items-center justify-center mx-auto mb-5">
             <Lock className="w-5 h-5 text-[color:var(--ch-text-2)]" />
           </div>
@@ -928,7 +930,7 @@ export default function CoachesHub() {
     const pct = stat.rank ? (stat.rank.of > 1 ? (stat.rank.of - stat.rank.rank) / (stat.rank.of - 1) : 1) : 0;
     const topThird = stat.rank ? stat.rank.rank <= Math.max(1, Math.ceil(stat.rank.of / 3)) : false;
     return (
-      <div key={stat.label} className="ch-tile p-4">
+      <div key={stat.label} className="border-t border-[color:var(--ch-border)] pt-3">
         <div className="flex items-center justify-between gap-2">
           <span className="ch-eyebrow">{stat.label}</span>
           {stat.rank && topThird && (
@@ -955,7 +957,7 @@ export default function CoachesHub() {
   };
 
   const plainTile = (label: string, value: string | number, Icon: LucideIcon, small = false) => (
-    <div key={label} className="ch-tile p-4">
+    <div key={label} className="border-t border-[color:var(--ch-border)] pt-3">
       <div className="ch-eyebrow flex items-center gap-1.5">
         <Icon className="w-3.5 h-3.5" /> {label}
       </div>
@@ -978,13 +980,13 @@ export default function CoachesHub() {
 
   const loadingPanels = (
     <div className="space-y-4 md:space-y-5">
-      <div className="ch-card p-5 md:p-6">
+      <div>
         <div className="ch-skel h-4 w-40 mb-5" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-[104px]" />)}
         </div>
       </div>
-      <div className="ch-card p-5 md:p-6">
+      <div>
         <div className="ch-skel h-4 w-32 mb-5" />
         <div className="space-y-3">
           {[0, 1, 2].map((i) => <div key={i} className="ch-skel h-9" />)}
@@ -997,7 +999,7 @@ export default function CoachesHub() {
   // CoachTeamOverview's main column) and the league-owner overview.
   const seasonPanels = statsLoading && !hasStats ? loadingPanels : hasStats ? (
     <>
-      <div className="ch-card p-5 md:p-6">
+      <div>
         <SectionKicker n="01" label={myTeam ? `${myTeam.team_name} in this competition` : 'Season snapshot'} color={readableBrand} />
         {myTeam && teamRanks ? (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -1020,11 +1022,11 @@ export default function CoachesHub() {
         )}
       </div>
 
-      <div className="ch-card p-5 md:p-6">
+      <div>
         <SectionKicker n="02" label={myRosterLeaders ? 'Your squad' : 'Team leaders'} color={readableBrand} />
         {myRosterLeaders ? (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="ch-tile p-4">
+            <div className="border-t border-[color:var(--ch-border)] pt-3">
               <h4 className="ch-eyebrow mb-3">Leading scorers</h4>
               <div className="space-y-1">
                 {myRosterLeaders.scorers.map((player, index) => {
@@ -1056,7 +1058,7 @@ export default function CoachesHub() {
               </div>
             </div>
 
-            <div className="ch-tile p-4">
+            <div className="border-t border-[color:var(--ch-border)] pt-3">
               <h4 className="ch-eyebrow mb-3">Who leads what</h4>
               <div className="divide-y divide-[color:var(--ch-border)]">
                 {[
@@ -1097,7 +1099,7 @@ export default function CoachesHub() {
             </div>
           </div>
         ) : (
-          <div className="ch-tile p-4 md:max-w-lg">
+          <div className="border-t border-[color:var(--ch-border)] pt-3 md:max-w-lg">
             <h4 className="ch-eyebrow mb-3">Top scoring teams</h4>
             <div className="space-y-1">
               {teamSeasonAverages.slice(0, 3).map((team, index) => (
@@ -1122,7 +1124,7 @@ export default function CoachesHub() {
       </div>
     </>
   ) : (
-    <div className="ch-card p-10 text-center">
+    <div className="py-10 text-center">
       <div className="w-12 h-12 rounded-xl ch-tile flex items-center justify-center mx-auto mb-4">
         <BarChart3 className="w-5 h-5 text-[color:var(--ch-muted)]" />
       </div>
@@ -1134,7 +1136,7 @@ export default function CoachesHub() {
   );
 
   const quickActions = selectedLeague && (
-    <div className="ch-card p-5">
+    <div>
       <SectionKicker n="03" label="Quick actions" color={readableBrand} />
       <div className="-mx-2 space-y-0.5">
         {[
@@ -1161,7 +1163,7 @@ export default function CoachesHub() {
   );
 
   const emptyState = (Icon: LucideIcon, title: string, body: string) => (
-    <div className="ch-card p-10 text-center">
+    <div className="py-10 text-center">
       <div className="w-12 h-12 rounded-xl ch-tile flex items-center justify-center mx-auto mb-4">
         <Icon className="w-5 h-5 text-[color:var(--ch-muted)]" />
       </div>
@@ -1340,7 +1342,7 @@ export default function CoachesHub() {
         {/* Shortcuts — top public leagues, for fast navigation while no
             league is selected yet (whether or not the coach has their own). */}
         {!selectedLeague && (
-          <div className="ch-card p-5 md:p-6 mb-5 md:mb-6">
+          <div className="mb-8 md:mb-10">
             <div className="flex items-end justify-between gap-3 mb-4">
               <div>
                 <div className="ch-eyebrow flex items-center gap-1.5 mb-1">
@@ -1389,7 +1391,7 @@ export default function CoachesHub() {
         )}
 
         {leagues.length === 0 ? (
-          <div className="ch-card p-10 md:p-14 text-center">
+          <div className="py-10 md:py-14 text-center">
             <div className="w-14 h-14 rounded-2xl ch-tile flex items-center justify-center mx-auto mb-5">
               <Users className="w-6 h-6 text-[color:var(--ch-text-2)]" />
             </div>
@@ -1405,7 +1407,7 @@ export default function CoachesHub() {
         ) : !selectedLeague ? (
           /* League chooser — full search card until one's picked; once
              picked it collapses to the switcher in the section bar. */
-          <div className="ch-card p-5 md:p-6">
+          <div>
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-[15px] md:text-base font-semibold tracking-tight text-[color:var(--ch-text)]">Select league</h3>
               <div className="text-[12px] text-[color:var(--ch-muted)] ch-num">{leagues.length} available</div>
@@ -1682,7 +1684,7 @@ export default function CoachesHub() {
       {selectedLeague && (
         <>
           <button
-            onClick={() => setIsAssistantOpen(true)}
+            onClick={() => openAskSwish()}
             className="fixed right-4 md:right-6 bottom-5 md:bottom-6 z-40 flex items-center gap-2 h-12 pl-3.5 pr-4 md:pr-5 rounded-full bg-[color:var(--ch-text)] text-[color:var(--ch-surface)] shadow-[0_12px_32px_-8px_rgba(0,0,0,0.45)] ring-1 ring-white/10 hover:scale-[1.03] active:scale-[0.99] transition-transform"
             aria-label="Open League Assistant"
           >
@@ -1692,46 +1694,6 @@ export default function CoachesHub() {
             <span className="text-[13px] font-semibold hidden sm:inline">League Assistant</span>
           </button>
 
-          {isAssistantOpen && (
-            <div className="fixed inset-0 z-50">
-              <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-[ch-fade_.2s_ease-out]" onClick={() => setIsAssistantOpen(false)} />
-              <div className="absolute right-0 top-0 bottom-0 w-full sm:w-[460px] flex flex-col bg-[color:var(--ch-bg)] border-l border-[color:var(--ch-border)] shadow-2xl animate-[ch-slide_.28s_cubic-bezier(.2,.7,.2,1)]">
-                {/* LeagueChatbot's own panel-mode header already shows the icon/title,
-                    so this just adds a close button above it rather than a second header. */}
-                <div className="flex items-center justify-between px-4 h-12 border-b border-[color:var(--ch-border)] shrink-0">
-                  <span className="ch-eyebrow flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" style={{ color: readableBrand }} /> {selectedLeague.name}
-                  </span>
-                  <button
-                    onClick={() => setIsAssistantOpen(false)}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)] hover:bg-[color:var(--ch-surface-3)] transition-colors"
-                    aria-label="Close League Assistant"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="flex-1 overflow-hidden p-2">
-                  <LeagueChatbot
-                    leagueId={selectedLeague.league_id}
-                    leagueName={selectedLeague.name}
-                    onResponseReceived={(response: string) => {
-                      setChatbotResponse(response);
-                      const parsed = safelyParseReport(response);
-                      if (parsed) {
-                        setReportData(parsed);
-                        setParseError(null);
-                      } else {
-                        setReportData(null);
-                        setParseError("Could not parse a valid report JSON.");
-                      }
-                    }}
-                    isPanelMode={true}
-                    brandColor={brandColor}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
         </>
       )}
     </div>

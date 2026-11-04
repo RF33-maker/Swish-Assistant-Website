@@ -252,13 +252,21 @@
 --radius: 0.5rem;
   }
 
+/* Scorers Table type: one place to change the site's fonts. */
+:root {
+  --font-display: 'Familjen Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'Familjen Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --font-data: 'Martian Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-score: 'Doto', 'Martian Mono', ui-monospace, monospace;
+}
+
 @layer base {
   * {
     @apply border-border;
   }
 
   body {
-    font-family: 'Poppins', ui-sans-serif, system-ui;
+    font-family: var(--font-body);
     @apply antialiased bg-background text-foreground;
   }
 
@@ -338,6 +346,16 @@ html.native-app.keyboard-open body {
 
 html.native-app .app-sheet-head {
   padding-top: calc(1rem + env(safe-area-inset-top));
+}
+
+/* The Ask page fills the screen between the clock and the tab bar, so its
+   question box sits just above the tabs (or the keyboard). */
+html.native-app .ask-page-main {
+  height: calc(100dvh - 65px - env(safe-area-inset-top) - var(--app-tab-bar-height));
+}
+
+html.native-app.keyboard-open .ask-page-main {
+  height: calc(100dvh - 65px - env(safe-area-inset-top));
 }
 
 /* Toasts drop in from the top on phones, so keep them below the clock. */
@@ -450,9 +468,7 @@ html.native-app [data-testid="ask-swish-launcher"] {
   --ch-shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.05);
   --ch-shadow-lg: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 32px -12px rgba(16, 24, 40, 0.18);
   --ch-radius: 14px;
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  font-feature-settings: 'cv11', 'ss01', 'ss03';
-  letter-spacing: -0.006em;
+  font-family: var(--font-body);
   background: var(--ch-bg);
   color: var(--ch-text);
 }
@@ -474,11 +490,30 @@ html.native-app [data-testid="ask-swish-launcher"] {
   --ch-shadow-lg: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 16px 40px -16px rgba(0, 0, 0, 0.7);
 }
 
+/* Headlines were sized for a condensed face, so font-size-adjust brings this
+   wider one back to fit, and the uppercase utilities give way to sentence case. */
 .sa-pro .ch-display {
-  font-family: 'Barlow Condensed', 'Inter', ui-sans-serif, system-ui, sans-serif;
-  letter-spacing: 0.005em;
+  font-family: var(--font-display);
+  font-size-adjust: 0.44;
+  letter-spacing: -0.02em;
+  text-transform: none;
 }
-.sa-pro .ch-num { font-variant-numeric: tabular-nums; }
+/* Stats: the narrowest width of the mono, at a text-matched size. */
+.sa-pro .ch-num,
+.sa-pro .tabular-nums {
+  font-family: var(--font-data);
+  font-size-adjust: 0.5;
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+}
+/* Dot-matrix scores: big numbers only, it falls apart at small sizes. */
+.sa-pro .ch-score {
+  font-family: var(--font-score);
+  font-size-adjust: none;
+  font-stretch: 100%;
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
 
 /* Surfaces */
 .sa-pro .ch-card {
@@ -537,6 +572,18 @@ html.native-app [data-testid="ask-swish-launcher"] {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ch-muted);
+}
+
+/* Section heading on a page with no boxes: one size everywhere, so headings
+   sitting side by side share a baseline. */
+.sa-pro .ch-section-title {
+  font-family: 'Barlow Condensed', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  text-transform: uppercase;
+  color: var(--ch-text);
 }
 
 /* Scouting report, branded to the coach's club. OpponentScoutReport sets the
@@ -723,7 +770,7 @@ html.native-app [data-testid="ask-swish-launcher"] {
   background: #eef0f3;
   border-color: transparent;
   color: #4b5563;
-  font-family: 'Barlow Condensed', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--font-display);
 }
 .sa-pro .team-logo-fallback-label { display: none; }
 .sa-pro .team-logo-fallback[data-size='md'] .team-logo-fallback-letter { font-size: 1.25rem; line-height: 1; }
@@ -738,12 +785,34 @@ html.native-app [data-testid="ask-swish-launcher"] {
   text-transform: uppercase;
   color: var(--ch-muted);
 }
+/* Table sitting on the page: its rules are the edge, so the text lines up with the headings above */
+.sa-pro .ch-table-flat thead th { color: var(--ch-text-2); }
+.sa-pro .ch-table-flat th:first-child, .sa-pro .ch-table-flat td:first-child { padding-left: 0; }
+.sa-pro .ch-table-flat th:last-child, .sa-pro .ch-table-flat td:last-child { padding-right: 0; }
 .sa-pro .ch-table tbody tr { transition: background .12s ease; }
 .sa-pro .ch-table tbody tr:hover { background: var(--ch-surface-2); }
 
 /* Motion */
 @keyframes ch-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .sa-pro .ch-rise { animation: ch-rise .38s cubic-bezier(.2,.7,.2,1) both; }
+/* A live play arriving at the top of a feed: the row opens, easing the list
+   down, and the play settles in over a wash of team colour that fades away.
+   usePacedReveal's ENTERING_MS must outlast the wash. */
+@keyframes ch-flow-open { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
+/* No `to`: padding eases back to whatever the row has. A grid row can't shrink
+   past its item's padding, so without this it would open from that, not zero. */
+@keyframes ch-flow-pad { from { padding-block: 0; } }
+@keyframes ch-flow-settle { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@keyframes ch-flow-wash { from { background-color: var(--ch-flow-tint, var(--ch-accent-soft)); } to { background-color: transparent; } }
+.sa-pro .ch-flow-in {
+  display: grid;
+  animation: ch-flow-open .34s cubic-bezier(.2,.7,.2,1) both, ch-flow-wash 1.6s ease-out both;
+}
+.sa-pro .ch-flow-in > * {
+  min-height: 0;
+  overflow: hidden;
+  animation: ch-flow-pad .34s cubic-bezier(.2,.7,.2,1) both, ch-flow-settle .38s .05s cubic-bezier(.2,.7,.2,1) both;
+}
 @keyframes ch-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
 .sa-pro .ch-skel {
   border-radius: 8px;
@@ -752,7 +821,7 @@ html.native-app [data-testid="ask-swish-launcher"] {
   animation: ch-shimmer 1.4s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sa-pro .ch-rise, .sa-pro .ch-skel { animation: none; }
+  .sa-pro .ch-rise, .sa-pro .ch-skel, .sa-pro .ch-flow-in, .sa-pro .ch-flow-in > * { animation: none; }
 }
 
 /* Harmonise shared (non-hub) components rendered inside the hub — they keep
@@ -982,17 +1051,23 @@ html.native-app [data-testid="ask-swish-launcher"] {
 .pp-overview { container-type: inline-size; }
 .pp-overview-grid {
   display: grid;
-  gap: 1.25rem;
+  gap: 2.5rem;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
+.pp-side { display: flex; flex-direction: column; gap: 2.5rem; }
 @container (min-width: 560px) {
   .pp-overview .pp-tiles-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @container (min-width: 880px) {
-  .pp-overview-grid { grid-template-columns: auto minmax(0, 1fr); }
+  /* Both columns run the same height: headings on one line, the first stats
+     level with the top of the cards, the last section ending with them. One
+     accolade here so that holds however many a player has. */
+  .pp-overview-grid { grid-template-columns: auto minmax(0, 1fr); align-items: stretch; }
   .pp-overview-grid > :only-child { grid-column: 1 / -1; }
   .pp-overview-grid > :not(:only-child) .pp-tiles-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pp-overview-grid > :not(:only-child).pp-side-fill { justify-content: space-between; gap: 1.5rem; }
+  .pp-overview-grid > :not(:only-child) .pp-accolades > div > :nth-child(n + 2) { display: none; }
 }
 
 /* Collectible accolade cards (components/cards/AccoladeCard): a card that
@@ -1041,4 +1116,15 @@ html.native-app [data-testid="ask-swish-launcher"] {
 @media (prefers-reduced-motion: reduce) {
   .acc-flip-inner { transition: none; }
   .acc-foil, .acc-sheen { animation: none; }
+}
+
+/* ── Live score: the number pops once it has counted up to a new total ───── */
+@keyframes ch-score-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.sa-pro .ch-score-pop { display: inline-block; animation: ch-score-pop 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .sa-pro .ch-score-pop { animation: none; }
 }
