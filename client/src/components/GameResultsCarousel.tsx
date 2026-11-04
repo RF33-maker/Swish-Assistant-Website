@@ -5,6 +5,11 @@ import EntityLink from "./EntityLink";
 import { gamePath } from "@shared/seo";
 import { periodBreakLabel, periodLabel } from "@/lib/periodLabel";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { clubDisplayName } from "@shared/teamIdentity";
+import { tidyTeamNames } from "@/lib/feed";
+
+/** "Barnet Bulldogs", "London Lions II": the club name, without the age group the feed adds. */
+const stripName = (name: string) => tidyTeamNames(clubDisplayName(name));
 
 interface GameItem {
   game_key: string;
@@ -527,7 +532,7 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <TeamLogo teamName={game.home_team} leagueId={leagueId} size="xs" />
-                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 truncate max-w-[85px]">{game.home_team}</span>
+                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 whitespace-nowrap">{stripName(game.home_team)}</span>
                           </div>
                           <span className={`text-xs font-bold tabular-nums min-w-[20px] text-right ${
                             game.status === 'LIVE' ? 'text-red-500 dark:text-red-400'
@@ -541,7 +546,7 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <TeamLogo teamName={game.away_team} leagueId={leagueId} size="xs" />
-                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 truncate max-w-[85px]">{game.away_team}</span>
+                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 whitespace-nowrap">{stripName(game.away_team)}</span>
                           </div>
                           <span className={`text-xs font-bold tabular-nums min-w-[20px] text-right ${
                             game.status === 'LIVE' ? 'text-red-500 dark:text-red-400'

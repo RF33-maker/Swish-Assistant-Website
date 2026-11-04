@@ -1,6 +1,8 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useLocation, useParams } from "wouter";
 import LeagueFollowButton from "@/components/LeagueFollowButton";
+import { clubDisplayName } from "@shared/teamIdentity";
+import { tidyTeamNames } from "@/lib/feed";
 import { supabase, getSupabaseForLeague, getDataLeagueId } from "@/lib/supabase";
 import { fetchLeagueChildren, stopLabel } from "@/lib/leagueChildren";
 import { normalizeInstagramHandle } from "@/lib/instagram";
@@ -6593,7 +6595,7 @@ export default function LeaguePage() {
                               <li key={`scoring-${team.teamName}-${i}`} className="flex justify-between items-center gap-2 py-2 border-b border-[color:var(--ch-border)]">
                                 <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
                                   <TeamLogo teamName={team.teamName} leagueId={league?.league_id} size="xs" logoUrl={getTeamLogoUrl(team.teamName)} />
-                                  <span className="truncate">{team.teamName}</span>
+                                  <span className="truncate">{tidyTeamNames(clubDisplayName(team.teamName))}</span>
                                 </div>
                                 <span className="font-medium whitespace-nowrap" style={{ color: readableBrand.body }}>
                                   {team.ppg} PPG
@@ -6615,7 +6617,7 @@ export default function LeaguePage() {
                               <li key={`rebounding-${team.teamName}-${i}`} className="flex justify-between items-center gap-2 py-2 border-b border-[color:var(--ch-border)]">
                                 <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
                                   <TeamLogo teamName={team.teamName} leagueId={league?.league_id} size="xs" logoUrl={getTeamLogoUrl(team.teamName)} />
-                                  <span className="truncate">{team.teamName}</span>
+                                  <span className="truncate">{tidyTeamNames(clubDisplayName(team.teamName))}</span>
                                 </div>
                                 <span className="font-medium whitespace-nowrap" style={{ color: readableBrand.body }}>
                                   {team.rpg} RPG
@@ -6637,7 +6639,7 @@ export default function LeaguePage() {
                               <li key={`assists-${team.teamName}-${i}`} className="flex justify-between items-center gap-2 py-2 border-b border-[color:var(--ch-border)]">
                                 <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
                                   <TeamLogo teamName={team.teamName} leagueId={league?.league_id} size="xs" logoUrl={getTeamLogoUrl(team.teamName)} />
-                                  <span className="truncate">{team.teamName}</span>
+                                  <span className="truncate">{tidyTeamNames(clubDisplayName(team.teamName))}</span>
                                 </div>
                                 <span className="font-medium whitespace-nowrap" style={{ color: readableBrand.body }}>
                                   {team.apg} APG

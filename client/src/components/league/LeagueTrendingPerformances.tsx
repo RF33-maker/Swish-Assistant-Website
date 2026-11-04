@@ -8,6 +8,8 @@ import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { generateTrendingCardBlob } from "@/lib/generateTrendingCard";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
+import { clubDisplayName } from "@shared/teamIdentity";
+import { tidyTeamNames } from "@/lib/feed";
 
 interface PerfRow {
   league_id: string;
@@ -188,7 +190,7 @@ function PerfCard({
               {perf.opponent_name ? (
                 <>
                   <span className="shrink-0">vs</span>
-                  <span className="truncate">{perf.opponent_name}</span>
+                  <span className="truncate">{tidyTeamNames(clubDisplayName(perf.opponent_name))}</span>
                   {perf.game_result && (
                     <>
                       <span aria-hidden="true" className="shrink-0">·</span>
