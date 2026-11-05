@@ -54,7 +54,15 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
       {!isNativeApp && <div className="lg:hidden h-[1px] bg-gradient-to-r from-orange-400 to-amber-400"></div>}
       <div className="hidden lg:block fixed top-0 inset-x-0 z-50 h-[1px] bg-gradient-to-r from-orange-400 to-amber-400"></div>
 
-      <header className="bg-white dark:bg-[#0a0a0f] border-b border-slate-200 dark:border-neutral-800">
+      {/* In the app the header has no rule: its white runs on from the status
+          bar and fades into the page (and the Home's orange glow) below. */}
+      <header
+        className={
+          isNativeApp
+            ? "pb-5 bg-[linear-gradient(to_bottom,#fff_0%,#fff_55%,rgba(255,255,255,0)_100%)] dark:bg-[linear-gradient(to_bottom,#0a0a0f_0%,#0a0a0f_55%,rgba(10,10,15,0)_100%)]"
+            : "bg-white dark:bg-[#0a0a0f] border-b border-slate-200 dark:border-neutral-800"
+        }
+      >
         {/* Fixed height on desktop so this bottom border meets the rail's logo
             row border in one continuous line. The rail row is 65px because its
             border is inside its box, while this one sits outside the 64px row. */}

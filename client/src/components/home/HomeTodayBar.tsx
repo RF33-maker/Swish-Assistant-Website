@@ -25,7 +25,7 @@ export default function HomeTodayBar() {
   const opponent = game && greeting.team ? (isSameTeam(game.home_team, greeting.team) ? game.away_team : game.home_team) : null;
 
   return (
-    <div data-story="top" className="relative w-full max-w-7xl mx-auto px-5 md:px-8 pt-6 md:pt-9 pb-6 md:pb-8">
+    <div data-story="top" className={`relative w-full max-w-7xl mx-auto px-5 md:px-8 ${isNativeApp ? "pt-1" : "pt-6 md:pt-9"} pb-6 md:pb-8`}>
 
       <div className="ch-rise flex items-center justify-center gap-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-muted)]">
         <span>{today}</span>
