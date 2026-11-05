@@ -223,7 +223,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
             disabled={out}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKey}
-            placeholder={out ? "You're out of questions for now" : listening ? "Listening…" : label ? "Ask a question" : here ? "Ask anything" : "Ask anything about British basketball"}
+            placeholder={out ? "You're out of questions for now" : listening ? "Listening…" : label ? "Ask a question" : here ? "Ask anything" : "What do you want to find out?"}
             className={`block w-full resize-none bg-transparent leading-6 outline-none placeholder:text-slate-400 dark:placeholder:text-neutral-500 overflow-y-auto ${big ? "text-[16px]" : "text-[16px] md:text-[15px]"}`}
             style={{ height: LINE }}
           />
