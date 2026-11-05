@@ -12,8 +12,8 @@ import { clubDisplayName, clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 
 /**
- * The app's Home: a short table for each league you follow — the top four,
- * plus your own teams wherever they sit — from this season's results.
+ * The app's Home: the full table for each league you follow, from this
+ * season's results, with your own teams in bold.
  */
 
 interface TableRow { team: string; w: number; l: number; diff: number }
@@ -115,29 +115,29 @@ export default function YourLeaguesSection() {
       <div className="mt-3 -mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x snap-mandatory scroll-px-5">
         <div className="flex gap-3 w-max pb-1">
           {tables.map((t) => {
-            const top = t.rows.slice(0, 4);
-            const extra = t.rows.map((r, i) => ({ r, i })).filter(({ r, i }) => i >= 4 && isMine(r.team));
             const line = (r: TableRow, i: number) => (
-              <div key={r.team} className={`flex items-center gap-2.5 py-1.5 text-[14px] ${isMine(r.team) ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>
+              <div key={r.team} className={`flex items-center gap-2.5 py-1.5 text-[14px] ${isMine(r.team) ? "-mx-2 px-2 rounded-lg bg-orange-500/10 font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>
                 <span className="w-4 text-right text-[12px] tabular-nums text-[color:var(--ch-muted)]">{i + 1}</span>
                 <TeamLogo teamName={r.team} leagueId={t.leagueId} size="xs" />
-                <span className="flex-1 min-w-0 truncate">{clubDisplayName(r.team)}</span>
-                <span className="tabular-nums">{r.w}–{r.l}</span>
+                <span className="flex-1 min-w-0 leading-tight [overflow-wrap:anywhere]">{clubDisplayName(r.team)}</span>
+                <span className="w-10 text-right tabular-nums">{r.w}–{r.l}</span>
+                <span className="w-9 text-right tabular-nums text-[12px] text-[color:var(--ch-muted)]">{r.diff > 0 ? `+${r.diff}` : r.diff}</span>
               </div>
             );
             return (
-              <Link key={t.key} href={t.href} className="snap-start shrink-0 w-[280px] rounded-2xl border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] dark:bg-[color:var(--ch-bg)] p-3.5">
+              <Link key={t.key} href={t.href} className={`snap-start shrink-0 ${tables.length === 1 ? "w-[calc(100vw-40px)] md:w-[420px]" : "w-[min(340px,calc(100vw-56px))]"} rounded-2xl border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] dark:bg-[color:var(--ch-bg)] p-3.5`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold text-[color:var(--ch-text)]">{t.label}</span>
                   <span className="shrink-0 inline-flex items-center gap-1 text-[12px] font-semibold text-[color:var(--ch-accent)]">
-                    Full table <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                    League <ArrowRight className="h-3 w-3" aria-hidden="true" />
                   </span>
                 </div>
-                <div className="mt-2">
-                  {top.map((r, i) => line(r, i))}
-                  {extra.length > 0 && <div className="my-1 border-t border-dashed border-[color:var(--ch-border)]" />}
-                  {extra.map(({ r, i }) => line(r, i))}
+                <div className="mt-2 flex items-center gap-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[color:var(--ch-muted)]">
+                  <span className="flex-1 pl-[calc(1rem+0.625rem+20px+0.625rem)]">Team</span>
+                  <span className="w-10 text-right">W–L</span>
+                  <span className="w-9 text-right">+/−</span>
                 </div>
+                <div className="mt-1">{t.rows.map((r, i) => line(r, i))}</div>
               </Link>
             );
           })}
