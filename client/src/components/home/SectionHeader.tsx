@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Reveal } from "@/components/home/motion";
+import { isNativeApp } from "@/lib/nativeApp";
 
 /**
  * The homepage's one section-heading style: a small uppercase eyebrow, a
@@ -27,7 +28,16 @@ export default function SectionHeader({
 }) {
   const onDark = tone === "onDark";
   return (
-    <Reveal className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-6 md:mb-8">
+    <Reveal
+      className={
+        // The app's Home is a run of short sections: a plain title keeps its
+        // action beside it rather than on a line of its own, and the gap
+        // below is tighter. Headers with copy keep the stacked layout.
+        isNativeApp && !description
+          ? "flex flex-row items-end justify-between gap-3 mb-3"
+          : `flex flex-col sm:flex-row sm:items-end sm:justify-between ${isNativeApp ? "gap-3 mb-4" : "gap-4 mb-6 md:mb-8"}`
+      }
+    >
       <div className="min-w-0">
         {eyebrow && (
           <div className={`flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] mb-2 ${onDark ? "text-orange-300" : "text-[color:var(--ch-accent)]"}`}>

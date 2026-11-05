@@ -191,8 +191,9 @@ export default function LandingPage() {
           logo instead; other pages keep the header search. */}
       <SiteHeader hideSearch />
 
-      {/* Live scores ticker */}
-      <LatestScoresSection />
+      {/* Live scores ticker — website only: the app's Home is the user's own
+          teams and leagues, and every league's scores live on the Scores tab. */}
+      {!isNativeApp && <LatestScoresSection />}
 
       {/* Content first (Bleacher Report / StatMuse): today's bar with
           search and league shortcuts, then the games and the week's top

@@ -205,7 +205,7 @@ export default function FollowingSection() {
   const players = follows.filter((f) => f.kind === "player");
 
   return (
-    <section className="max-w-7xl mx-auto w-full px-5 md:px-8 pt-8 pb-6" aria-labelledby="following-heading">
+    <section className="max-w-7xl mx-auto w-full px-5 md:px-8 pt-8 pb-2" aria-labelledby="following-heading">
       <SectionHeader
         id="following-heading"
         eyebrow="For you"

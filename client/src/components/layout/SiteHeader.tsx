@@ -50,7 +50,8 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
 
       {/* Brand line across the very top. On desktop it's fixed and full-width
           so it runs over the rail as well as the content; in-flow on mobile. */}
-      <div className="lg:hidden h-[1px] bg-gradient-to-r from-orange-400 to-amber-400"></div>
+      {/* The app sits under the status bar, where the line read as a stray rule. */}
+      {!isNativeApp && <div className="lg:hidden h-[1px] bg-gradient-to-r from-orange-400 to-amber-400"></div>}
       <div className="hidden lg:block fixed top-0 inset-x-0 z-50 h-[1px] bg-gradient-to-r from-orange-400 to-amber-400"></div>
 
       <header className="bg-white dark:bg-[#0a0a0f] border-b border-slate-200 dark:border-neutral-800">
