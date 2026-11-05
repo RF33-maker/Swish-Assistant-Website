@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { getTeamLogoCached, invalidateLogoCacheEntry } from "@/utils/teamLogoCache";
 import { debugLog } from "@/utils/debug";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { DARK_LOGO_LIFT, useIsDarkLogo } from "@/lib/darkLogo";
 
 interface TeamLogoProps {
   teamName: string;
@@ -37,6 +38,8 @@ export function TeamLogo({ teamName, leagueId, size = "md", className = "", logo
   const [isLoading, setIsLoading] = useState(!providedLogoUrl);
   const [hasError, setHasError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const shownUrl = logoUrl && !hasError ? compactLogoUrl(logoUrl) : null;
+  const darkInk = useIsDarkLogo(shownUrl);
 
   useEffect(() => {
     const handleInvalidate = (event: CustomEvent<{ teamName?: string; leagueId?: string }>) => {
@@ -123,11 +126,12 @@ export function TeamLogo({ teamName, leagueId, size = "md", className = "", logo
 
   if (logoUrl && !hasError) {
     return (
-      <div className={`${baseClasses} overflow-hidden`}>
+      // overflow-visible so a dark logo's glow isn't clipped at the box edge.
+      <div className={`${baseClasses} ${darkInk ? "overflow-visible" : "overflow-hidden"}`}>
         <img
-          src={compactLogoUrl(logoUrl)}
+          src={shownUrl ?? undefined}
           alt={`${teamName} logo`}
-          className="max-w-full max-h-full object-contain"
+          className={`max-w-full max-h-full object-contain ${darkInk ? DARK_LOGO_LIFT : ""}`}
           onError={handleImageError}
           crossOrigin={crossOrigin}
         />
