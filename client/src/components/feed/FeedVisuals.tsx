@@ -66,7 +66,7 @@ function SlideTrack({ slides, index, setIndex }: { slides: ReactNode[]; index: n
 }
 
 const Panel = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
-  <div className={`rounded-xl bg-[color:var(--ch-surface-2)] p-4 ${className}`}>{children}</div>
+  <div className={`rounded-xl border border-[color:var(--ch-border)] bg-[color:var(--ch-surface-2)] dark:bg-transparent p-4 ${className}`}>{children}</div>
 );
 
 const Kicker = ({ children }: { children: ReactNode }) => (
@@ -260,7 +260,7 @@ function CardSlide({ v, photo }: { v: Extract<FeedVisual, { type: "performance" 
   const ts = l.fga + 0.44 * l.fta > 0 ? ((l.pts / (2 * (l.fga + 0.44 * l.fta))) * 100).toFixed(1) : "0.0";
   const scale = width / 1080;
   return (
-    <div ref={ref} className="rounded-xl overflow-hidden bg-[color:var(--ch-surface-2)] w-full" style={{ aspectRatio: "1080 / 1350" }}>
+    <div ref={ref} className="rounded-xl overflow-hidden border border-[color:var(--ch-border)] bg-[color:var(--ch-surface-2)] dark:bg-transparent w-full" style={{ aspectRatio: "1080 / 1350" }}>
       {width > 0 && (
         <div style={{ width: 1080, height: 1350, transform: `scale(${scale})`, transformOrigin: "top left" }}>
           <PhotoOverlayPlayerPerformanceCardV1

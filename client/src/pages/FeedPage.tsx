@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { Heart, Newspaper } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
@@ -10,6 +10,7 @@ import { FeedVisualView } from "@/components/feed/FeedVisuals";
 import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, markFeedSeen, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
+import { extractTeamColors, type TeamColors } from "@/lib/colorExtractor";
 
 /**
  * /feed — the app's Feed tab: final scores, big games and news, with the
@@ -141,17 +142,83 @@ const tipOff = (at: string) =>
  * "Who wins?" under a preview: two buttons, then once you've picked (or the
  * game has started) the split, with yours marked. You can change it until tip-off.
  */
+type Rgb = { r: number; g: number; b: number };
+const hex = ({ r, g, b }: Rgb) => `rgb(${r}, ${g}, ${b})`;
+const lum = ({ r, g, b }: Rgb) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const apart = (a: Rgb, b: Rgb) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b);
+/** A navy or black that would vanish on the dark theme, mixed toward white just enough to read. */
+function lift(c: Rgb): Rgb {
+  const l = lum(c);
+  if (l >= 95) return c;
+  const t = (95 - l) / (255 - l);
+  return { r: Math.round(c.r + (255 - c.r) * t), g: Math.round(c.g + (255 - c.g) * t), b: Math.round(c.b + (255 - c.b) * t) };
+}
+type SideColour = { light: string; dark: string };
+const ORANGE: SideColour = { light: "#f97316", dark: "#fb923c" };
+const SLATE: SideColour = { light: "#64748b", dark: "#94a3b8" };
+const both = (c: Rgb): SideColour => ({ light: hex(c), dark: hex(lift(c)) });
+
+/**
+ * Each side's colour for the pick bar, read off the team's own logo (the
+ * same extraction the team pages use). A side whose colour can't be read,
+ * or is near-white, falls back to its second colour, then to orange (home)
+ * or slate (away). When both teams wear the same colour, the away side
+ * switches to its second colour so the bar still splits clearly.
+ */
+function usePickColours(home: string, away: string, leagueId: string | null | undefined): [SideColour, SideColour] {
+  const [cols, setCols] = useState<[TeamColors | null, TeamColors | null]>([null, null]);
+  useEffect(() => {
+    if (!leagueId) return;
+    let live = true;
+    void Promise.all([extractTeamColors(home, leagueId).catch(() => null), extractTeamColors(away, leagueId).catch(() => null)]).then(
+      (c) => live && setCols(c as [TeamColors | null, TeamColors | null]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [home, away, leagueId]);
+  const pick = (c: TeamColors | null): Rgb[] =>
+    c ? [c.primaryRgb, c.secondaryRgb].filter((x) => lum(x) < 235) : [];
+  const h = pick(cols[0])[0] ?? null;
+  const awayOptions = pick(cols[1]);
+  const a = (h ? awayOptions.find((x) => apart(x, h) > 90) : awayOptions[0]) ?? null;
+  return [h ? both(h) : ORANGE, a ? both(a) : SLATE];
+}
+
 function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | undefined; onPick: (side: PickSide) => void }) {
-  if (post.visual?.type !== "preview") return null;
-  const [home, away] = [post.visual.home.team, post.visual.away.team];
+  const preview = post.visual?.type === "preview" ? post.visual : null;
+  const [home, away] = preview ? [preview.home.team, preview.away.team] : ["", ""];
+  const [homeColour, awayColour] = usePickColours(home, away, preview ? post.leagueId : null);
   const open = Date.parse(post.at) > Date.now();
   const mine = state?.mine ?? null;
   const total = (state?.home ?? 0) + (state?.away ?? 0);
   const reveal = !!mine || !open;
-  const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
+  const homePct = total ? Math.round(((state?.home ?? 0) / total) * 100) : 50;
+  // The bar starts level and slides to the split once it's on screen, and
+  // again whenever the split changes (your own pick moves it).
+  const [shown, setShown] = useState(50);
+  useEffect(() => {
+    if (!reveal) return setShown(50);
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setShown(homePct)));
+    return () => cancelAnimationFrame(id);
+  }, [reveal, homePct]);
+  if (!preview) return null;
+
+  // Each side's colour rides in CSS variables so the dark theme can use its lifted shade.
+  const vars = {
+    "--pick-home": homeColour.light,
+    "--pick-home-d": homeColour.dark,
+    "--pick-away": awayColour.light,
+    "--pick-away-d": awayColour.dark,
+  } as CSSProperties;
+  const fill = { home: "bg-[color:var(--pick-home)] dark:bg-[color:var(--pick-home-d)]", away: "bg-[color:var(--pick-away)] dark:bg-[color:var(--pick-away-d)]" };
+  const ring = {
+    home: "border-[color:var(--pick-home)] dark:border-[color:var(--pick-home-d)] ring-1 ring-inset ring-[color:var(--pick-home)] dark:ring-[color:var(--pick-home-d)]",
+    away: "border-[color:var(--pick-away)] dark:border-[color:var(--pick-away-d)] ring-1 ring-inset ring-[color:var(--pick-away)] dark:ring-[color:var(--pick-away-d)]",
+  };
   const side = (s: PickSide, team: string) => {
-    const n = state?.[s] ?? 0;
     const chosen = mine === s;
+    const pct = s === "home" ? homePct : 100 - homePct;
     return (
       <button
         key={s}
@@ -159,31 +226,35 @@ function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | u
         disabled={!open}
         onClick={() => onPick(s)}
         aria-pressed={chosen}
-        className={`relative flex-1 min-w-0 overflow-hidden rounded-xl border px-3 py-2 text-left text-[13px] leading-tight font-semibold transition-colors ${
-          chosen ? "border-[color:var(--ch-accent)] text-[color:var(--ch-text)]" : "border-[color:var(--ch-border)] text-[color:var(--ch-text-2)]"
-        }`}
+        className={`flex-1 min-w-0 rounded-xl border px-3 py-2 text-[13px] leading-tight font-semibold transition-colors ${
+          chosen ? `text-[color:var(--ch-text)] ${ring[s]}` : "border-[color:var(--ch-border)] text-[color:var(--ch-text-2)]"
+        } ${s === "away" ? "text-right" : "text-left"}`}
       >
-        {reveal && (
-          <span
-            className="absolute inset-y-0 left-0 transition-[width] duration-500"
-            style={{ width: `${pct(n)}%`, background: chosen ? "color-mix(in srgb, var(--ch-accent) 22%, transparent)" : "color-mix(in srgb, var(--ch-text) 8%, transparent)" }}
-            aria-hidden="true"
-          />
-        )}
-        <span className="relative flex h-full items-center justify-between gap-2">
-          <span className="min-w-0 [overflow-wrap:anywhere]">{clubDisplayName(team)}</span>
-          {reveal && <span className="shrink-0 tabular-nums">{pct(n)}%</span>}
+        <span className={`flex h-full items-center gap-2 ${s === "away" ? "flex-row-reverse" : ""}`}>
+          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${fill[s]}`} aria-hidden="true" />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{clubDisplayName(team)}</span>
+          {reveal && total > 0 && <span className="shrink-0 tabular-nums">{pct}%</span>}
         </span>
       </button>
     );
   };
   return (
-    <div className="mt-3">
+    <div className="mt-3" style={vars}>
       <div className="mb-1.5 text-[12px] text-[color:var(--ch-muted)]">
         {open ? (mine ? "Your pick is in. You can change it until tip-off." : "Who wins? Pick to see how everyone else called it.") : "Picks are closed."}
         {reveal && total > 0 ? ` ${total.toLocaleString("en-GB")} ${total === 1 ? "pick" : "picks"}.` : ""}
       </div>
       <div className="flex gap-2">{side("home", home)}{side("away", away)}</div>
+      {reveal && total > 0 && (
+        <div
+          className="mt-2 flex h-2 gap-[3px] overflow-hidden rounded-full"
+          role="img"
+          aria-label={`${clubDisplayName(home)} ${homePct}%, ${clubDisplayName(away)} ${100 - homePct}%`}
+        >
+          <span className={`h-full rounded-full transition-[flex-grow] duration-700 ease-out ${fill.home}`} style={{ flexGrow: Math.max(shown, 0.001), flexBasis: 0 }} />
+          <span className={`h-full rounded-full transition-[flex-grow] duration-700 ease-out ${fill.away}`} style={{ flexGrow: Math.max(100 - shown, 0.001), flexBasis: 0 }} />
+        </div>
+      )}
     </div>
   );
 }
