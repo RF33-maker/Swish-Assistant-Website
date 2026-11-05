@@ -26,7 +26,10 @@ import { isNativeApp } from "@/lib/nativeApp"
  */
 export const SITE_RAIL_OFFSET = "lg:pl-60"
 
-export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolean } = {}) {
+export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hideSearch?: boolean } = {}) {
+  // The app shows just the logo on every page: search lives on the Home tab,
+  // and the room goes to the page itself.
+  const hideSearch = hideSearchProp || isNativeApp
   const [, setLocation] = useLocation()
   const { query, setQuery, suggestions, handleSelect, handleSubmit } = useGlobalSearch()
 
