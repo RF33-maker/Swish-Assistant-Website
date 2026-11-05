@@ -14,6 +14,8 @@ import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { foldName } from "@shared/playerNameKey";
 import { playerPath } from "@shared/seo";
+import { namesMatch } from "@/lib/fuzzyMatch";
+import { isInitialOnlyName } from "@/lib/profileMatches";
 
 /**
  * /preferences — pick the leagues, teams and players you follow. They lead
@@ -337,19 +339,37 @@ function FollowedChip({ follow }: { follow: Follow }) {
 
 // ── Players ───────────────────────────────────────────────────────────────
 
-interface PlayerChoice { key: string; name: string; team: string | null; leagueId: string | null; ids: string[]; photo: string | null }
+interface Rec { full_name: string; team_name: string | null }
+interface PlayerChoice { key: string; name: string; members: Rec[]; team: string | null; leagueId: string | null; ids: string[]; photo: string | null }
 
-/** One key per name, however it was cased or accented: "Rhys Farrell" in every competition is one person, as on their player page. */
+/** A name folded for comparison: case, accents and punctuation ignored. */
 const personKey = (name: string) => foldName(name).replace(/[^a-z0-9]+/g, " ").trim();
+const surnameOf = (name: string) => personKey(name).split(" ").pop() ?? "";
+
+const firstOf = (name: string) => personKey(name).split(" ")[0] ?? "";
+
+/**
+ * Whether two records are the same person, by the rule their player page
+ * uses to combine records (fuzzyMatch's namesMatch), held tighter for a list:
+ * the same surname always; the same first name ("Marlee Ann Ball" is "Marlee
+ * Ball"), or a different spelling of it only on the same club ("Tom" and
+ * "Thomas" Browne together, but never "Nathan" and "Jonathan" Brown from
+ * different teams). Abbreviated names ("M. Ball") only join an exact match;
+ * the list hides them beside the full name.
+ */
+const samePerson = (a: Rec, b: Rec) => {
+  if (personKey(a.full_name) === personKey(b.full_name)) return true;
+  if (isInitialOnlyName(a.full_name) || isInitialOnlyName(b.full_name)) return false;
+  if (surnameOf(a.full_name) !== surnameOf(b.full_name) || !namesMatch(a.full_name, b.full_name)) return false;
+  if (firstOf(a.full_name) === firstOf(b.full_name)) return true;
+  return !!a.team_name && !!b.team_name && clubSlug(a.team_name) === clubSlug(b.team_name);
+};
 
 /** The key their player page is found under, so this follow and the page's Follow button agree. */
 const pageKey = (p: { slug: string | null; full_name: string; id: string }) => {
   const path = playerPath(p);
   return path ? decodeURIComponent(path.replace(/^\/player\//, "")) : p.id;
 };
-
-/** Escape LIKE wildcards so a name matches only itself. */
-const exactLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
 function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: NonNullable<ReturnType<typeof useLeagueDirectory>["data"]> }) {
   const [q, setQ] = useState("");
@@ -373,22 +393,22 @@ function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: No
         return (activeIds.has(leagueId) ? 0 : 2) + (isCup(c) ? 1 : 0);
       };
       type Rec = NonNullable<typeof data>[number];
-      const groups = new Map<string, { recs: Rec[]; photo: string | null }>();
+      const groups: Array<{ recs: Rec[]; photo: string | null }> = [];
       for (const p of data ?? []) {
         const comp = p.league_id ? directory.compById.get(p.league_id) : undefined;
         if (!comp || isYouthCompetition(comp) || !p.full_name) continue;
-        const k = personKey(p.full_name);
-        const g = groups.get(k) ?? { recs: [], photo: null };
+        let g = groups.find((x) => x.recs.some((r) => samePerson(r, p)));
+        if (!g) groups.push((g = { recs: [], photo: null }));
         g.recs.push(p);
         const path = p.photo_path_bg_removed || p.photo_path;
         if (!g.photo && path) g.photo = supabase.storage.from("player-photos").getPublicUrl(path).data.publicUrl;
-        groups.set(k, g);
       }
-      const all = Array.from(groups.values()).map(({ recs, photo }) => {
+      const all = groups.map(({ recs, photo }) => {
         const best = [...recs].sort((a, b) => rank(a.league_id!) - rank(b.league_id!) || Number(!a.slug) - Number(!b.slug))[0];
         return {
           key: pageKey(best),
           name: best.full_name,
+          members: recs.map((r) => ({ full_name: r.full_name, team_name: r.team_name })),
           team: best.team_name ? clubDisplayName(best.team_name) : null,
           leagueId: best.league_id,
           ids: recs.map((r) => r.id),
@@ -424,8 +444,15 @@ function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: No
     if (existing) return toggle.mutate({ following: true, follow: existing });
     // Every record of theirs, in every competition, so all their games count
     // (the search above only sees the first couple of hundred name matches).
-    const { data } = await supabase.from("players").select("id, full_name").ilike("full_name", exactLike(p.name));
-    const same = (data ?? []).filter((r) => r.full_name && personKey(r.full_name) === personKey(p.name)).map((r) => r.id);
+    // Everyone with their surname, kept when they are the same person as any
+    // name this row already stands for.
+    const surname = (p.name.trim().split(/\s+/).pop() ?? p.name).replace(/[,()*%\\]/g, "");
+    const { data } = await supabase
+      .from("players")
+      .select("id, full_name, team_name")
+      .or(`full_name.ilike.${surname},full_name.ilike.% ${surname}`)
+      .limit(500);
+    const same = (data ?? []).filter((r) => r.full_name && p.members.some((m) => samePerson(m, r))).map((r) => r.id);
     const ids = Array.from(new Set([...p.ids, ...same]));
     const follow: NewFollow = { kind: "player", key: p.key, label: p.name, subtitle: p.team, image_url: p.photo, league_id: p.leagueId, player_ids: ids };
     toggle.mutate({ following: false, follow }, { onError: () => toast({ title: "Couldn't follow that player", description: "Try again in a moment." }) });
