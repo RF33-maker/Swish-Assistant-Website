@@ -300,6 +300,8 @@
 /* The iOS app: pages sit below the status bar and above the tab bar. */
 html.native-app {
   --app-tab-bar-height: calc(52px + env(safe-area-inset-bottom));
+  /* The slim header on every tab but Home: 4 + 32 logo + 2 + 6 fade. */
+  --app-header-h: 44px;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }
@@ -351,11 +353,11 @@ html.native-app .app-sheet-head {
 /* The Ask page fills the screen between the clock and the tab bar, so its
    question box sits just above the tabs (or the keyboard). */
 html.native-app .ask-page-main {
-  height: calc(100dvh - 65px - env(safe-area-inset-top) - var(--app-tab-bar-height));
+  height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top) - var(--app-tab-bar-height));
 }
 
 html.native-app.keyboard-open .ask-page-main {
-  height: calc(100dvh - 65px - env(safe-area-inset-top));
+  height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
 }
 
 /* Toasts drop in from the top on phones, so keep them below the clock. */

@@ -10,6 +10,7 @@ import { FeedVisualView } from "@/components/feed/FeedVisuals";
 import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, markFeedSeen, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
+import { isNativeApp } from "@/lib/nativeApp";
 import { extractTeamColors, type TeamColors } from "@/lib/colorExtractor";
 
 /**
@@ -358,7 +359,7 @@ export default function FeedPage() {
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <SiteHeader />
-      <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">
+      <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-1" : "pt-5"} pb-16`}>
         <header className="mb-4">
           <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Feed</h1>
         </header>

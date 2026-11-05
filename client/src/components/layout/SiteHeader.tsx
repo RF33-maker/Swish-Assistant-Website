@@ -30,6 +30,10 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hid
   // The app shows just the logo on every page: search lives on the Home tab,
   // and the room goes to the page itself.
   const hideSearch = hideSearchProp || isNativeApp
+  // Home (the page that hides the search itself) keeps the tall header that
+  // fades into its greeting; every other tab gets a slim one so its content
+  // starts close under the logo. Its height is --app-header-h in index.css.
+  const compact = isNativeApp && !hideSearchProp
   const [, setLocation] = useLocation()
   const { query, setQuery, suggestions, handleSelect, handleSubmit } = useGlobalSearch()
 
@@ -61,7 +65,9 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hid
           bar and fades into the page (and the Home's orange glow) below. */}
       <header
         className={
-          isNativeApp
+          compact
+            ? "app-header-compact pb-1.5 bg-[linear-gradient(to_bottom,#fff_0%,#fff_75%,rgba(255,255,255,0)_100%)] dark:bg-[linear-gradient(to_bottom,#0a0a0f_0%,#0a0a0f_75%,rgba(10,10,15,0)_100%)]"
+            : isNativeApp
             ? "pb-5 bg-[linear-gradient(to_bottom,#fff_0%,#fff_55%,rgba(255,255,255,0)_100%)] dark:bg-[linear-gradient(to_bottom,#0a0a0f_0%,#0a0a0f_55%,rgba(10,10,15,0)_100%)]"
             : "bg-white dark:bg-[#0a0a0f] border-b border-slate-200 dark:border-neutral-800"
         }
@@ -69,7 +75,7 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hid
         {/* Fixed height on desktop so this bottom border meets the rail's logo
             row border in one continuous line. The rail row is 65px because its
             border is inside its box, while this one sits outside the 64px row. */}
-        <div className="w-full flex items-center gap-3 md:gap-4 px-4 md:px-6 py-3 lg:py-0 lg:h-16">
+        <div className={`w-full flex items-center gap-3 md:gap-4 px-4 md:px-6 ${compact ? "pt-1 pb-0.5" : "py-3"} lg:py-0 lg:h-16`}>
           {hideSearch ? (
             <>
               {/* Mobile: balances the menu button so the logo sits dead centre. */}
@@ -82,7 +88,7 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hid
                   className="flex items-center hover:opacity-90 transition-opacity"
                   data-testid="header-logo-home"
                 >
-                  <img src={SwishLogo} alt="" className="h-9 md:h-10" />
+                  <img src={SwishLogo} alt="" className={compact ? "h-8" : "h-9 md:h-10"} />
                 </button>
               </div>
             </>
