@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { Check, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
-import { followersLabel, useFollowerCount, useIsFollowing, useToggleFollow, type NewFollow } from "@/lib/follows";
+import { followersLabel, useExistingFollow, useFollowerCount, useToggleFollow, type NewFollow } from "@/lib/follows";
 
 type Tone = "page" | "photo";
 
@@ -32,7 +32,9 @@ export default function FollowButton({ follow, tone = "page" }: { follow: NewFol
 
 function Toggle({ follow, tone }: { follow: NewFollow; tone: Tone }) {
   const { user } = useAuth();
-  const following = useIsFollowing(follow.kind, follow.key);
+  // The follow may have been made from another of this person's pages.
+  const existing = useExistingFollow(follow.kind, follow.key, follow.player_ids);
+  const following = !!existing;
   const toggle = useToggleFollow();
 
   if (!user) {
@@ -51,7 +53,7 @@ function Toggle({ follow, tone }: { follow: NewFollow; tone: Tone }) {
       className={buttonClass(following, tone)}
       onClick={() =>
         toggle.mutate(
-          { follow, following },
+          { follow: existing ?? follow, following },
           { onError: () => toast({ title: "Couldn't update who you follow", description: "Check your connection and try again." }) },
         )
       }

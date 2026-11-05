@@ -8,10 +8,12 @@ import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
-import { followHref, useFollows, useToggleFollow, type Follow, type NewFollow } from "@/lib/follows";
+import { findFollow, followHref, useFollows, useToggleFollow, type Follow, type NewFollow } from "@/lib/follows";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow, type LeagueOption } from "@/lib/leagueKeys";
 import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
+import { foldName } from "@shared/playerNameKey";
+import { playerPath } from "@shared/seo";
 
 /**
  * /preferences — pick the leagues, teams and players you follow. They lead
@@ -185,7 +187,18 @@ function LeaguePicker({ options, follows }: { options: LeagueOption[]; follows: 
 
 // ── Teams ─────────────────────────────────────────────────────────────────
 
-interface TeamChoice { name: string; leagueId: string; compSlug: string; compName: string }
+interface TeamChoice { name: string; leagueId: string; compSlug: string; compName: string; women: boolean }
+
+/**
+ * A side's name as a list shows it: "London Lions" in a women's competition
+ * reads "London Lions Women" so it isn't mistaken for the men's side, and
+ * "London Lions Senior Men II" reads "London Lions II". Display only: the
+ * team page's slug still comes from clubSlug.
+ */
+const teamTitle = (t: TeamChoice) => {
+  const name = clubDisplayName(t.name).replace(/\s+Senior\s+(Men|Women)\s+(I{2,3}|IV)$/i, (_m, g, n) => (/women/i.test(g) ? ` Women ${n}` : ` ${n}`));
+  return t.women && !/\bwomen\b/i.test(name) ? `${name} Women` : name;
+};
 
 const isCup = (c: LeagueCompRow | undefined) => /\b(cup|trophy|play-?offs?)\b/i.test(c?.name ?? "");
 
@@ -204,10 +217,15 @@ function groupTeams(
   for (const r of ordered) {
     const c = compById.get(r.league_id);
     if (!c || isYouthCompetition(c)) continue;
-    const k = `${clubSlug(r.name)}|${/^women/i.test(c.gender || "") ? "w" : ""}`;
-    if (!out.has(k)) out.set(k, { name: r.name, leagueId: r.league_id, compSlug: c.slug, compName: c.name });
+    const women = /^women/i.test(c.gender || "");
+    const k = `${clubSlug(r.name)}|${women ? "w" : ""}`;
+    if (!out.has(k)) out.set(k, { name: r.name, leagueId: r.league_id, compSlug: c.slug, compName: c.name, women });
   }
-  return Array.from(out.values()).sort((a, b) => a.name.localeCompare(b.name));
+  // A last guard: never two rows that read the same.
+  const seen = new Set<string>();
+  return Array.from(out.values())
+    .filter((t) => { const k = teamTitle(t).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => teamTitle(a).localeCompare(teamTitle(b)));
 }
 
 const teamFollowFor = (follows: Follow[], t: TeamChoice) =>
@@ -239,7 +257,7 @@ function TeamRow({ team, follows }: { team: TeamChoice; follows: Follow[] }) {
   return (
     <Row
       image={<TeamLogo teamName={team.name} leagueId={team.leagueId} size="sm" />}
-      title={clubDisplayName(team.name)}
+      title={teamTitle(team)}
       detail={withoutSeason(team.compName)}
       action={<FollowPill on={!!existing} onClick={onClick} busy={busy} />}
     />
@@ -321,6 +339,18 @@ function FollowedChip({ follow }: { follow: Follow }) {
 
 interface PlayerChoice { key: string; name: string; team: string | null; leagueId: string | null; ids: string[]; photo: string | null }
 
+/** One key per name, however it was cased or accented: "Rhys Farrell" in every competition is one person, as on their player page. */
+const personKey = (name: string) => foldName(name).replace(/[^a-z0-9]+/g, " ").trim();
+
+/** The key their player page is found under, so this follow and the page's Follow button agree. */
+const pageKey = (p: { slug: string | null; full_name: string; id: string }) => {
+  const path = playerPath(p);
+  return path ? decodeURIComponent(path.replace(/^\/player\//, "")) : p.id;
+};
+
+/** Escape LIKE wildcards so a name matches only itself. */
+const exactLike = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
+
 function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: NonNullable<ReturnType<typeof useLeagueDirectory>["data"]> }) {
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
@@ -334,27 +364,38 @@ function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: No
         .from("players")
         .select("id, slug, full_name, team_name, league_id, photo_path, photo_path_bg_removed")
         .ilike("full_name", `%${query}%`)
-        .limit(80);
+        .limit(200);
       const activeIds = new Set(directory.active.map((c) => c.league_id));
-      const groups = new Map<string, PlayerChoice & { active: boolean }>();
+      // Which record speaks for the person: one from a league playing now,
+      // then a cup playing now, then anything older.
+      const rank = (leagueId: string) => {
+        const c = directory.compById.get(leagueId);
+        return (activeIds.has(leagueId) ? 0 : 2) + (isCup(c) ? 1 : 0);
+      };
+      type Rec = NonNullable<typeof data>[number];
+      const groups = new Map<string, { recs: Rec[]; photo: string | null }>();
       for (const p of data ?? []) {
         const comp = p.league_id ? directory.compById.get(p.league_id) : undefined;
-        if (!comp || isYouthCompetition(comp)) continue;
-        const key = p.slug || p.id;
-        const active = activeIds.has(p.league_id);
-        const g = groups.get(key);
+        if (!comp || isYouthCompetition(comp) || !p.full_name) continue;
+        const k = personKey(p.full_name);
+        const g = groups.get(k) ?? { recs: [], photo: null };
+        g.recs.push(p);
         const path = p.photo_path_bg_removed || p.photo_path;
-        const photo = path ? supabase.storage.from("player-photos").getPublicUrl(path).data.publicUrl : null;
-        if (!g) {
-          groups.set(key, { key, name: p.full_name, team: p.team_name, leagueId: p.league_id, ids: [p.id], photo, active });
-        } else {
-          g.ids.push(p.id);
-          g.photo ??= photo;
-          // Show the team they play for now.
-          if (active && !g.active) Object.assign(g, { team: p.team_name, leagueId: p.league_id, active });
-        }
+        if (!g.photo && path) g.photo = supabase.storage.from("player-photos").getPublicUrl(path).data.publicUrl;
+        groups.set(k, g);
       }
-      const all = Array.from(groups.values());
+      const all = Array.from(groups.values()).map(({ recs, photo }) => {
+        const best = [...recs].sort((a, b) => rank(a.league_id!) - rank(b.league_id!) || Number(!a.slug) - Number(!b.slug))[0];
+        return {
+          key: pageKey(best),
+          name: best.full_name,
+          team: best.team_name ? clubDisplayName(best.team_name) : null,
+          leagueId: best.league_id,
+          ids: recs.map((r) => r.id),
+          photo,
+          active: rank(best.league_id!) < 2,
+        };
+      });
       // The feed leaves "B. Dinkins" rows beside "Brittany Dinkins"; offer only the real one.
       const shadowed = (g: PlayerChoice) => {
         const m = g.name.match(/^([A-Z])\.\s*(.+)$/i);
@@ -377,12 +418,15 @@ function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: No
   });
 
   const followedPlayers = follows.filter((f) => f.kind === "player");
+  const existingFor = (p: PlayerChoice) => findFollow(follows, "player", p.key, p.ids);
   const onToggle = async (p: PlayerChoice) => {
-    const existing = followedPlayers.find((f) => f.key === p.key);
+    const existing = existingFor(p);
     if (existing) return toggle.mutate({ following: true, follow: existing });
-    // Every competition row of theirs, so their games all count.
-    const { data } = await supabase.from("players").select("id").eq("slug", p.key);
-    const ids = Array.from(new Set([...p.ids, ...(data ?? []).map((r) => r.id)]));
+    // Every record of theirs, in every competition, so all their games count
+    // (the search above only sees the first couple of hundred name matches).
+    const { data } = await supabase.from("players").select("id, full_name").ilike("full_name", exactLike(p.name));
+    const same = (data ?? []).filter((r) => r.full_name && personKey(r.full_name) === personKey(p.name)).map((r) => r.id);
+    const ids = Array.from(new Set([...p.ids, ...same]));
     const follow: NewFollow = { kind: "player", key: p.key, label: p.name, subtitle: p.team, image_url: p.photo, league_id: p.leagueId, player_ids: ids };
     toggle.mutate({ following: false, follow }, { onError: () => toast({ title: "Couldn't follow that player", description: "Try again in a moment." }) });
   };
@@ -404,7 +448,7 @@ function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: No
             image={<PlayerSearchAvatar name={p.name} photoUrl={p.photo} />}
             title={p.name}
             detail={p.team}
-            action={<FollowPill on={followedPlayers.some((f) => f.key === p.key)} onClick={() => void onToggle(p)} />}
+            action={<FollowPill on={!!existingFor(p)} onClick={() => void onToggle(p)} />}
           />
         ))}
       </div>

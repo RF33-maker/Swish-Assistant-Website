@@ -54,9 +54,26 @@ export function useFollows() {
   });
 }
 
-export function useIsFollowing(kind: FollowKind, key: string | null | undefined) {
+/**
+ * The follow that covers this player, team or league. A person has a record
+ * per competition, and pages for them can have different keys, so a player
+ * follow also counts when it shares any of their record ids.
+ */
+export function findFollow(list: Follow[] | undefined, kind: FollowKind, key: string | null | undefined, playerIds: string[] = []): Follow | undefined {
+  if (!list || !key) return undefined;
+  return (
+    list.find((f) => f.kind === kind && f.key === key) ??
+    (kind === "player" && playerIds.length ? list.find((f) => f.kind === "player" && f.player_ids?.some((id) => playerIds.includes(id))) : undefined)
+  );
+}
+
+export function useExistingFollow(kind: FollowKind, key: string | null | undefined, playerIds: string[] = []) {
   const { data } = useFollows();
-  return !!key && !!data?.some((f) => f.kind === kind && f.key === key);
+  return findFollow(data, kind, key, playerIds);
+}
+
+export function useIsFollowing(kind: FollowKind, key: string | null | undefined, playerIds: string[] = []) {
+  return !!useExistingFollow(kind, key, playerIds);
 }
 
 /** Follows or unfollows, updating the list straight away and undoing that if the save fails. */
