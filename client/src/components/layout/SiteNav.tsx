@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
-import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, SlidersHorizontal } from "lucide-react"
+import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, SlidersHorizontal, Camera } from "lucide-react"
 import { SheetClose } from "@/components/ui/sheet"
 import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { ThemeToggle } from "@/components/ThemeToggle"
@@ -120,6 +120,10 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
         <span className="ml-auto whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:bg-neutral-800 dark:text-neutral-400">
           Soon
         </span>
+      </>)}
+      {internalLink("/media", location === "/media" || location.startsWith("/media/photographers"), <>
+        <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+        Media Spotlight
       </>)}
 
       {leagues.length > 0 && (

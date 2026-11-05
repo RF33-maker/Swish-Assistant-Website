@@ -1313,3 +1313,21 @@ html.dark .app-intro-word-text {
 @media (prefers-reduced-motion: reduce) {
   .ask-word, .ask-turn, .ask-glow, .ask-dots i, .ask-fade-dot, .ask-phrase, .ask-shimmer { animation: none; }
 }
+
+/* ── Media Spotlight ──────────────────────────────────────────────────────
+   Photo strips on the photographer directory drift sideways on their own;
+   the track is drawn twice so the loop is seamless. Under reduced motion the
+   strip is a plain swipeable row. */
+@keyframes media-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.media-strip { overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.media-strip-track { display: flex; width: max-content; gap: 10px; animation: media-marquee var(--media-marquee-duration, 40s) linear infinite; will-change: transform; }
+.media-strip:hover .media-strip-track { animation-play-state: paused; }
+.media-strip.is-static { overflow-x: auto; scroll-snap-type: x proximity; -webkit-mask-image: none; mask-image: none; scrollbar-width: none; }
+.media-strip.is-static::-webkit-scrollbar { display: none; }
+.media-strip.is-static .media-strip-track { animation: none; }
+.media-strip.is-static .media-strip-track > * { scroll-snap-align: start; }
+@media (prefers-reduced-motion: reduce) {
+  .media-strip { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+  .media-strip-track { animation: none; }
+}
+.media-lightbox img { -webkit-user-drag: none; user-select: none; }

@@ -36,6 +36,12 @@ import NewsPreviewPage from "@/pages/NewsPreviewPage";
 import NewsArticlePage from "@/pages/NewsArticlePage";
 import NewsIndexPage from "@/pages/NewsIndexPage";
 import BritishBasketballHistoryPage from "@/pages/BritishBasketballHistoryPage";
+import MediaSpotlightPage from "@/pages/media/MediaSpotlightPage";
+import PhotographersDirectoryPage from "@/pages/media/PhotographersDirectoryPage";
+import PhotographerProfilePage from "@/pages/media/PhotographerProfilePage";
+import PhotographerDashboardPage from "@/pages/media/PhotographerDashboardPage";
+import MediaClaimPage from "@/pages/media/MediaClaimPage";
+import MediaSpotlightAdminPage from "@/pages/admin/media-spotlight";
 import SwishScorePage from "@/pages/SwishScorePage";
 import WidgetPage from "@/pages/widgets/WidgetPage";
 import EmbedGuide from "@/pages/embed-guide";
@@ -129,6 +135,10 @@ function Router() {
       <Route path="/preferences" component={PreferencesPage} />
       <Route path="/news" component={NewsIndexPage} />
       <Route path="/british-basketball-history" component={BritishBasketballHistoryPage} />
+      <Route path="/media" component={MediaSpotlightPage} />
+      <Route path="/media/photographers" component={PhotographersDirectoryPage} />
+      <Route path="/media/photographers/:slug" component={PhotographerProfilePage} />
+      <Route path="/media/claim/:token" component={MediaClaimPage} />
       <Route path="/swish-score" component={SwishScorePage} />
       <Route path="/news/:slug" component={NewsArticlePage} />
       <Route path="/p/:slug" component={PublicProfilePage} />
@@ -143,6 +153,7 @@ function Router() {
       <ProtectedRoute path="/payment" component={PaymentPage} />
       <ProtectedRoute path="/coach-access/success" component={CoachAccessSuccessPage} />
       <ProtectedRoute path="/my-profile/edit" component={EditMyProfilePage} />
+      <ProtectedRoute path="/media/dashboard" component={PhotographerDashboardPage} />
       <AdminRoute path="/social-tools" component={SocialToolsPage} />
       <AdminRoute path="/api-widgets" component={WidgetBuilder} />
 
@@ -159,6 +170,7 @@ function Router() {
       <AdminRoute path="/admin/import-players" component={ImportPlayersPage} />
       <AdminRoute path="/admin/unconfirmed-accounts" component={UnconfirmedAccountsPage} />
       <AdminRoute path="/admin/player-claims" component={PlayerClaimsAdminPage} />
+      <AdminRoute path="/admin/media" component={MediaSpotlightAdminPage} />
       <AdminRoute path="/admin/coach-access" component={CoachAccessAdminPage} />
       <AdminRoute path="/admin/game-times" component={GameTimesAdminPage} />
 

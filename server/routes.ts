@@ -24,6 +24,7 @@ import { registerNblScoreRoutes } from "./nblScores";
 import { registerNationalCupRoutes } from "./nationalCup";
 import { registerPreferredNameRoutes } from "./preferredNames";
 import { registerClaimEmailRoutes } from "./claimEmail";
+import { registerMediaSpotlightRoutes } from "./mediaSpotlight";
 import { registerGameTimeReviewRoutes } from "./gameTimeReview";
 import { registerContactRequestRoutes } from "./contactRequests";
 import { registerSeoRoutes } from "./seoIndex";
@@ -2696,6 +2697,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerGameTimeReviewRoutes(app, { requireAdmin });
   registerContactRequestRoutes(app, { requireAdmin });
   registerPreferredNameRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser, withAliases, formatName: formatCanonicalPlayerName });
+  registerMediaSpotlightRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser });
 
   // ── Home competition activity scope ─────────────────────────────────────────
   // Parser-managed feeds can write games and performances to private child

@@ -25,6 +25,7 @@ import FollowingSection from "@/components/home/FollowingSection"
 import UpNextCard from "@/components/home/UpNextCard"
 import YourLeaguesSection from "@/components/home/YourLeaguesSection"
 import FeedHighlights from "@/components/home/FeedHighlights"
+import PhotographerSpotlight from "@/components/home/PhotographerSpotlight"
 import { useFollows } from "@/lib/follows"
 import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
@@ -234,6 +235,8 @@ export default function LandingPage() {
       <div data-story="media">
       {!isNativeApp && <PodcastSection />}
       <TopPlayersSection />
+      {/* Photographer of the Week, from the Media Spotlight schedule; app and site alike. */}
+      <PhotographerSpotlight />
       {/* Stay Connected — Instagram feed (website only) */}
       {!isNativeApp && (
       <section className="py-12 md:py-16" aria-labelledby="social-heading">
