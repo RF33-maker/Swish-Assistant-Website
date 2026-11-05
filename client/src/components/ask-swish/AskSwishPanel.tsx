@@ -208,12 +208,46 @@ function Welcome({ groups, label, big, onPick, bar }: { groups: { label: string;
   );
 }
 
-function Thinking({ text }: { text: string }) {
+/** What Swish is doing while the answer is on its way, a line every couple of seconds. */
+const LOOKING = [
+  "Looking through the statbook",
+  "Pulling the box scores",
+  "Analysing the numbers",
+  "Checking the league tables",
+  "Crunching the splits",
+  "Comparing with the rest of the league",
+  "Lining up the leaders",
+];
+/** Once the tables are in and the words are being written. */
+const WRITING = ["Reading the results", "Picking out what matters", "Writing it up"];
+const PHRASE_MS = 2400;
+
+/**
+ * Fading dots and a rotating line. A real step from the server ("Ranking
+ * players by rim in NBL Division One…") leads, then the general lines carry
+ * on so the wait never sits still.
+ */
+function Thinking({ status, writing }: { status: string | null; writing: boolean }) {
+  const real = status && !/^thinking/i.test(status) ? status.replace(/…$/, "") : null;
+  const lines = writing ? WRITING : LOOKING;
+  const [step, setStep] = useState(0);
+  // A new step from the server starts the line again.
+  useEffect(() => setStep(0), [real, writing]);
+  useEffect(() => {
+    const t = window.setInterval(() => setStep((n) => n + 1), PHRASE_MS);
+    return () => window.clearInterval(t);
+  }, [real, writing]);
+  const text = real && step === 0 ? real : lines[(real ? step - 1 : step) % lines.length];
   return (
-    <p className="flex items-center gap-2.5 text-[13px] text-slate-500 dark:text-neutral-400">
-      <span className="ask-dots inline-flex items-center" aria-hidden="true"><i /><i /><i /></span>
-      {text}
-    </p>
+    <div className="flex items-center gap-2.5 text-[13.5px]" role="status">
+      <span className="flex gap-[3px]" aria-hidden="true">
+        {[0, 0.2, 0.4].map((d) => (
+          <span key={d} className="ask-fade-dot h-[5px] w-[5px] rounded-full bg-orange-500" style={{ animationDelay: `${d}s` }} />
+        ))}
+      </span>
+      <span className="sr-only">Working on your answer</span>
+      <span key={text} className="ask-phrase ask-shimmer truncate" aria-hidden="true">{text}…</span>
+    </div>
   );
 }
 
@@ -237,8 +271,9 @@ function Turn({ turn, big, onPick, busy }: { turn: AskTurn; big: boolean; onPick
           {turn.answer && (
             <div className={prose}><ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.answer}</ReactMarkdown></div>
           )}
-          {turn.status && <Thinking text={turn.status} />}
-          {live && !turn.status && !turn.answer && turn.cards.length === 0 && <Thinking text="Thinking" />}
+          {live && !turn.error && (turn.status || !turn.answer) && (
+            <Thinking status={turn.status} writing={!turn.status && turn.cards.length > 0} />
+          )}
           {turn.error && turn.error.code === "rate_limited" ? (
             <div className="rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3 text-sm">
               <p className="text-slate-800 dark:text-neutral-100">{turn.error.message}</p>
