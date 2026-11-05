@@ -494,7 +494,8 @@ html.native-app [data-testid="ask-swish-launcher"] {
 
 /* Headlines were sized for a condensed face, so font-size-adjust brings this
    wider one back to fit, and the uppercase utilities give way to sentence case. */
-.sa-pro .ch-display {
+.sa-pro .ch-display,
+.ask-swish .ch-display {
   font-family: var(--font-display);
   font-size-adjust: 0.44;
   letter-spacing: -0.02em;
@@ -502,7 +503,8 @@ html.native-app [data-testid="ask-swish-launcher"] {
 }
 /* Stats: the narrowest width of the mono, at a text-matched size. */
 .sa-pro .ch-num,
-.sa-pro .tabular-nums {
+.sa-pro .tabular-nums,
+.ask-swish .tabular-nums {
   font-family: var(--font-data);
   font-size-adjust: 0.5;
   font-stretch: 75%;

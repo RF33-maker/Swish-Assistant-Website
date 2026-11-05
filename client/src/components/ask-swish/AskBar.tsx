@@ -201,7 +201,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
               )}
               {tries.length > 0 && (
                 <>
-                  <p className="px-3 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-neutral-500">Questions to try</p>
+                  <p className="px-3 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-neutral-500">Questions to try</p>
                   {tries.map((q) => (
                     <button key={q} type="button" role="menuitem" tabIndex={-1} className={item} onClick={() => { setMenu(null); send(q); }}>
                       <Sparkles className="h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" />
@@ -249,7 +249,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
             </button>
             {menu === "scope" && (
               <div ref={menuEl} id={`${id}-scope`} role="menu" aria-label="Looking at" onKeyDown={onMenuKey} className={`${menuBox} right-0`}>
-                <p className="px-3 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400 dark:text-neutral-500">Swish is looking at</p>
+                <p className="px-3 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.16em] text-slate-400 dark:text-neutral-500">Swish is looking at</p>
                 {here && pageScope.current && (
                   <button type="button" role="menuitemradio" aria-checked={!!scope} tabIndex={-1} className={item} onClick={() => { setScope(pageScope.current); setMenu(null); refocus(); }}>
                     <Target className="h-4 w-4 shrink-0 text-orange-500" aria-hidden="true" />

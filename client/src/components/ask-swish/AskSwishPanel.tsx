@@ -82,7 +82,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   };
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
+    <div className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
       {/* The glow sits behind everything and dims once a conversation is under way. */}
       <div
         aria-hidden="true"
@@ -169,10 +169,7 @@ function Welcome({ groups, label, big, onPick, bar }: { groups: { label: string;
   return (
     <div className={`flex min-h-full flex-col justify-center ${big ? "max-w-2xl mx-auto" : ""}`}>
       <div className="px-5 pt-6 pb-5">
-        <div className="ask-word mb-4 h-10 w-10 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-400 grid place-items-center shadow-[0_8px_24px_-6px_rgba(249,115,22,0.6)]">
-          <Sparkles className="h-5 w-5 text-white" aria-hidden="true" />
-        </div>
-        <h2 className={`font-bold tracking-tight leading-[1.1] ${big ? "text-[2rem] md:text-[2.5rem]" : "text-[1.6rem]"}`}>
+        <h2 className={`ch-display font-bold tracking-tight leading-[1.05] ${big ? "text-[2.25rem] md:text-[2.75rem]" : "text-[2rem]"}`}>
           <span className="text-slate-500 dark:text-neutral-400">{words(hello)}</span>
           <br />
           {words(ask)}
@@ -197,7 +194,7 @@ function Welcome({ groups, label, big, onPick, bar }: { groups: { label: string;
         <div className="ask-word pb-3 space-y-3.5" style={{ animationDelay: `${300 + n * 70}ms` }}>
           {groups.map((g) => (
             <div key={g.label}>
-              <p className="px-5 mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-orange-600 dark:text-orange-400">{g.label}</p>
+              <p className="px-5 mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-orange-600 dark:text-orange-400">{g.label}</p>
               <div className="flex gap-2 overflow-x-auto scrollbar-hide px-5 snap-x scroll-px-5">
                 {g.questions.map((q) => (
                   <button key={q} type="button" onClick={() => onPick(q)} className={`${chip} snap-start`}>{q}</button>
