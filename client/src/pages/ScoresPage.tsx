@@ -5,6 +5,8 @@ import { CalendarClock } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import ScoreGameCard from "@/components/scores/ScoreGameCard";
 import { dayLabel, useScores, type ScoreGame } from "@/lib/scores";
+import AppScores from "@/components/scores/AppScores";
+import { isNativeApp } from "@/lib/nativeApp";
 
 /**
  * /scores — every live game, what's coming up next, and results from the
@@ -50,7 +52,7 @@ function Section({ title, meta, live = false, children }: { title: string; meta?
   );
 }
 
-export default function ScoresPage() {
+function WebScoresPage() {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const leagueParam = new URLSearchParams(search).get("league") || "";
@@ -195,3 +197,6 @@ export default function ScoresPage() {
     </div>
   );
 }
+
+/** The app's Scores tab has a week calendar and league sections (components/scores/AppScores.tsx); the website keeps the rolling list. */
+export default isNativeApp ? AppScores : WebScoresPage;

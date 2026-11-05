@@ -18,7 +18,7 @@ function TeamRow({
 }
 
 /** One game as a small scoreboard: league and status on top, a line per team. */
-export default function ScoreGameCard({ game, kind }: { game: ScoreGame; kind: "live" | "upcoming" | "result" }) {
+export default function ScoreGameCard({ game, kind, hideLeague = false }: { game: ScoreGame; kind: "live" | "upcoming" | "result"; /** Under a league heading, the card needn't name it again. */ hideLeague?: boolean }) {
   const hasScores = game.home_score != null && game.away_score != null;
   const homeWon = kind === "result" && hasScores && game.home_score! > game.away_score!;
   const awayWon = kind === "result" && hasScores && game.away_score! > game.home_score!;
@@ -29,7 +29,7 @@ export default function ScoreGameCard({ game, kind }: { game: ScoreGame; kind: "
       className="block ch-tile dark:!bg-transparent ch-hover px-4 py-3 active:scale-[0.99] hover:border-orange-300 dark:hover:border-neutral-600 transition"
     >
       <div className="flex items-center justify-between gap-3 mb-2.5 text-xs">
-        <span className="truncate text-slate-500 dark:text-neutral-400">{game.league_name}</span>
+        <span className="truncate text-slate-500 dark:text-neutral-400">{hideLeague ? (kind === "upcoming" ? "Tip-off" : "") : game.league_name}</span>
         {kind === "live" ? (
           <span className="flex items-center gap-1.5 shrink-0 font-semibold text-red-600 dark:text-red-400">
             <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
