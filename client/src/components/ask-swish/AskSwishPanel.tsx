@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -63,6 +63,16 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   const last = turns[turns.length - 1];
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [turns.length, last?.answer.length, last?.cards.length, last?.status, wantsSignIn]);
 
+  const bar = (
+    <>
+      <AskBar onSubmit={(t) => submit(t)} groups={groups} autoFocus={autoFocus} big={big} dropDown={!started} />
+      <p className="mt-1.5 px-2 flex items-center justify-between gap-2 text-[10.5px] leading-tight text-slate-400 dark:text-neutral-500">
+        <span>Answers come from the site's own data. Check anything that matters against the page.</span>
+        {allowance && <span className="shrink-0 tabular-nums">{allowance}</span>}
+      </p>
+    </>
+  );
+
   const submit = (text: string) => {
     const q = text.trim();
     if (!q || busy) return false;
@@ -118,7 +128,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
             {turns.map((t) => <Turn key={t.id} turn={t} big={big} onPick={submit} busy={busy} />)}
           </div>
         ) : (
-          <Welcome groups={groups} label={label} big={big} onPick={submit} />
+          <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} />
         )}
         {wantsSignIn && !user && (
           <div className={`mx-4 mb-4 rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3.5 text-sm ${big ? "max-w-2xl md:mx-auto" : ""}`}>
@@ -133,22 +143,18 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
         <div ref={endRef} />
       </div>
 
-      {/* The bar */}
-      <div className={`relative z-10 shrink-0 px-3 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${big ? "md:pb-6" : ""}`}>
-        <div className={big ? "max-w-2xl mx-auto" : ""}>
-          <AskBar onSubmit={submit} groups={groups} autoFocus={autoFocus} big={big} />
-          <p className="mt-1.5 px-2 flex items-center justify-between gap-2 text-[10.5px] leading-tight text-slate-400 dark:text-neutral-500">
-            <span>Answers come from the site's own data. Check anything that matters against the page.</span>
-            {allowance && <span className="shrink-0 tabular-nums">{allowance}</span>}
-          </p>
+      {/* Once a conversation starts, the bar moves from under the greeting to the foot of the panel. */}
+      {started && (
+        <div className={`relative z-10 shrink-0 px-3 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${big ? "md:pb-6" : ""}`}>
+          <div className={big ? "max-w-2xl mx-auto" : ""}>{bar}</div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
 
 /** The greeting, word by word, and questions to try. */
-function Welcome({ groups, label, big, onPick }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void }) {
+function Welcome({ groups, label, big, onPick, bar }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void; bar: ReactNode }) {
   const { name, part } = useGreeting();
   const hello = `Good ${part}${name ? `, ${name}` : ""}.`;
   const ask = label ? "What do you want to know?" : "What shall we look into?";
@@ -161,8 +167,8 @@ function Welcome({ groups, label, big, onPick }: { groups: { label: string; ques
     ));
 
   return (
-    <div className={`flex min-h-full flex-col justify-end ${big ? "max-w-2xl mx-auto" : ""}`}>
-      <div className="px-5 pt-8 pb-5">
+    <div className={`flex min-h-full flex-col justify-center ${big ? "max-w-2xl mx-auto" : ""}`}>
+      <div className="px-5 pt-6 pb-5">
         <div className="ask-word mb-4 h-10 w-10 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-400 grid place-items-center shadow-[0_8px_24px_-6px_rgba(249,115,22,0.6)]">
           <Sparkles className="h-5 w-5 text-white" aria-hidden="true" />
         </div>
@@ -184,8 +190,11 @@ function Welcome({ groups, label, big, onPick }: { groups: { label: string; ques
         </p>
       </div>
 
+      {/* The bar sits in the middle until the first question. */}
+      <div className="ask-word relative z-20 px-3 pb-6" style={{ animationDelay: `${220 + n * 70}ms` }}>{bar}</div>
+
       {groups.length > 0 && (
-        <div className="ask-word pb-3 space-y-3.5" style={{ animationDelay: `${260 + n * 70}ms` }}>
+        <div className="ask-word pb-3 space-y-3.5" style={{ animationDelay: `${300 + n * 70}ms` }}>
           {groups.map((g) => (
             <div key={g.label}>
               <p className="px-5 mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-orange-600 dark:text-orange-400">{g.label}</p>

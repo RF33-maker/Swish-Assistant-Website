@@ -48,9 +48,11 @@ interface Props {
   groups: { label: string; questions: string[] }[];
   autoFocus?: boolean;
   big?: boolean;
+  /** Open the menus below the bar (when it sits mid-page) rather than above. */
+  dropDown?: boolean;
 }
 
-export default function AskBar({ onSubmit, groups, autoFocus = true, big = false }: Props) {
+export default function AskBar({ onSubmit, groups, autoFocus = true, big = false, dropDown = false }: Props) {
   const id = useId();
   const { busy, stop, reset, turns, scope, setScope, clearScope, quota } = useAskSwish();
   const [draft, setDraft] = useState("");
@@ -162,7 +164,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
   const tries = groups.flatMap((g) => g.questions).slice(0, 6);
   const expanded = opened || rows > 1;
   const canSend = draft.trim().length > 0 && !out;
-  const menuBox = "absolute bottom-full mb-2 z-30 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0f1014] p-1.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.45)] animate-in fade-in slide-in-from-bottom-1 duration-150";
+  const menuBox = `absolute ${dropDown ? "top-full mt-2 slide-in-from-top-1" : "bottom-full mb-2 slide-in-from-bottom-1"} z-30 w-[min(320px,calc(100vw-2rem))] rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0f1014] p-1.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.45)] animate-in fade-in duration-150`;
   const item = "w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13.5px] text-slate-700 dark:text-neutral-200 hover:bg-orange-500/10 focus:bg-orange-500/10 focus:outline-none";
   const iconBtn = "h-9 w-9 shrink-0 rounded-full grid place-items-center text-slate-500 dark:text-neutral-400 hover:text-slate-900 hover:bg-slate-100 dark:hover:text-white dark:hover:bg-white/10 transition-colors";
 
