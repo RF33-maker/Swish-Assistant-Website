@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
@@ -865,11 +865,11 @@ function useAllLikeCounts(keys: string[], enabled: boolean) {
  * - popular: likes and how much a post deserves a look, fading with age.
  * Previews of other leagues' games only appear when they have a hook (a weight of 3 or more).
  */
-export function useFeed(mode: FeedMode) {
+export function useFeed(mode: FeedMode, enabled = true) {
   const { user } = useAuth();
   const { data: follows = [] } = useFollows();
   const { data: claim } = useMyClaim(user?.id);
-  const query = useQuery({ queryKey: ["feed"], queryFn: loadFeed, staleTime: 2 * 60 * 1000, refetchInterval: 5 * 60 * 1000 });
+  const query = useQuery({ queryKey: ["feed"], queryFn: loadFeed, enabled, staleTime: 2 * 60 * 1000, refetchInterval: 5 * 60 * 1000 });
   const myPlayerId = claim?.status === "approved" ? claim.player_id : null;
   const allKeys = useMemo(() => (query.data?.posts ?? []).map((p) => p.key), [query.data]);
   const { data: likeCounts } = useAllLikeCounts(allKeys, mode === "popular");
@@ -1006,4 +1006,52 @@ export function useSetPick(postKeys: string[]) {
     onError: (_e, _v, context) => queryClient.setQueryData(key, context?.previous),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   });
+}
+
+// ── Unread badge ───────────────────────────────────────────────────────────
+
+const SEEN_KEY = "feed-seen-at";
+const readSeen = (): string | null => {
+  try {
+    return localStorage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
+};
+
+/** Opening the Feed clears its badge: posts up to now count as seen. */
+export function markFeedSeen() {
+  try {
+    localStorage.setItem(SEEN_KEY, new Date().toISOString());
+  } catch {
+    /* private mode: the badge just won't remember */
+  }
+  window.dispatchEvent(new Event("feed-seen"));
+}
+
+/**
+ * How many posts in your Following feed went up since you last opened the
+ * Feed, for the tab bar's badge. Signed-in only. The very first time it starts
+ * counting from now rather than badging the whole backlog.
+ */
+export function useFeedUnread(): number {
+  const { user } = useAuth();
+  const { posts, data } = useFeed("following", !!user);
+  const [seen, setSeen] = useState(readSeen);
+  useEffect(() => {
+    const onSeen = () => setSeen(readSeen());
+    window.addEventListener("feed-seen", onSeen);
+    return () => window.removeEventListener("feed-seen", onSeen);
+  }, []);
+  useEffect(() => {
+    if (user && data && !seen) markFeedSeen();
+  }, [user, data, seen]);
+
+  if (!user || !seen) return 0;
+  const since = Date.parse(seen);
+  const now = Date.now();
+  return posts.filter((p) => {
+    const t = Date.parse(postedAt(p));
+    return t > since && t <= now;
+  }).length;
 }

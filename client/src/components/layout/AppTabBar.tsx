@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import SiteNav from "@/components/layout/SiteNav"
 import SwishLogo from "@/assets/Swish Assistant Logo.png"
 import { useScores } from "@/lib/scores"
+import { useFeedUnread } from "@/lib/feed"
 
 const tabClass = (active: boolean) =>
   `relative flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1 text-[10px] font-medium transition-colors ${
@@ -29,6 +30,7 @@ export default function AppTabBar() {
   const [location, setLocation] = useLocation()
   const { data: scores } = useScores()
   const liveCount = scores?.live.length ?? 0
+  const unread = useFeedUnread()
 
   // Opens swishassistant://player/some-slug and, later, swishassistant.com links.
   useEffect(() => {
@@ -84,8 +86,19 @@ export default function AppTabBar() {
         <Home className="h-5 w-5" aria-hidden="true" />
       </Tab>
       <Tab href="/scores" active={location.startsWith("/scores")} label="Scores">
-        <Radio className="h-5 w-5" aria-hidden="true" />
-        {liveCount > 0 && <span className="absolute top-1.5 ml-6 h-2 w-2 rounded-full bg-red-500" aria-label={`${liveCount} live`} />}
+        {/* A game on: the icon glows red with a pulsing dot, so it's seen from any screen. */}
+        <span className="relative">
+          <Radio
+            className={`h-5 w-5 ${liveCount > 0 ? "text-red-500 drop-shadow-[0_0_6px_rgba(239,68,68,0.85)]" : ""}`}
+            aria-hidden="true"
+          />
+          {liveCount > 0 && (
+            <span className="absolute -top-0.5 -right-1 flex h-2.5 w-2.5" aria-label={`${liveCount} live`}>
+              <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-[#0a0a0f]" />
+            </span>
+          )}
+        </span>
       </Tab>
       {/* Ask Swish keeps the scope of the page you were on, so Ask from a
           game page asks about that game. Players lives under More. */}
@@ -93,7 +106,17 @@ export default function AppTabBar() {
         <Sparkles className="h-5 w-5" aria-hidden="true" />
       </Tab>
       <Tab href="/feed" active={location.startsWith("/feed")} label="Feed">
-        <Rss className="h-5 w-5" aria-hidden="true" />
+        <span className="relative">
+          <Rss className="h-5 w-5" aria-hidden="true" />
+          {unread > 0 && !location.startsWith("/feed") && (
+            <span
+              className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold leading-[18px] text-center tabular-nums ring-2 ring-white dark:ring-[#0a0a0f]"
+              aria-label={`${unread} new in your Feed`}
+            >
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
+        </span>
       </Tab>
       <Sheet>
         <SheetTrigger asChild>

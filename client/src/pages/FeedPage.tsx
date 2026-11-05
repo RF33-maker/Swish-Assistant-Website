@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Heart, Newspaper } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
 import { FeedVisualView } from "@/components/feed/FeedVisuals";
-import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
+import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, markFeedSeen, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
 
@@ -236,6 +236,12 @@ function Post({ post, like, onLike, pick, onPick }: { post: FeedPost; like: { co
 }
 
 export default function FeedPage() {
+  // Clears the tab bar's badge on the way in, and again on the way out so
+  // posts that arrived while reading don't come back as new.
+  useEffect(() => {
+    markFeedSeen();
+    return markFeedSeen;
+  }, []);
   const { user } = useAuth();
   const { data: follows = [] } = useFollows();
   const hasPicks = follows.some((f: Follow) => f.kind === "league" || f.kind === "team" || f.kind === "player");
