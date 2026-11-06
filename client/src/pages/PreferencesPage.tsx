@@ -68,8 +68,13 @@ function useLeagueDirectory() {
 // ── Bits ──────────────────────────────────────────────────────────────────
 
 function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  const id = title.toLowerCase();
+  // The profile's "Edit" links land on /preferences#leagues, #teams or #players.
+  useEffect(() => {
+    if (window.location.hash === `#${id}`) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [id]);
   return (
-    <section className="pt-7">
+    <section id={id} className="pt-7 scroll-mt-24">
       <h2 className="ch-display uppercase font-bold tracking-tight text-[1.5rem] leading-none text-[color:var(--ch-text)]">{title}</h2>
       {hint && <p className="mt-1.5 text-sm text-[color:var(--ch-text-2)]">{hint}</p>}
       <div className="mt-3">{children}</div>
