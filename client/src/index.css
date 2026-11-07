@@ -299,7 +299,9 @@
 
 /* The iOS app: pages sit below the status bar and above the tab bar. */
 html.native-app {
-  --app-tab-bar-height: calc(52px + env(safe-area-inset-bottom));
+  /* The tab bar floats: 62px of glass, lifted clear of the home indicator. */
+  --app-dock-lift: max(10px, calc(env(safe-area-inset-bottom) - 12px));
+  --app-tab-bar-height: calc(62px + var(--app-dock-lift) + 10px);
   /* The slim header on every tab but Home: 4 + 32 logo + 2 + 6 fade. */
   --app-header-h: 44px;
   -webkit-tap-highlight-color: transparent;
@@ -334,8 +336,57 @@ html.native-app [data-game-open] .app-hide-on-game {
   display: none;
 }
 
+/* iOS-style frosted glass: the page shows through, blurred and a little
+   brighter, with a lit top edge and a soft shadow under the capsule. */
 html.native-app .app-tab-bar {
-  padding-bottom: env(safe-area-inset-bottom);
+  left: 14px;
+  right: 14px;
+  bottom: var(--app-dock-lift);
+  height: 62px;
+  padding: 5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.58);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  backdrop-filter: blur(22px) saturate(190%);
+  border: 0.5px solid rgba(255, 255, 255, 0.75);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.04),
+    0 12px 32px -10px rgba(15, 23, 42, 0.28),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+html.native-app.dark .app-tab-bar {
+  background: rgba(22, 22, 28, 0.5);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 14px 36px -10px rgba(0, 0, 0, 0.75),
+    0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* The highlight under the open tab, one fifth of the bar, slid into place. */
+.app-tab-pill {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 5px;
+  width: calc((100% - 10px) / 5);
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 1);
+  transition: transform 0.45s cubic-bezier(0.32, 1.25, 0.5, 1), opacity 0.2s;
+}
+
+html.dark .app-tab-pill {
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tab-pill {
+    transition: opacity 0.2s;
+  }
 }
 
 html.native-app.keyboard-open .app-tab-bar {

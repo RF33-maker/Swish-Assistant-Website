@@ -9,9 +9,12 @@ import { useScores } from "@/lib/scores"
 import { useFeedUnread } from "@/lib/feed"
 
 const tabClass = (active: boolean) =>
-  `relative flex flex-1 flex-col items-center gap-0.5 pt-2 pb-1 text-[10px] font-medium transition-colors ${
-    active ? "text-orange-600 dark:text-orange-400" : "text-slate-500 dark:text-neutral-400"
+  `relative z-10 flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors duration-300 active:scale-95 ${
+    active ? "text-orange-600 dark:text-orange-400" : "text-slate-700 dark:text-neutral-300"
   }`
+
+// The tab order, so the glass highlight knows which slot to slide to.
+const TAB_ROUTES = ["/", "/scores", "/ask", "/feed"]
 
 function Tab({ href, active, label, children }: { href: string; active: boolean; label: string; children: ReactNode }) {
   return (
@@ -24,6 +27,8 @@ function Tab({ href, active, label, children }: { href: string; active: boolean;
 
 /**
  * The app's bottom navigation, which stands in for the site's header menu.
+ * It floats above the bottom of the screen as a frosted glass capsule, with
+ * a lighter pill that slides under the current tab.
  * More opens the same SiteNav the website's mobile menu uses.
  */
 export default function AppTabBar() {
@@ -31,6 +36,7 @@ export default function AppTabBar() {
   const { data: scores } = useScores()
   const liveCount = scores?.live.length ?? 0
   const unread = useFeedUnread()
+  const activeIndex = TAB_ROUTES.findIndex((route) => (route === "/" ? location === "/" : location.startsWith(route)))
 
   // Opens swishassistant://player/some-slug and, later, swishassistant.com links.
   useEffect(() => {
@@ -78,10 +84,12 @@ export default function AppTabBar() {
   }, [])
 
   return (
-    <nav
-      aria-label="App"
-      className="app-tab-bar fixed inset-x-0 bottom-0 z-50 flex border-t border-slate-200 bg-white dark:border-neutral-800 dark:bg-[#0a0a0f]"
-    >
+    <nav aria-label="App" className="app-tab-bar fixed z-50 flex">
+      <span
+        aria-hidden="true"
+        className={`app-tab-pill ${activeIndex < 0 ? "opacity-0" : ""}`}
+        style={{ transform: `translateX(${Math.max(activeIndex, 0) * 100}%)` }}
+      />
       <Tab href="/" active={location === "/"} label="Home">
         <Home className="h-5 w-5" aria-hidden="true" />
       </Tab>
@@ -95,7 +103,7 @@ export default function AppTabBar() {
           {liveCount > 0 && (
             <span className="absolute -top-0.5 -right-1 flex h-2.5 w-2.5" aria-label={`${liveCount} live`}>
               <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white dark:ring-[#0a0a0f]" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-white/80 dark:ring-black/60" />
             </span>
           )}
         </span>
@@ -110,7 +118,7 @@ export default function AppTabBar() {
           <Rss className="h-5 w-5" aria-hidden="true" />
           {unread > 0 && !location.startsWith("/feed") && (
             <span
-              className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold leading-[18px] text-center tabular-nums ring-2 ring-white dark:ring-[#0a0a0f]"
+              className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold leading-[18px] text-center tabular-nums ring-2 ring-white/80 dark:ring-black/60"
               aria-label={`${unread} new in your Feed`}
             >
               {unread > 9 ? "9+" : unread}
