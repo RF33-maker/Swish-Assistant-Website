@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
-import { Flag, MessageCircle, Trash2 } from "lucide-react";
+import { AlertTriangle, Flag, MessageCircle, Trash2 } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
 import { REPORT_REASONS, useComments, usePostComment, useRemoveComment, useReportComment, type FeedComment } from "@/lib/feedComments";
@@ -100,11 +100,16 @@ export function CommentsSheet({ postKey, headline, onClose }: { postKey: string 
   const post = usePostComment(postKey ?? "");
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  // The checks would hold this comment: ask the author to rethink it before
+  // posting. Editing the text clears it; "Post anyway" sends it to a moderator.
+  const [nudge, setNudge] = useState<string | null>(null);
   const listEnd = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     setText("");
     setNotice(null);
+    setNudge(null);
     post.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [postKey]);
@@ -113,14 +118,19 @@ export function CommentsSheet({ postKey, headline, onClose }: { postKey: string 
     listEnd.current?.scrollIntoView({ block: "end" });
   }, [comments.length]);
 
-  const submit = () => {
+  const submit = (confirm = false) => {
     const body = text.trim();
     if (!body || post.isPending) return;
     setNotice(null);
     post.mutate(
-      { body, headline },
+      { body, headline, confirm },
       {
         onSuccess: (r) => {
+          if (r.nudge) {
+            setNudge(r.message);
+            return;
+          }
+          setNudge(null);
           setText("");
           setNotice(r.held ? r.message ?? "Your comment is waiting for a moderator." : null);
         },
@@ -163,26 +173,63 @@ export function CommentsSheet({ postKey, headline, onClose }: { postKey: string 
               {(notice || post.error) && (
                 <p className={`mb-2 text-[12px] ${post.error ? "text-rose-500" : "text-[color:var(--ch-muted)]"}`}>{post.error ? post.error.message : notice}</p>
               )}
+              {nudge && (
+                <div role="alert" className="mb-3">
+                  <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[color:var(--ch-text)]">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                    Want to rethink this?
+                  </p>
+                  <p className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">
+                    {nudge} If you post it anyway, a moderator checks it before anyone else sees it.
+                  </p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNudge(null);
+                        box.current?.focus();
+                      }}
+                      className="h-9 rounded-full bg-orange-500 px-4 text-sm font-semibold text-white"
+                    >
+                      Edit it
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => submit(true)}
+                      disabled={post.isPending}
+                      className="h-9 rounded-full px-3 text-sm font-medium text-[color:var(--ch-text-2)] disabled:opacity-40"
+                    >
+                      {post.isPending ? "Posting…" : "Post anyway"}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="flex items-end gap-2">
                 <textarea
+                  ref={box}
                   value={text}
-                  onChange={(e) => setText(e.target.value.slice(0, MAX))}
+                  onChange={(e) => {
+                    setText(e.target.value.slice(0, MAX));
+                    if (nudge) setNudge(null);
+                  }}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
+                    if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !nudge) submit();
                   }}
                   rows={1}
                   placeholder="Add a comment"
                   aria-label="Your comment"
                   className="max-h-32 min-h-[40px] flex-1 resize-none rounded-2xl border border-[color:var(--ch-border)] bg-transparent px-3.5 py-2 text-[15px] text-[color:var(--ch-text)] placeholder:text-[color:var(--ch-muted)] focus:outline-none focus:border-orange-500 [field-sizing:content]"
                 />
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={!text.trim() || post.isPending}
-                  className="h-10 shrink-0 rounded-full bg-orange-500 px-4 text-sm font-semibold text-white disabled:opacity-40"
-                >
-                  {post.isPending ? "Checking…" : "Post"}
-                </button>
+                {!nudge && (
+                  <button
+                    type="button"
+                    onClick={() => submit()}
+                    disabled={!text.trim() || post.isPending}
+                    className="h-10 shrink-0 rounded-full bg-orange-500 px-4 text-sm font-semibold text-white disabled:opacity-40"
+                  >
+                    {post.isPending ? "Checking…" : "Post"}
+                  </button>
+                )}
               </div>
               {text.length > MAX - 80 && <p className="mt-1 text-right text-[11px] tabular-nums text-[color:var(--ch-muted)]">{MAX - text.length} left</p>}
             </>

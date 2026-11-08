@@ -42,7 +42,12 @@ function Row({ c, onReview, onMute, busy }: { c: ModerationComment; onReview: (a
       </div>
       <p className="mt-1 whitespace-pre-line text-[15px] leading-snug text-[color:var(--ch-text)] [overflow-wrap:anywhere]">{c.body}</p>
       <p className={`mt-1 ${HINT}`}>
-        {[c.status === "visible" ? `Reported ${c.report_count}×` : WHY[m.source ?? ""] ?? m.source, tags.join(", "), m.note].filter(Boolean).join(" · ")}
+        {[
+          c.status === "visible" ? `Reported ${c.report_count}×` : WHY[m.source ?? ""] ?? m.source,
+          tags.join(", "),
+          m.note,
+          m.posted_after_prompt ? "Posted anyway after the rethink prompt" : null,
+        ].filter(Boolean).join(" · ")}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {c.status === "held" ? (

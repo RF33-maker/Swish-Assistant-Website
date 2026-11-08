@@ -15,8 +15,11 @@ import { filterComment, isEmojiTerm, isPlayerPost } from "@shared/commentFilter"
  *      harassment, hate, sexual content, and on posts about one player,
  *      anything about them as a person rather than as a player.
  *
- * A comment the checks stop is saved as `held`: its author sees it marked as
- * waiting, nobody else does, and it sits in the admin queue. If the AI check
+ * A comment the checks would stop isn't saved straight away: the author is
+ * asked first whether they want to rethink it (the "nudge"; when Twitter tried
+ * this, about a third of people edited or dropped the reply). Posting anyway
+ * saves it as `held`: its author sees it marked as waiting, nobody else does,
+ * and it sits in the admin queue. If the AI check
  * can't run, comments are held rather than waved through. Three held comments
  * in a day mute the account for a day; three reports hold a comment until an
  * admin looks at it.
@@ -152,10 +155,44 @@ async function countMine(userId: string, from: string, status?: string): Promise
   return count;
 }
 
+/** What the rethink prompt says, by the first reason the checks gave. */
+const NUDGE: Record<string, string> = {
+  banned_words: "It has a word that isn't allowed here.",
+  hate: "It could read as hateful towards a group of people.",
+  harassment: "It reads like it's aimed at a person rather than how they played.",
+  threat: "It could read as a threat, even if it's meant as a joke.",
+  sexual: "Comments about anyone's looks or body aren't allowed here.",
+  self_harm: "It could read as encouraging someone to hurt themselves.",
+  personal_info: "It seems to share someone's personal details.",
+  about_a_player_personally: "It's about the player as a person, not their basketball.",
+  spam: "It looks like promotion or spam.",
+};
+const nudgeFor = (categories: string[]) =>
+  categories.map((c) => NUDGE[c]).find(Boolean) ?? "It might break the comment rules.";
+
+// Verdicts already given, so "Post anyway" doesn't pay for a second check of
+// the same words (per server instance; a miss just checks again).
+const recentVerdicts = new Map<string, { at: number; status: "visible" | "held"; moderation: Record<string, unknown> }>();
+const verdictKey = (userId: string, postKey: string, body: string) => `${userId}|${postKey}|${body}`;
+
+// Rethink prompts save nothing, so the per-minute limit on saved comments
+// doesn't see them: cap the checks themselves too.
+const checkTimes = new Map<string, number[]>();
+function tooManyChecks(userId: string): boolean {
+  const now = Date.now();
+  const recent = (checkTimes.get(userId) ?? []).filter((t) => now - t < 10 * 60e3);
+  recent.push(now);
+  checkTimes.set(userId, recent);
+  if (checkTimes.size > 5000) checkTimes.clear();
+  return recent.length > 12;
+}
+
 const COMMENT_COLUMNS = "id, post_key, user_id, author_name, body, status, moderation, report_count, created_at";
 
 export function registerFeedCommentRoutes(app: Express) {
-  // POST /api/feed/comments { postKey, body, headline } -> { comment, held, message }
+  // POST /api/feed/comments { postKey, body, headline, confirm? }
+  //   -> { comment, held, message }, or { nudge: true, message } when the checks
+  //      would hold it and the author hasn't confirmed yet (nothing is saved).
   app.post("/api/feed/comments", async (req: Request, res: Response) => {
     try {
       const user = await userFrom(req);
@@ -168,6 +205,7 @@ export function registerFeedCommentRoutes(app: Express) {
       if (!body) return res.status(400).json({ error: "Write something first." });
       if (body.length > MAX_LENGTH) return res.status(400).json({ error: `Keep it under ${MAX_LENGTH} characters.` });
       const headline = String(req.body?.headline ?? "").slice(0, 200);
+      const confirm = req.body?.confirm === true;
 
       const mute = await activeMute(user.id);
       if (mute) {
@@ -186,13 +224,17 @@ export function registerFeedCommentRoutes(app: Express) {
       let message: string | null = null;
 
       const filtered = filterComment(body, await bannedTerms());
+      const key = verdictKey(user.id, postKey, body);
+      const known = recentVerdicts.get(key);
       if (!filtered.ok) {
         // Links and contact details are a fixable mistake: say so and save nothing.
         if (filtered.category !== "banned_words") return res.status(422).json({ error: filtered.reason });
         status = "held";
         moderation = { source: "filter", categories: ["banned_words"] };
-        message = filtered.reason;
+      } else if (confirm && known && Date.now() - known.at < 15 * 60e3) {
+        ({ status, moderation } = known);
       } else {
+        if (tooManyChecks(user.id)) return res.status(429).json({ error: "Slow down a little, then try again." });
         const verdict = await aiCheck(body, { headline, playerPost, newAccount });
         if (!verdict) {
           status = "held";
@@ -204,6 +246,20 @@ export function registerFeedCommentRoutes(app: Express) {
           moderation = { source: "ai", verdict: "allow", model: MODEL };
         }
       }
+
+      // Stopped by the checks, not yet confirmed: ask the author to rethink it
+      // first. Nothing is saved and it doesn't count towards a mute. (A check
+      // that couldn't run isn't the author's doing, so that just goes to a
+      // moderator.)
+      if (status === "held" && moderation.source !== "unchecked") {
+        if (!confirm) {
+          recentVerdicts.set(key, { at: Date.now(), status, moderation });
+          if (recentVerdicts.size > 2000) recentVerdicts.delete(recentVerdicts.keys().next().value!);
+          return res.json({ nudge: true, message: nudgeFor((moderation.categories as string[]) ?? []) });
+        }
+        moderation = { ...moderation, posted_after_prompt: true };
+      }
+      recentVerdicts.delete(key);
       if (status === "held") message ??= "Thanks. Your comment is waiting for a moderator before others can see it.";
 
       const { data: comment, error } = await supabaseAdmin

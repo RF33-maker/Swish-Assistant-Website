@@ -87,12 +87,23 @@ const refresh = (qc: ReturnType<typeof useQueryClient>, postKey: string) => {
   void qc.invalidateQueries({ queryKey: ["feed-comment-counts"] });
 };
 
+/**
+ * Posting answers in one of two ways: the comment is saved (shown, or held for
+ * a moderator), or, when the checks would hold it and `confirm` wasn't set,
+ * nothing is saved and `nudge` asks the author to rethink it first.
+ */
+export type PostResult =
+  | { nudge: true; message: string }
+  | { nudge?: undefined; comment: FeedComment; held: boolean; message: string | null };
+
 export function usePostComment(postKey: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { body: string; headline: string }) =>
-      send<{ comment: FeedComment; held: boolean; message: string | null }>("POST", "/api/feed/comments", { postKey, ...input }),
-    onSuccess: () => refresh(qc, postKey),
+    mutationFn: (input: { body: string; headline: string; confirm?: boolean }) =>
+      send<PostResult>("POST", "/api/feed/comments", { postKey, ...input }),
+    onSuccess: (r) => {
+      if (!r.nudge) refresh(qc, postKey);
+    },
   });
 }
 
@@ -116,7 +127,7 @@ export function useReportComment(postKey: string) {
 // ---- Moderators ----
 
 export interface ModerationComment extends FeedComment {
-  moderation: { source?: string; categories?: string[]; note?: string; verdict?: string };
+  moderation: { source?: string; categories?: string[]; note?: string; verdict?: string; posted_after_prompt?: boolean };
   report_count: number;
 }
 export interface ModerationQueue {
