@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
-import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, SlidersHorizontal, Camera } from "lucide-react"
+import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, SlidersHorizontal, Camera, MessageSquareWarning } from "lucide-react"
 import { SheetClose } from "@/components/ui/sheet"
 import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { ThemeToggle } from "@/components/ThemeToggle"
@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useScores } from "@/lib/scores"
 import { useNavLeagues } from "@/lib/navLeagues"
 import { claimEntry, useMyClaim, usePendingClaimCount } from "@/lib/playerClaims"
+import { useHeldCommentCount } from "@/lib/feedComments"
 import { compactLogoUrl } from "@/lib/compactLogo"
 import { isNativeApp } from "@/lib/nativeApp"
 
@@ -47,6 +48,7 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
   const { data: myClaim } = useMyClaim(user?.id)
   const profileEntry = claimEntry(myClaim)
   const { data: pendingClaims = 0 } = usePendingClaimCount(!!user && isAdmin)
+  const { data: heldComments = 0 } = useHeldCommentCount(!!user && isAdmin)
   const { open: openAskSwish, isOpen: askSwishOpen } = useAskSwish()
   const liveCount = scores?.live.length ?? 0
 
@@ -192,6 +194,18 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
               </span>
             )}
           </>, "player-claims")}
+          {isAdmin && internalLink("/admin/feed-comments", location.startsWith("/admin/feed-comments"), <>
+            <MessageSquareWarning className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Comments
+            {heldComments > 0 && (
+              <span
+                className="ml-auto inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-orange-500 px-1.5 text-[11px] font-semibold leading-5 text-white"
+                aria-label={`${heldComments} waiting`}
+              >
+                {heldComments}
+              </span>
+            )}
+          </>, "feed-comments")}
           {isAdmin && internalLink("/admin/coach-access", location.startsWith("/admin/coach-access"), <>
             <CreditCard className="h-4 w-4 shrink-0" aria-hidden="true" />
             Coach Access

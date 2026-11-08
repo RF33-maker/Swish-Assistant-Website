@@ -7,6 +7,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
 import { FeedVisualView } from "@/components/feed/FeedVisuals";
+import { CommentButton, CommentsSheet } from "@/components/feed/FeedComments";
+import { useCommentCounts } from "@/lib/feedComments";
 import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, markFeedSeen, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
@@ -260,7 +262,7 @@ function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | u
   );
 }
 
-function Post({ post, like, onLike, pick, onPick }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void; pick?: PickState; onPick?: (side: PickSide) => void }) {
+function Post({ post, like, onLike, pick, onPick, comments, onComments }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void; pick?: PickState; onPick?: (side: PickSide) => void; comments?: number; onComments: () => void }) {
   const ago = post.kind === "preview" ? tipOff(post.at) : shortAgo(post.at);
   return (
     <article className="py-4 flex gap-3">
@@ -299,8 +301,9 @@ function Post({ post, like, onLike, pick, onPick }: { post: FeedPost; like: { co
             <FeedVisualView visual={post.visual} />
           </div>
         )}
-        <div className="mt-1.5 -ml-0.5">
+        <div className="mt-1.5 -ml-0.5 flex items-center gap-3">
           <LikeButton like={like} onToggle={onLike} />
+          <CommentButton count={comments} onOpen={onComments} />
         </div>
       </div>
     </article>
@@ -338,6 +341,8 @@ export default function FeedPage() {
   const toggleLike = useToggleLike(keys);
   const previewKeys = useMemo(() => visible.filter((p) => p.kind === "preview").map((p) => p.key), [visible]);
   const { data: picks } = useFeedPicks(previewKeys);
+  const { data: commentCounts } = useCommentCounts(keys);
+  const [commentsFor, setCommentsFor] = useState<FeedPost | null>(null);
   const setPick = useSetPick(previewKeys);
   const onPick = (key: string, side: PickSide) => {
     if (!user) {
@@ -397,7 +402,15 @@ export default function FeedPage() {
           {(mode !== "following" || user) &&
             visible.map((p) => (
               <div key={p.key}>
-                <Post post={p} like={likes?.[p.key]} onLike={() => onLike(p.key)} pick={picks?.[p.key]} onPick={(side) => onPick(p.key, side)} />
+                <Post
+                  post={p}
+                  like={likes?.[p.key]}
+                  onLike={() => onLike(p.key)}
+                  pick={picks?.[p.key]}
+                  onPick={(side) => onPick(p.key, side)}
+                  comments={commentCounts?.[p.key]}
+                  onComments={() => setCommentsFor(p)}
+                />
               </div>
             ))}
         </div>
@@ -417,6 +430,7 @@ export default function FeedPage() {
           </p>
         )}
       </main>
+      <CommentsSheet postKey={commentsFor?.key ?? null} headline={commentsFor?.headline ?? ""} onClose={() => setCommentsFor(null)} />
     </div>
   );
 }
