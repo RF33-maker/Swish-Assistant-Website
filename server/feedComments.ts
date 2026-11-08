@@ -2,7 +2,7 @@ import type { Express, Request, Response } from "express";
 import type { User } from "@supabase/supabase-js";
 import { supabaseAdmin } from "./supabaseServiceClient";
 import { anthropicClient, anthropicClientOptions } from "./askSwish/anthropicClient";
-import { filterComment, isPlayerPost } from "@shared/commentFilter";
+import { filterComment, isEmojiTerm, isPlayerPost } from "@shared/commentFilter";
 
 /**
  * Feed comments (public.feed_comments). Every write comes through here, so
@@ -52,7 +52,7 @@ Decide "allow" or "hold". A held comment is not deleted: a human moderator revie
 Allow: opinions about games, teams, results and performances, including blunt criticism of how someone played ("he can't buy a three", "worst defence in the league"), banter between fans of rival teams, excitement, mild swearing used for emphasis and not aimed at a person, questions, corrections to the stats.
 
 Hold:
-- hate: slurs or contempt for anyone's race, ethnicity, nationality, religion, sex, gender identity, sexuality or disability, however it's disguised;
+- hate: slurs or contempt for anyone's race, ethnicity, nationality, religion, sex, gender identity, sexuality or disability, however it's disguised, including through emoji (monkey, gorilla or banana emoji aimed at a player are racist abuse);
 - harassment: insults or name-calling aimed at a person (a player, coach, referee, parent or another commenter), mocking, piling on, telling someone to quit or that they're worthless;
 - threat: any threat or wish of harm, including "jokes";
 - sexual: sexual content or comments on anyone's body or attractiveness;
@@ -392,8 +392,12 @@ export function registerFeedCommentRoutes(app: Express) {
     try {
       const admin = await requireAdmin(req, res);
       if (!admin) return;
-      const term = String(req.body?.term ?? "").trim().toLowerCase();
-      if (term.length < 2 || term.length > 60) return res.status(400).json({ error: "Between 2 and 60 characters." });
+      let term = String(req.body?.term ?? "").trim().toLowerCase();
+      // A lone emoji is one character to the database, which wants two: add the
+      // invisible emoji-style marker (the filter ignores it when matching).
+      const chars = () => term.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length;
+      if (isEmojiTerm(term) && chars() === 1) term += "\uFE0F";
+      if (chars() < 2 || chars() > 60) return res.status(400).json({ error: "Between 2 and 60 characters." });
       const { error } = await supabaseAdmin.from("feed_banned_terms").upsert({ term, added_by: admin.id });
       if (error) throw new Error(error.message);
       termsCache = null;

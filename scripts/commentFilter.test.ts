@@ -36,6 +36,20 @@ const cases: Array<[string, boolean]> = [
 for (const [text, expect] of cases) assert.equal(blocked(text), expect, `${expect ? "should block" : "should allow"}: ${text}`);
 
 assert.equal(normaliseForFilter("Ça VA, s.h.i.t!"), "ca va shit");
+
+// A double letter in a term must stay double, so a term like "coot" can't
+// catch "cot" or a surname like "Cotter" (the real list had "coon" vs "con").
+const DOUBLE = ["coot"];
+assert.ok(!filterComment("coooot", DOUBLE).ok && !filterComment("c00ts", DOUBLE).ok);
+assert.ok(filterComment("asleep on a cot", DOUBLE).ok && filterComment("Cotter drives", DOUBLE).ok);
+assert.ok(!filterComment("total idiots", TERMS).ok && !filterComment("shitty", TERMS).ok);
+
+// Emoji terms match anywhere, in any skin tone; other emoji pass.
+const EMOJI = ["🐒\uFE0F", "🍌"];
+assert.ok(!filterComment("great game 🐒🐒", EMOJI).ok);
+assert.ok(!filterComment("🍌", EMOJI).ok);
+assert.ok(!filterComment("👋🏿🐒🏾", EMOJI).ok);
+assert.ok(filterComment("what a dunk 🔥🐐", EMOJI).ok);
 assert.ok(isPlayerPost("perf:G1:abc") && isPlayerPost("hot:p:g:pts") && isPlayerPost("onoff:l:2026-11-07"));
 assert.ok(!isPlayerPost("final:G1") && !isPlayerPost("streak:l:team:g"));
-console.log(`commentFilter: ${cases.length + 3} checks passed`);
+console.log(`commentFilter: ${cases.length + 11} checks passed`);
