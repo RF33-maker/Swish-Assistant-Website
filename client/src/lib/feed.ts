@@ -44,8 +44,37 @@ export const FEED_KIND_LABEL: Record<FeedPostKind, string> = {
 /** The stat a leaders post ranks, rotating round by round. */
 export type LeaderStat = "pts" | "reb" | "ast" | "tpm" | "stl";
 
-/** How many days ahead upcoming games are previewed. */
-const PREVIEW_DAYS = 4;
+/** How many days ahead upcoming games are loaded for previews (each goes up two days before). */
+const PREVIEW_DAYS = 3;
+
+const MINUTE = 60_000;
+const later = (iso: string, minutes: number) => new Date(Date.parse(iso) + minutes * MINUTE).toISOString();
+
+/**
+ * When a game finished: the worker's own final time when it's believable
+ * (an hour to four after tip-off; re-parses and uploads land days later),
+ * otherwise a typical game's length after tip-off.
+ */
+function finishedAt(g: { matchtime: string; final_detected_at?: string | null }): string {
+  const tip = Date.parse(g.matchtime);
+  const fin = g.final_detected_at ? Date.parse(g.final_detected_at) : NaN;
+  return new Date(fin >= tip + 60 * MINUTE && fin <= tip + 240 * MINUTE ? fin : tip + 110 * MINUTE).toISOString();
+}
+
+/** A UK clock time, `days` after the UK date of `iso`, so scheduled posts go up at sensible hours all year. */
+function ukClock(iso: string, days: number, hour: number, minute = 0): string {
+  const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date(iso)).split("-").map(Number);
+  const guess = Date.UTC(y, m - 1, d + days, hour, minute);
+  const shown = Number(new Date(guess).toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }));
+  return new Date(guess - (((shown - hour + 24) % 24) * 60 * MINUTE)).toISOString();
+}
+
+/** A steady few minutes (0 to 47) per post, so scheduled posts don't all land on the hour together. */
+function spread(key: string): number {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return h % 48;
+}
 
 /** One side of an upcoming game: its season so far and the player to watch. */
 export interface PreviewSide {
@@ -159,7 +188,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     supabase.from("leagues").select(BRAND_COLUMNS),
     supabase
       .from("game_schedule")
-      .select("game_key, matchtime, hometeam, awayteam, league_id")
+      .select("game_key, matchtime, final_detected_at, hometeam, awayteam, league_id")
       .eq("status", "final")
       .gte("matchtime", since)
       .order("matchtime", { ascending: false })
@@ -207,7 +236,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
           .from("player_stats")
           .select("game_key, player_id, full_name, team_name, sminutes, spoints, sreboundstotal, sassists, ssteals, sblocks, sturnovers, sfieldgoalsmade, sfieldgoalsattempted, sthreepointersmade, sthreepointersattempted, sfreethrowsmade, sfreethrowsattempted, splusminuspoints")
           .in("game_key", gameKeys)
-          .or("spoints.gte.28,sreboundstotal.gte.16,sassists.gte.11,and(spoints.gte.20,sreboundstotal.gte.10),and(spoints.gte.20,sassists.gte.10),and(spoints.gte.10,sreboundstotal.gte.10,sassists.gte.10)")
+          .or("spoints.gte.25,sreboundstotal.gte.14,sassists.gte.10,and(spoints.gte.20,sreboundstotal.gte.10),and(spoints.gte.20,sassists.gte.10),and(spoints.gte.10,sreboundstotal.gte.10,sassists.gte.10)")
           .limit(400),
       ])
     : [{ data: [] }, { data: [] }];
@@ -278,7 +307,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     posts.push({
       key: `final:${g.game_key}`,
       kind: "final",
-      at: g.matchtime,
+      at: finishedAt(g),
       leagueKey: leagueKeyOf(comp),
       leagueId: g.league_id,
       competition: comp?.name ?? null,
@@ -322,7 +351,8 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     posts.push({
       key: `perf:${p.game_key}:${p.player_id}`,
       kind: "performance",
-      at: g.matchtime,
+      // The box score's standouts follow the result.
+      at: later(finishedAt(g), 12 + spread(p.player_id) % 12),
       leagueKey: leagueKeyOf(comp),
       leagueId: g.league_id,
       competition: comp?.name ?? null,
@@ -378,7 +408,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       posts.push({
         key: `streak:${leagueId}:${clubSlug(team)}:${latest.gameKey}`,
         kind: "streak",
-        at: latest.at,
+        at: later(finishedAt(gameByKey.get(latest.gameKey) ?? { matchtime: latest.at }), 35),
         leagueKey: leagueKeyOf(comp),
         leagueId,
         competition: comp?.name ?? null,
@@ -425,7 +455,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     posts.push({
       key: `hot:${playerId}:${latest.game_key}:${pick.stat}`,
       kind: "hot",
-      at: latestGame.matchtime,
+      at: later(finishedAt(gameByKey.get(latest.game_key) ?? latestGame), 45),
       leagueKey: leagueKeyOf(comp),
       leagueId: latestGame.league_id,
       competition: comp.name,
@@ -640,8 +670,15 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
   // players, the league landscape, and a category's leaders.
   const played = Array.from(new Set(senior.map((g) => g.league_id)));
   if (played.length) {
-    const latestIn = new Map<string, string>();
-    for (const g of senior) if (!latestIn.has(g.league_id) || g.matchtime > latestIn.get(g.league_id)!) latestIn.set(g.league_id, g.matchtime);
+    // Each league's boards go up the morning after a round, spread through the
+    // day (leaders 9am, landscape 1pm, on/off 6pm), so they don't land on top
+    // of the night's results. A league's round is its latest game day whose
+    // boards have started going up.
+    const roundTip = new Map<string, string>();
+    for (const g of [...senior].sort((a, b) => b.matchtime.localeCompare(a.matchtime))) {
+      if (roundTip.has(g.league_id)) continue;
+      if (Date.parse(ukClock(g.matchtime, 1, 9, spread(g.league_id))) <= Date.now()) roundTip.set(g.league_id, g.matchtime);
+    }
     const signedN = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${n1(Math.abs(v))}`;
     type OnOffRow = { league_id: string; player_id: string; player_name: string; games: number; on_secs: number; on_nrtg: number; off_nrtg: number; nrtg_diff: number };
     type LeaderRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null; avg_tpm: number | null; avg_stl: number | null };
@@ -687,11 +724,12 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
 
     played.forEach((leagueId, li) => {
       const comp = compById.get(leagueId);
-      const at = latestIn.get(leagueId)!;
-      const round = at.slice(0, 10);
+      const tip = roundTip.get(leagueId);
+      if (!tip) return;
+      const round = tip.slice(0, 10);
+      const boardAt = (hour: number) => ukClock(tip, 1, hour, spread(leagueId));
       const where = comp ? withoutSeason(comp.name) : "the league";
       const base = {
-        at,
         leagueKey: leagueKeyOf(comp),
         leagueId,
         competition: comp?.name ?? null,
@@ -706,6 +744,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         const minutes = Math.round(Number(top.on_secs) / 60);
         posts.push({
           ...base,
+          at: boardAt(18),
           key: `onoff:${leagueId}:${round}`,
           kind: "onoff",
           teams: team ? [team] : [],
@@ -748,6 +787,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         const margin = [...land].sort((a, b) => b.ppg - b.oppg - (a.ppg - a.oppg))[0];
         posts.push({
           ...base,
+          at: boardAt(13),
           key: `landscape:${leagueId}:${round}`,
           kind: "landscape",
           teams: [],
@@ -774,6 +814,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         const v = (r: LeaderRow) => Number(r[pick.col]);
         posts.push({
           ...base,
+          at: boardAt(9),
           key: `leaders:${leagueId}:${pick.stat}:${round}`,
           kind: "leaders",
           teams: [rows[0].team_name],
@@ -839,9 +880,13 @@ function tierOf(post: FeedPost, follows: Follow[], myPlayerId: string | null): n
 
 export type FeedMode = "following" | "latest" | "popular";
 
-/** When a post went up: a game's time, an article's publish time, or for a preview the moment its game came into range. */
-export const postedAt = (p: FeedPost) =>
-  p.kind === "preview" ? new Date(new Date(p.at).getTime() - PREVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString() : p.at;
+/**
+ * When a post went up: when its game finished (or a little after, for the
+ * night's standouts), an article's publish time, a board's slot the next day,
+ * or for a preview mid-morning two days before tip-off. Posts whose time
+ * hasn't come yet stay hidden until it does, so the Feed fills through the week.
+ */
+export const postedAt = (p: FeedPost) => (p.kind === "preview" ? ukClock(p.at, -2, 10, spread(p.key)) : p.at);
 
 /** Every post's like count, for ranking Popular. */
 function useAllLikeCounts(keys: string[], enabled: boolean) {
@@ -870,13 +915,21 @@ export function useFeed(mode: FeedMode, enabled = true) {
   const { data: follows = [] } = useFollows();
   const { data: claim } = useMyClaim(user?.id);
   const query = useQuery({ queryKey: ["feed"], queryFn: loadFeed, enabled, staleTime: 2 * 60 * 1000, refetchInterval: 5 * 60 * 1000 });
+  // A minute's tick, so scheduled posts appear when their time comes.
+  const [minute, setMinute] = useState(() => Math.floor(Date.now() / MINUTE));
+  useEffect(() => {
+    const id = window.setInterval(() => setMinute(Math.floor(Date.now() / MINUTE)), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   const myPlayerId = claim?.status === "approved" ? claim.player_id : null;
   const allKeys = useMemo(() => (query.data?.posts ?? []).map((p) => p.key), [query.data]);
   const { data: likeCounts } = useAllLikeCounts(allKeys, mode === "popular");
 
   const posts = useMemo(() => {
-    const now = Date.now();
-    const all = (query.data?.posts ?? []).map((p) => ({ ...p, tier: tierOf(p, follows, myPlayerId) }));
+    const now = minute * MINUTE + MINUTE;
+    const all = (query.data?.posts ?? [])
+      .filter((p) => Date.parse(postedAt(p)) <= now)
+      .map((p) => ({ ...p, tier: tierOf(p, follows, myPlayerId) }));
     const newest = (a: FeedPost, b: FeedPost) => postedAt(b).localeCompare(postedAt(a)) || b.weight - a.weight;
     if (mode === "following") return all.filter((p) => p.tier <= 1).sort(newest);
     const shown = all.filter((p) => p.kind !== "preview" || p.tier <= 1 || p.weight >= 3);
@@ -886,7 +939,7 @@ export function useFeed(mode: FeedMode, enabled = true) {
       return (1 + p.weight + 4 * (likeCounts?.[p.key] ?? 0)) / Math.pow(hours + 6, 0.7);
     };
     return shown.map((p) => ({ p, s: score(p) })).sort((a, b) => b.s - a.s).map((x) => x.p);
-  }, [query.data, follows, myPlayerId, mode, likeCounts]);
+  }, [query.data, follows, myPlayerId, mode, likeCounts, minute]);
 
   return { ...query, posts, leagues: query.data?.leagues ?? [] };
 }
