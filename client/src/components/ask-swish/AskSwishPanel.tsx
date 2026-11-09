@@ -12,6 +12,12 @@ import { useAskSwish } from "./AskSwishProvider";
 import AskCardView from "./AskCards";
 import AskBar from "./AskBar";
 import MetaballField from "./MetaballField";
+import AuroraField from "./AuroraField";
+
+/** The full page's living background: "aurora" (orange light curtains) or
+ *  "ball" (the earlier orange metaball, MetaballField). Kept switchable so
+ *  the ball can come back by changing this one word. */
+const ASK_BACKGROUND: "aurora" | "ball" = "aurora";
 
 /**
  * The conversation itself: used inside the side drawer and mobile sheet, on
@@ -93,9 +99,9 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
 
   return (
     <div className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
-      {/* The full page gets the living metaball field; the drawer and embeds keep the plain glow. Both dim once a conversation is under way. */}
+      {/* The full page gets the living background (aurora, or the earlier metaball); the drawer and embeds keep the plain glow. Both dim once a conversation is under way. */}
       {big ? (
-        <MetaballField busy={busy} dim={started} />
+        ASK_BACKGROUND === "aurora" ? <AuroraField busy={busy} dim={started} /> : <MetaballField busy={busy} dim={started} />
       ) : (
         <div
           aria-hidden="true"
