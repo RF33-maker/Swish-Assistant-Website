@@ -435,6 +435,42 @@ html.native-app.ask-backdrop .site-header {
   text-shadow: 0 0 3px #0a0a0f, 0 0 8px rgba(10, 10, 15, 0.9), 0 0 14px rgba(10, 10, 15, 0.75);
 }
 
+/* Faint words in the aurora while Ask works (AuroraWords): made of light, so
+   they only lighten what's behind them (screen) and show only where the
+   aurora is lit; plain background stays untouched. Soft-edged and slow, and
+   they fade with the light when the answer lands. Screening a pale colour is
+   a gentle change, so light mode needs a higher opacity for the same faintness. */
+.aurora-words { transition: opacity 1.8s ease; }
+.aurora-words.is-calming { opacity: 0; }
+.aurora-word {
+  position: absolute;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: lowercase;
+  color: #fff1d6;
+  opacity: 0;
+  mix-blend-mode: screen;
+  text-shadow: 0 0 16px rgba(255, 236, 200, 0.9);
+  --aw-gain: 2;
+  animation-name: aurora-word;
+  animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+.dark .aurora-word {
+  /* Saturated, so the lift stays warm instead of greying the orange. */
+  color: #ff9a3a;
+  text-shadow: 0 0 14px rgba(255, 140, 40, 0.8), 0 0 34px rgba(249, 115, 22, 0.6);
+  --aw-gain: 1;
+}
+@keyframes aurora-word {
+  0% { opacity: 0; transform: translate(-50%, -50%) translateY(10px); filter: blur(8px); }
+  35% { opacity: calc(var(--aw-peak, 0.2) * var(--aw-gain, 1)); filter: blur(1.4px); }
+  62% { opacity: calc(var(--aw-peak, 0.2) * var(--aw-gain, 1)); filter: blur(1.6px); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--aw-dx, 0px)), -50%) translateY(-14px); filter: blur(9px); }
+}
+
 /* Toasts drop in from the top on phones, so keep them below the clock. */
 html.native-app .app-toast-viewport {
   padding-top: calc(1rem + env(safe-area-inset-top));

@@ -13,6 +13,7 @@ import AskCardView from "./AskCards";
 import AskBar from "./AskBar";
 import MetaballField from "./MetaballField";
 import AuroraField from "./AuroraField";
+import AuroraWords from "./AuroraWords";
 import { isNativeApp } from "@/lib/nativeApp";
 
 // How many full Ask panels are on screen in the app. While any is, the html
@@ -96,6 +97,12 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
 
   const last = turns[turns.length - 1];
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [turns.length, last?.answer.length, last?.cards.length, last?.status, wantsSignIn]);
+  // The free strip between the end of the conversation and the bar, for the aurora's words.
+  const openSpace = () => {
+    const end = endRef.current;
+    const thread = end?.parentElement;
+    return end && thread ? { top: end.getBoundingClientRect().top, bottom: thread.getBoundingClientRect().bottom } : null;
+  };
 
   const bar = (
     <>
@@ -121,7 +128,15 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       {big ? (
         // In the app it fills the whole screen (fixed), behind the clock, the logo and the tab bar.
         <div aria-hidden="true" className={backdrop ? "pointer-events-none fixed inset-0" : "contents"}>
-          {ASK_BACKGROUND === "aurora" ? <AuroraField busy={busy} dim={started} /> : <MetaballField busy={busy} dim={started} />}
+          {ASK_BACKGROUND === "aurora" ? (
+            <>
+              <AuroraField busy={busy} dim={started} />
+              {/* Words only until the answer starts arriving, and only in the open space under the conversation. */}
+              <AuroraWords active={busy && !!last && !last.answer && last.cards.length === 0} question={last?.question} status={last?.status} room={openSpace} />
+            </>
+          ) : (
+            <MetaballField busy={busy} dim={started} />
+          )}
         </div>
       ) : (
         <div
