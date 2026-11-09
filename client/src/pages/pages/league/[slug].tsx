@@ -4392,17 +4392,6 @@ export default function LeaguePage() {
                     onClick: () => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('bracket'); },
                   },
                   {
-                    key: 'teams', label: 'Teams', icon: Users, show: true,
-                    onClick: () => {
-                    setSelectedPlayerSlug(null);
-                    setSelectedTeamName(null);
-                    setActiveSection('teams');
-                    if (league?.league_id && fullLeagueStandings.length === 0 && standings.length === 0) {
-                      calculatePoolStandings(league.league_id, league.parent_league_id ?? league.league_id);
-                    }
-                  },
-                  },
-                  {
                     key: 'standings', label: 'Standings', icon: ListOrdered, show: !isRebaSeasonParent && !hasBracket,
                     onClick: () => {
                   setSelectedPlayerSlug(null);
@@ -4466,6 +4455,17 @@ export default function LeaguePage() {
                     fetchTeamStats();
                   }
                 },
+                  },
+                  {
+                    key: 'teams', label: 'Teams', icon: Users, show: true,
+                    onClick: () => {
+                    setSelectedPlayerSlug(null);
+                    setSelectedTeamName(null);
+                    setActiveSection('teams');
+                    if (league?.league_id && fullLeagueStandings.length === 0 && standings.length === 0) {
+                      calculatePoolStandings(league.league_id, league.parent_league_id ?? league.league_id);
+                    }
+                  },
                   },
               ] as { key: string; label: string; icon: typeof Users; show: boolean; onClick: () => void }[])
                 .filter((tab) => tab.show)
