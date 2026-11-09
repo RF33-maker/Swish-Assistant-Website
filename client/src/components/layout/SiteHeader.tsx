@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { useLocation } from "wouter"
 import SwishLogo from "@/assets/Swish Assistant Logo.png"
-import { Search, Trophy, Menu } from "lucide-react"
+import { Search, Trophy, Menu, ChevronLeft } from "lucide-react"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { TeamLogo } from "@/components/TeamLogo"
 import { useGlobalSearch } from "@/hooks/useGlobalSearch"
@@ -9,6 +9,7 @@ import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar"
 import SiteNav from "@/components/layout/SiteNav"
 import { compactLogoUrl } from "@/lib/compactLogo"
 import { isNativeApp } from "@/lib/nativeApp"
+import { goBack, isTabRoot } from "@/lib/appHistory"
 
 /**
  * The public site header and navigation.
@@ -39,7 +40,9 @@ export default function SiteHeader({
   // fades into its greeting; every other tab gets a slim one so its content
   // starts close under the logo. Its height is --app-header-h in index.css.
   const compact = isNativeApp && !hideSearchProp
-  const [, setLocation] = useLocation()
+  const [location, setLocation] = useLocation()
+  // The app has no browser back button, so every screen below a tab gets one.
+  const showBack = isNativeApp && !isTabRoot(location)
   const { query, setQuery, suggestions, handleSelect, handleSubmit } = useGlobalSearch()
 
   return (
@@ -87,7 +90,19 @@ export default function SiteHeader({
               {!isNativeApp && <span className="lg:hidden h-10 w-10 flex-shrink-0" aria-hidden="true" />}
               {/* A button on the right (the app's Explore tab has the account
                   one) gets an equal blank on the left, so the logo stays centred. */}
-              {right && !logoLeft && <span className="w-10 flex-shrink-0" aria-hidden="true" />}
+              {showBack ? (
+                <button
+                  type="button"
+                  aria-label="Back"
+                  onClick={() => goBack(location, setLocation)}
+                  className="-ml-2 h-10 w-10 flex-shrink-0 inline-flex items-center justify-center rounded-full text-slate-900 dark:text-white active:bg-slate-100 dark:active:bg-neutral-800"
+                  data-testid="header-back"
+                >
+                  <ChevronLeft className="h-7 w-7" strokeWidth={2.25} aria-hidden="true" />
+                </button>
+              ) : (
+                right && !logoLeft && <span className="w-10 flex-shrink-0" aria-hidden="true" />
+              )}
               <div className={`flex-1 flex ${logoLeft ? "justify-start" : "justify-center"}`}>
                 <button
                   type="button"
@@ -100,7 +115,12 @@ export default function SiteHeader({
                 </button>
               </div>
               {/* With the logo on the left (a league page's Follow), the right side takes what it needs. */}
-              {right && <div className={`${logoLeft ? "" : "w-10"} flex-shrink-0 flex justify-end`}>{right}</div>}
+              {right ? (
+                <div className={`${logoLeft ? "" : "w-10"} flex-shrink-0 flex justify-end`}>{right}</div>
+              ) : (
+                // Balances the back button so a centred logo stays centred.
+                showBack && !logoLeft && <span className="-mr-2 w-10 flex-shrink-0" aria-hidden="true" />
+              )}
             </>
           ) : (
           <>
