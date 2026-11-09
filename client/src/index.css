@@ -1413,3 +1413,37 @@ html.native-app.dark.home-switching .app-tab-bar {
 }
 /* Home back from Ask Swish: the header is already there, no entrance replay. */
 .sa-pro .home-still .ch-rise, .sa-pro .home-still .ch-search-in { animation: none; }
+
+/* App Home: the Ask Swish side of the Search / Ask switch, while Search is on.
+   It reads as the AI feature: a warm gradient sparkle on a soft tint, a thin
+   ring of light circling it, and a twinkle every few seconds. */
+@property --home-ask-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+.home-ask-cta {
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.16), rgba(244, 63, 94, 0.14));
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.35);
+}
+.home-ask-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  padding: 1.5px;
+  background: conic-gradient(from var(--home-ask-angle), #f97316, #fbbf24 25%, #f43f5e 50%, #fb923c 75%, #f97316);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: home-ask-spin 3.2s linear infinite;
+}
+.home-ask-icon {
+  stroke: url(#home-ask-grad);
+  filter: drop-shadow(0 0 3px rgba(249, 115, 22, 0.45));
+  animation: home-ask-twinkle 4.5s ease-in-out infinite;
+}
+@keyframes home-ask-spin { to { --home-ask-angle: 360deg; } }
+@keyframes home-ask-twinkle {
+  0%, 78%, 100% { transform: none; }
+  84% { transform: scale(1.22) rotate(14deg); }
+  90% { transform: scale(0.94) rotate(-4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-ask-ring, .home-ask-icon { animation: none; }
+}

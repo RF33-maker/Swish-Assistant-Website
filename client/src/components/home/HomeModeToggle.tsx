@@ -83,8 +83,35 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
       <button type="button" role="tab" aria-selected={mode === "search"} aria-label="Search" onClick={() => pick("search")} className={seg(mode === "search")} data-testid="home-mode-search">
         <Search className="h-4 w-4" aria-hidden="true" />
       </button>
-      <button type="button" role="tab" aria-selected={mode === "ask"} aria-label="Ask Swish" onClick={() => pick("ask")} className={seg(mode === "ask")} data-testid="home-mode-ask">
-        <Sparkles className="h-4 w-4" aria-hidden="true" />
+      {/* Ask Swish is the AI side, and it looks it while it's waiting to be
+          tried: a gradient sparkle with a slow glowing ring and a twinkle
+          (styles in index.css). Picked, it's the same solid orange as Search. */}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "ask"}
+        aria-label="Ask Swish"
+        onClick={() => pick("ask")}
+        className={mode === "ask" ? seg(true) : "home-ask-cta relative h-8 w-8 rounded-full grid place-items-center"}
+        data-testid="home-mode-ask"
+      >
+        {mode === "ask" ? (
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <>
+            <span className="home-ask-ring" aria-hidden="true" />
+            <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="home-ask-grad" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22">
+                  <stop offset="0%" stopColor="#fb923c" />
+                  <stop offset="50%" stopColor="#f43f5e" />
+                  <stop offset="100%" stopColor="#f59e0b" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <Sparkles className="home-ask-icon relative h-[17px] w-[17px]" strokeWidth={2.25} aria-hidden="true" />
+          </>
+        )}
       </button>
     </div>
   );
