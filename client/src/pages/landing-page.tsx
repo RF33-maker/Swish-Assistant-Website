@@ -26,6 +26,7 @@ import UpNextCard from "@/components/home/UpNextCard"
 import YourLeaguesSection from "@/components/home/YourLeaguesSection"
 import FeedHighlights from "@/components/home/FeedHighlights"
 import PhotographerSpotlight from "@/components/home/PhotographerSpotlight"
+import { HomeAsk, HomeModeToggle, useHomeMode } from "@/components/home/HomeModeToggle"
 import { useFollows } from "@/lib/follows"
 import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
@@ -105,6 +106,21 @@ export default function LandingPage() {
     sessionStorage.setItem("sa_welcome_dismissed", "1");
     setShowPopup(false);
   };
+
+  // The app's Home can be the site search or Ask Swish, chosen at the top.
+  const [mode, setMode] = useHomeMode();
+  if (isNativeApp && mode === "ask") {
+    return (
+      <div
+        className={`${SITE_RAIL_OFFSET} sa-pro relative min-h-screen flex flex-col [--ch-bg:#f8fafc] dark:[--ch-bg:#0a0a0f]`}
+        style={{ "--ch-accent": accent } as React.CSSProperties}
+      >
+        {/* The Ask panel's own background, so the header and the switch run into it without a seam. */}
+        <SiteHeader hideSearch />
+        <HomeAsk mode={mode} onChange={setMode} />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -191,6 +207,7 @@ export default function LandingPage() {
       {/* The homepage has its own search below, so the header shows the
           logo instead; other pages keep the header search. */}
       <SiteHeader hideSearch />
+      {isNativeApp && <HomeModeToggle mode={mode} onChange={setMode} />}
 
       {/* Live scores ticker — website only: the app's Home is the user's own
           teams and leagues, and every league's scores live on the Scores tab. */}

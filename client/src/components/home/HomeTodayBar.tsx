@@ -80,7 +80,8 @@ export default function HomeTodayBar() {
         <HomeSearch />
       </div>
 
-      {leagues.length > 0 && (
+      {/* The app reaches leagues from Explore; its Home keeps the search clear. */}
+      {!isNativeApp && leagues.length > 0 && (
         <nav aria-label="Leagues" className="ch-rise mt-4 -mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide" style={{ animationDelay: "240ms" }}>
           {/* Centred while the chips fit; scrolls from the left edge once they don't. */}
           <div className="flex items-center gap-2 w-max mx-auto">
