@@ -36,7 +36,9 @@ export default function AppTabBar() {
   const { data: scores } = useScores()
   const liveCount = scores?.live.length ?? 0
   const unread = useFeedUnread()
-  const activeIndex = TAB_ROUTES.findIndex((route) => (route === "/" ? location === "/" : location.startsWith(route)))
+  // News lives under the Feed tab in the app, so its pages keep Feed lit.
+  const onFeed = location.startsWith("/feed") || location.startsWith("/news")
+  const activeIndex = TAB_ROUTES.findIndex((route) => (route === "/" ? location === "/" : route === "/feed" ? onFeed : location.startsWith(route)))
 
   // Opens swishassistant://player/some-slug and, later, swishassistant.com links.
   useEffect(() => {
@@ -113,10 +115,10 @@ export default function AppTabBar() {
       <Tab href="/ask" active={location.startsWith("/ask")} label="Ask">
         <Sparkles className="h-5 w-5" aria-hidden="true" />
       </Tab>
-      <Tab href="/feed" active={location.startsWith("/feed")} label="Feed">
+      <Tab href="/feed" active={onFeed} label="Feed">
         <span className="relative">
           <Rss className="h-5 w-5" aria-hidden="true" />
-          {unread > 0 && !location.startsWith("/feed") && (
+          {unread > 0 && !onFeed && (
             <span
               className="absolute -top-1.5 -right-2.5 min-w-[18px] h-[18px] px-1 rounded-full bg-orange-500 text-white text-[10px] font-bold leading-[18px] text-center tabular-nums ring-2 ring-white/80 dark:ring-black/60"
               aria-label={`${unread} new in your Feed`}

@@ -9,6 +9,7 @@ import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
 import { FeedVisualView } from "@/components/feed/FeedVisuals";
 import { CommentButton, CommentsSheet } from "@/components/feed/FeedComments";
 import { useCommentCounts } from "@/lib/feedComments";
+import { NewsStories } from "@/components/news/NewsStories";
 import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, markFeedSeen, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
@@ -36,6 +37,47 @@ function readMode(): FeedMode | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Feed or News at the top of the tab. The Feed always opens first; News is a
+ * tap away and kept in the address (?view=news) so coming back from a story
+ * lands on News again.
+ */
+type View = "feed" | "news";
+
+function readView(): View {
+  try {
+    return new URLSearchParams(window.location.search).get("view") === "news" ? "news" : "feed";
+  } catch {
+    return "feed";
+  }
+}
+
+function ViewSwitch({ view, onPick }: { view: View; onPick: (v: View) => void }) {
+  const views: Array<{ view: View; label: string }> = [
+    { view: "feed", label: "Feed" },
+    { view: "news", label: "News" },
+  ];
+  return (
+    <div role="tablist" aria-label="Feed or News" className="flex items-baseline gap-5">
+      {views.map((v) => {
+        const on = v.view === view;
+        return (
+          <button
+            key={v.view}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onPick(v.view)}
+            className={`ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] transition-colors ${on ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-muted)]"}`}
+          >
+            {v.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Following / Latest / Popular, underlined like X's tabs. */
@@ -325,6 +367,20 @@ export default function FeedPage() {
   const mode: FeedMode = picked ?? (user && hasPicks ? "following" : "popular");
   const { posts, leagues, isLoading, isError } = useFeed(mode);
   const [shown, setShown] = useState(PAGE);
+  const [view, setView] = useState<View>(readView);
+  const pickView = (v: View) => {
+    if (v === view) return;
+    setView(v);
+    window.scrollTo({ top: 0 });
+    try {
+      const url = new URL(window.location.href);
+      if (v === "news") url.searchParams.set("view", "news");
+      else url.searchParams.delete("view");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    } catch {
+      /* the switch still works, it just isn't kept in the address */
+    }
+  };
   const pickMode = (m: FeedMode) => {
     setPicked(m);
     setShown(PAGE);
@@ -366,9 +422,14 @@ export default function FeedPage() {
       <SiteHeader />
       <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-1" : "pt-5"} pb-16`}>
         <header className="mb-4">
-          <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Feed</h1>
+          <h1 className="sr-only">{view === "news" ? "News" : "Feed"}</h1>
+          <ViewSwitch view={view} onPick={pickView} />
         </header>
 
+        {view === "news" ? (
+          <NewsStories narrow />
+        ) : (
+        <>
         <ModeTabs mode={mode} onPick={pickMode} />
 
         {mode === "following" && (
@@ -428,6 +489,8 @@ export default function FeedPage() {
           <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">
             {mode === "following" ? "Nothing from who you follow in the last ten days. Follow more teams or leagues to fill this up." : "Nothing from the last ten days yet."}
           </p>
+        )}
+        </>
         )}
       </main>
       <CommentsSheet postKey={commentsFor?.key ?? null} headline={commentsFor?.headline ?? ""} onClose={() => setCommentsFor(null)} />
