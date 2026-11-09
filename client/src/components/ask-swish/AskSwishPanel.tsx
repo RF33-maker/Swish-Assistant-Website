@@ -57,6 +57,9 @@ interface Props {
   welcomeHeader?: ReactNode;
 }
 
+/** Space left above a question scrolled to the top: clear of the thread's faded top edge. */
+const THREAD_TOP_GAP = 16;
+
 const chip =
   "shrink-0 rounded-full border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-transparent px-3.5 py-2 text-[13px] leading-snug text-slate-700 dark:text-neutral-200 hover:border-orange-400 hover:text-orange-700 dark:hover:border-orange-500/60 dark:hover:text-orange-300 active:scale-[0.98] transition text-left";
 
@@ -96,12 +99,42 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   });
 
   const last = turns[turns.length - 1];
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [turns.length, last?.answer.length, last?.cards.length, last?.status, wantsSignIn]);
+
+  // Answers are read from the top: asking brings the new question up to the
+  // top of the thread and the answer writes downwards under it, with the view
+  // left where it is (no following the text to the bottom). The newest turn is
+  // at least a thread's height tall so even a short one can reach the top.
+  const threadRef = useRef<HTMLDivElement>(null);
+  const lastTurnRef = useRef<HTMLDivElement>(null);
+  const [threadHeight, setThreadHeight] = useState(0);
+  const scrolledOnce = useRef(false);
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    setThreadHeight(el.clientHeight);
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setThreadHeight(el.clientHeight));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const measured = threadHeight > 0;
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (!thread) return;
+    const turn = lastTurnRef.current;
+    const top = turn ? thread.scrollTop + turn.getBoundingClientRect().top - thread.getBoundingClientRect().top - THREAD_TOP_GAP : 0;
+    // A conversation restored on load jumps there; a new question glides.
+    thread.scrollTo({ top: Math.max(0, top), behavior: scrolledOnce.current ? "smooth" : "auto" });
+    scrolledOnce.current = true;
+  }, [turns.length, measured]);
+  // The sign-in prompt sits under everything, so that one still scrolls into view.
+  useEffect(() => { if (wantsSignIn) endRef.current?.scrollIntoView({ block: "end" }); }, [wantsSignIn]);
+
   // The free strip between the end of the conversation and the bar, for the aurora's words.
   const openSpace = () => {
-    const end = endRef.current;
-    const thread = end?.parentElement;
-    return end && thread ? { top: end.getBoundingClientRect().top, bottom: thread.getBoundingClientRect().bottom } : null;
+    const thread = threadRef.current;
+    const content = lastTurnRef.current?.firstElementChild;
+    return thread && content ? { top: content.getBoundingClientRect().bottom + 24, bottom: thread.getBoundingClientRect().bottom } : null;
   };
 
   const bar = (
@@ -178,10 +211,22 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       )}
 
       {/* Thread */}
-      <div className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain ${welcomeHeader && !started ? "[mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)]" : "[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-20px),transparent)]"}`}>
+      <div ref={threadRef} className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain ${welcomeHeader && !started ? "[mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)]" : "[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-20px),transparent)]"}`}>
         {started ? (
           <div className={`px-4 pt-2 pb-6 space-y-7 ${big ? "max-w-2xl mx-auto" : ""}`} role="log" aria-live="polite" aria-label="Conversation">
-            {turns.map((t) => <Turn key={t.id} turn={t} big={big} onPick={submit} busy={busy} />)}
+            {turns.map((t, i) => {
+              const newest = i === turns.length - 1;
+              return (
+                <div
+                  key={t.id}
+                  ref={newest ? lastTurnRef : undefined}
+                  // Tall enough to sit at the top: the thread less the top gap and the log's bottom padding.
+                  style={newest && measured ? { minHeight: Math.max(0, threadHeight - THREAD_TOP_GAP - 24) } : undefined}
+                >
+                  <Turn turn={t} big={big} onPick={submit} busy={busy} />
+                </div>
+              );
+            })}
           </div>
         ) : (
           <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} header={welcomeHeader} />
