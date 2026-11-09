@@ -411,6 +411,30 @@ html.native-app.keyboard-open .ask-page-main {
   height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
 }
 
+/* The Ask screens in the app (Home's Ask mode and the Ask tab): the aurora
+   fills the whole screen, so the strip under the clock and the header go
+   see-through and the logo sits straight on the light. The header is lifted
+   over the background, which is fixed and later in the page. */
+html.native-app.ask-backdrop body::before {
+  background: transparent;
+}
+
+html.native-app.ask-backdrop .site-header {
+  position: relative;
+  z-index: 10;
+  background: none;
+}
+
+/* The small print under the question box keeps a soft halo of the page's own
+   background, so it stays readable when a bright fold of aurora passes behind. */
+.ask-fineprint {
+  text-shadow: 0 0 3px #f8fafc, 0 0 8px rgba(248, 250, 252, 0.95), 0 0 14px rgba(248, 250, 252, 0.8);
+}
+
+.dark .ask-fineprint {
+  text-shadow: 0 0 3px #0a0a0f, 0 0 8px rgba(10, 10, 15, 0.9), 0 0 14px rgba(10, 10, 15, 0.75);
+}
+
 /* Toasts drop in from the top on phones, so keep them below the clock. */
 html.native-app .app-toast-viewport {
   padding-top: calc(1rem + env(safe-area-inset-top));

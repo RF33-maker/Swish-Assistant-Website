@@ -13,6 +13,12 @@ import AskCardView from "./AskCards";
 import AskBar from "./AskBar";
 import MetaballField from "./MetaballField";
 import AuroraField from "./AuroraField";
+import { isNativeApp } from "@/lib/nativeApp";
+
+// How many full Ask panels are on screen in the app. While any is, the html
+// element carries `ask-backdrop`: the strip under the clock and the header go
+// see-through, so the background runs to the top of the screen under the logo.
+let backdrops = 0;
 
 /** The full page's living background: "aurora" (orange light curtains) or
  *  "ball" (the earlier orange metaball, MetaballField). Kept switchable so
@@ -63,6 +69,18 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   const label = scoped ? withoutSeason(scoped) : null;
   const big = size === "page";
   const started = turns.length > 0;
+  const backdrop = big && isNativeApp;
+
+  useEffect(() => {
+    if (!backdrop) return;
+    const root = document.documentElement;
+    backdrops += 1;
+    root.classList.add("ask-backdrop");
+    return () => {
+      backdrops -= 1;
+      if (backdrops === 0) root.classList.remove("ask-backdrop");
+    };
+  }, [backdrop]);
 
   useEffect(() => {
     if (!onAnswer) return;
@@ -82,7 +100,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   const bar = (
     <>
       <AskBar onSubmit={(t) => submit(t)} groups={groups} autoFocus={autoFocus} big={big} dropDown={!started} leading={barLeading} beam={barBeam} />
-      <p className="mt-1.5 px-2 flex items-center justify-between gap-2 text-[10.5px] leading-tight text-slate-400 dark:text-neutral-500">
+      <p className={`mt-1.5 px-2 flex items-center justify-between gap-2 text-[10.5px] leading-tight ${big ? "ask-fineprint text-slate-500 dark:text-neutral-400" : "text-slate-400 dark:text-neutral-500"}`}>
         <span>Answers come from the site's own data. Check anything that matters against the page.</span>
         {allowance && <span className="shrink-0 tabular-nums">{allowance}</span>}
       </p>
@@ -101,7 +119,10 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
     <div className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
       {/* The full page gets the living background (aurora, or the earlier metaball); the drawer and embeds keep the plain glow. Both dim once a conversation is under way. */}
       {big ? (
-        ASK_BACKGROUND === "aurora" ? <AuroraField busy={busy} dim={started} /> : <MetaballField busy={busy} dim={started} />
+        // In the app it fills the whole screen (fixed), behind the clock, the logo and the tab bar.
+        <div aria-hidden="true" className={backdrop ? "pointer-events-none fixed inset-0" : "contents"}>
+          {ASK_BACKGROUND === "aurora" ? <AuroraField busy={busy} dim={started} /> : <MetaballField busy={busy} dim={started} />}
+        </div>
       ) : (
         <div
           aria-hidden="true"
