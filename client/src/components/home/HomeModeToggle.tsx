@@ -73,7 +73,7 @@ export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: Home
   return (
     <main className="ask-page-main">
       {/* No keyboard on arrival, so the questions to try stay in view. */}
-      <AskSwishPanel size="page" autoFocus={false} barLeading={<HomeModeSwitch mode={mode} onChange={onChange} />} />
+      <AskSwishPanel size="page" autoFocus={false} barBeam barLeading={<HomeModeSwitch mode={mode} onChange={onChange} />} />
     </main>
   );
 }
