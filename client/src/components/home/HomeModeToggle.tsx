@@ -39,17 +39,23 @@ export function takeSkipEntrance() {
   return skip;
 }
 
-const seg = (on: boolean) =>
-  `h-8 w-8 rounded-full grid place-items-center transition-colors ${
-    on ? "bg-orange-500 text-white shadow-sm" : "text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
-  }`;
+// The last switch made, so the switch that mounts in the other bar knows to
+// play its arrival (the thumb sliding over, the AI waking up).
+let lastPick: { mode: HomeMode; at: number } | null = null;
 
 /**
  * The app Home's switch between searching the site and asking Swish: two
  * icons that sit at the start of whichever bar is showing, so the bar itself
- * says which mode you're in.
+ * says which mode you're in. An orange thumb sits under the current one.
+ *
+ * On Search, the thumb nudges towards Ask every few seconds and the sparkle
+ * jumps when it's bumped, asking to be tried. Picking Ask wakes it: the thumb
+ * slides over, orange aurora light spreads through the switch and a glow
+ * floods the bar, and the aurora keeps drifting while Ask is on. Styles are
+ * the .home-switch rules in index.css.
  */
 export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
+  const [arrived] = useState(() => !!lastPick && lastPick.mode === mode && Date.now() - lastPick.at < 1500);
   // Switching swaps the whole screen under the finger, and iOS can deliver a
   // second click to whatever now sits there (the Up next card). Swallow clicks
   // for a moment after the switch so the tap only changes mode.
@@ -62,6 +68,7 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
     window.addEventListener("click", swallow, true);
     window.setTimeout(() => window.removeEventListener("click", swallow, true), 450);
     skipEntrance = m === "search";
+    lastPick = { mode: m, at: Date.now() };
     // Where the browser can, the swap is one smooth move: the bar (named
     // home-bar) glides to where the other mode puts it, the switch rides
     // along, and the rest of Home crossfades (styles in index.css).
@@ -78,40 +85,38 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
       window.setTimeout(() => onChange(m), 0);
     }
   };
+  const ask = mode === "ask";
   return (
-    <div role="tablist" aria-label="Search or ask" style={{ viewTransitionName: "home-switch" }} className="shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 dark:bg-white/10">
-      <button type="button" role="tab" aria-selected={mode === "search"} aria-label="Search" onClick={() => pick("search")} className={seg(mode === "search")} data-testid="home-mode-search">
-        <Search className="h-4 w-4" aria-hidden="true" />
+    <div
+      role="tablist"
+      aria-label="Search or ask"
+      style={{ viewTransitionName: "home-switch" }}
+      className={`home-switch ${ask ? "is-ask" : "is-search"}${arrived ? " is-arriving" : ""} relative shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full`}
+    >
+      {ask && (
+        <span className="home-aurora" aria-hidden="true">
+          <i /><i /><i /><i />
+        </span>
+      )}
+      {ask && arrived && <span className="home-wake" aria-hidden="true" />}
+      <span className="home-switch-thumb" aria-hidden="true" />
+      <button type="button" role="tab" aria-selected={!ask} aria-label="Search" onClick={() => pick("search")} className="home-switch-btn" data-testid="home-mode-search">
+        <Search className="home-search-icon h-4 w-4" aria-hidden="true" />
       </button>
-      {/* Ask Swish is the AI side, and it looks it while it's waiting to be
-          tried: a gradient sparkle with a slow glowing ring and a twinkle
-          (styles in index.css). Picked, it's the same solid orange as Search. */}
-      <button
-        type="button"
-        role="tab"
-        aria-selected={mode === "ask"}
-        aria-label="Ask Swish"
-        onClick={() => pick("ask")}
-        className={mode === "ask" ? seg(true) : "home-ask-cta relative h-8 w-8 rounded-full grid place-items-center"}
-        data-testid="home-mode-ask"
-      >
-        {mode === "ask" ? (
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <>
-            <span className="home-ask-ring" aria-hidden="true" />
-            <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
-              <defs>
-                <linearGradient id="home-ask-grad" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22">
-                  <stop offset="0%" stopColor="#fb923c" />
-                  <stop offset="50%" stopColor="#f43f5e" />
-                  <stop offset="100%" stopColor="#f59e0b" />
-                </linearGradient>
-              </defs>
-            </svg>
-            <Sparkles className="home-ask-icon relative h-[17px] w-[17px]" strokeWidth={2.25} aria-hidden="true" />
-          </>
+      <button type="button" role="tab" aria-selected={ask} aria-label="Ask Swish" onClick={() => pick("ask")} className="home-switch-btn" data-testid="home-mode-ask">
+        {!ask && (
+          <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
+            <defs>
+              {/* userSpaceOnUse: sized per shape, the sparkle's small straight-line stars would vanish. */}
+              <linearGradient id="home-ask-grad" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22">
+                <stop offset="0%" stopColor="#fb923c" />
+                <stop offset="50%" stopColor="#f43f5e" />
+                <stop offset="100%" stopColor="#f59e0b" />
+              </linearGradient>
+            </defs>
+          </svg>
         )}
+        <Sparkles className="home-ask-icon h-[17px] w-[17px]" strokeWidth={2.25} aria-hidden="true" />
       </button>
     </div>
   );
