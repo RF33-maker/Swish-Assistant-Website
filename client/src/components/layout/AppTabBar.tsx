@@ -1,10 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useLocation } from "wouter"
 import { App as CapacitorApp } from "@capacitor/app"
-import { Home, Menu, Radio, Rss, Sparkles } from "lucide-react"
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
-import SiteNav from "@/components/layout/SiteNav"
-import SwishLogo from "@/assets/Swish Assistant Logo.png"
+import { Compass, Home, Radio, Rss, Sparkles } from "lucide-react"
 import { useScores } from "@/lib/scores"
 import { useFeedUnread } from "@/lib/feed"
 
@@ -14,7 +11,9 @@ const tabClass = (active: boolean) =>
   }`
 
 // The tab order, so the glass highlight knows which slot to slide to.
-const TAB_ROUTES = ["/", "/scores", "/ask", "/feed"]
+const TAB_ROUTES = ["/", "/scores", "/ask", "/feed", "/discover"]
+// Pages you only reach from Discover keep its tab lit.
+const DISCOVER_PATHS = ["/discover", "/players", "/media", "/british-basketball-history", "/preferences", "/dashboard", "/my-profile", "/claim", "/admin", "/social-tools"]
 
 function Tab({ href, active, label, children }: { href: string; active: boolean; label: string; children: ReactNode }) {
   return (
@@ -29,7 +28,7 @@ function Tab({ href, active, label, children }: { href: string; active: boolean;
  * The app's bottom navigation, which stands in for the site's header menu.
  * It floats above the bottom of the screen as a frosted glass capsule, with
  * a lighter pill that slides under the current tab.
- * More opens the same SiteNav the website's mobile menu uses.
+ * Discover is a page of its own (/discover) rather than a slide-out menu.
  */
 export default function AppTabBar() {
   const [location, setLocation] = useLocation()
@@ -38,7 +37,10 @@ export default function AppTabBar() {
   const unread = useFeedUnread()
   // News lives under the Feed tab in the app, so its pages keep Feed lit.
   const onFeed = location.startsWith("/feed") || location.startsWith("/news")
-  const activeIndex = TAB_ROUTES.findIndex((route) => (route === "/" ? location === "/" : route === "/feed" ? onFeed : location.startsWith(route)))
+  const onDiscover = DISCOVER_PATHS.some((p) => location.startsWith(p))
+  const activeIndex = TAB_ROUTES.findIndex((route) =>
+    route === "/" ? location === "/" : route === "/feed" ? onFeed : route === "/discover" ? onDiscover : location.startsWith(route),
+  )
 
   // Opens swishassistant://player/some-slug and, later, swishassistant.com links.
   useEffect(() => {
@@ -128,21 +130,9 @@ export default function AppTabBar() {
           )}
         </span>
       </Tab>
-      <Sheet>
-        <SheetTrigger asChild>
-          <button type="button" aria-label="More" className={tabClass(false)}>
-            <Menu className="h-5 w-5" aria-hidden="true" />
-            More
-          </button>
-        </SheetTrigger>
-        <SheetContent side="right" className="w-72 bg-white text-slate-900 border-l border-slate-200 dark:bg-neutral-950 dark:text-white dark:border-neutral-800 p-0 overflow-y-auto">
-          <div className="app-sheet-head flex items-center gap-2 px-5 py-4 border-b border-slate-200 dark:border-neutral-800">
-            <img src={SwishLogo} alt="Swish Logo" className="h-8" />
-            <span className="font-semibold">Swish Assistant</span>
-          </div>
-          <SiteNav inSheet />
-        </SheetContent>
-      </Sheet>
+      <Tab href="/discover" active={onDiscover} label="Discover">
+        <Compass className="h-5 w-5" aria-hidden="true" />
+      </Tab>
     </nav>
   )
 }
