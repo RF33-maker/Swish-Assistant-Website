@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react"
 import { Link, useLocation } from "wouter"
 import { App as CapacitorApp } from "@capacitor/app"
-import { Compass, Home, Radio, Rss, Sparkles } from "lucide-react"
+import { BarChart3, Compass, Home, Radio, Rss } from "lucide-react"
 import { useScores } from "@/lib/scores"
 import { useFeedUnread } from "@/lib/feed"
 import { EXPLORE_PATHS, TAB_ROUTES, goBack, isTabRoot } from "@/lib/appHistory"
@@ -37,8 +37,10 @@ export default function AppTabBar() {
   // News lives under the Feed tab in the app, so its pages keep Feed lit.
   const onFeed = location.startsWith("/feed") || location.startsWith("/news")
   const onExplore = EXPLORE_PATHS.some((p) => location.startsWith(p))
+  // Ask lives on Home (its Search/Ask switch), so the Ask page keeps Home lit.
+  const onHome = location === "/" || location.startsWith("/ask")
   const activeIndex = TAB_ROUTES.findIndex((route) =>
-    route === "/" ? location === "/" : route === "/feed" ? onFeed : route === "/explore" ? onExplore : location.startsWith(route),
+    route === "/" ? onHome : route === "/feed" ? onFeed : route === "/explore" ? onExplore : location.startsWith(route),
   )
 
   // Opens swishassistant://player/some-slug and, later, swishassistant.com links.
@@ -98,7 +100,7 @@ export default function AppTabBar() {
         className={`app-tab-pill ${activeIndex < 0 ? "opacity-0" : ""}`}
         style={{ transform: `translateX(${Math.max(activeIndex, 0) * 100}%)` }}
       />
-      <Tab href="/" active={location === "/"} label="Home">
+      <Tab href="/" active={onHome} label="Home">
         <Home className="h-5 w-5" aria-hidden="true" />
       </Tab>
       <Tab href="/scores" active={location.startsWith("/scores")} label="Scores">
@@ -116,10 +118,9 @@ export default function AppTabBar() {
           )}
         </span>
       </Tab>
-      {/* Ask Swish keeps the scope of the page you were on, so Ask from a
-          game page asks about that game. Players lives under More. */}
-      <Tab href="/ask" active={location.startsWith("/ask")} label="Ask">
-        <Sparkles className="h-5 w-5" aria-hidden="true" />
+      {/* Player, team and lineup tables for a league. Ask Swish is on Home. */}
+      <Tab href="/stats" active={location.startsWith("/stats")} label="Stats">
+        <BarChart3 className="h-5 w-5" aria-hidden="true" />
       </Tab>
       <Tab href="/feed" active={onFeed} label="Feed">
         <span className="relative">

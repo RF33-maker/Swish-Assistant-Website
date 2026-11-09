@@ -123,9 +123,10 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
 }
 
 /**
- * Home in Ask Swish mode: the Ask tab's own panel filling the screen down to
+ * Home in Ask Swish mode: the Ask page's own panel filling the screen down to
  * the tab bar, with the switch at the start of its question box. It shares
- * the Ask tab's conversation.
+ * the Ask page's conversation. (Ask was a tab of its own before Stats took
+ * its place.)
  */
 export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
   useAskScope(null, "page");

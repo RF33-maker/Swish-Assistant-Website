@@ -74,6 +74,7 @@ import { CookieBanner } from "@/components/CookieBanner";
 import AskSwishPage from "@/pages/AskSwishPage";
 import FeedPage from "@/pages/FeedPage";
 import ExplorePage from "@/pages/ExplorePage";
+import StatsPage from "@/pages/StatsPage";
 import PreferencesPage from "@/pages/PreferencesPage";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
@@ -131,6 +132,7 @@ function Router() {
       <Route path="/game/:gameKey" component={GamePage} />
       <Route path="/scores" component={ScoresPage} />
       <Route path="/ask" component={AskSwishPage} />
+      <Route path="/stats" component={StatsPage} />
       <Route path="/widget/:type" component={WidgetPage} />
       <Route path="/embed" component={EmbedGuide} />
       <Route path="/feed" component={FeedPage} />

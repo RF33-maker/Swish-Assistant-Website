@@ -411,7 +411,7 @@ html.native-app.keyboard-open .ask-page-main {
   height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
 }
 
-/* The Ask screens in the app (Home's Ask mode and the Ask tab): the aurora
+/* The Ask screens in the app (Home's Ask mode and the /ask page): the aurora
    fills the whole screen, so the strip under the clock and the header go
    see-through and the logo sits straight on the light. The header is lifted
    over the background, which is fixed and later in the page. */

@@ -95,8 +95,8 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
         News
       </>)}
       {/* Opens the assistant over the current page; on the /ask page itself
-          the entry is the page, so it just reads as active. The app has an
-          Ask tab instead. */}
+          the entry is the page, so it just reads as active. The app has Ask
+          on Home instead. */}
       {!isNativeApp && (() => {
         const onAskPage = location.startsWith("/ask")
         const button = (

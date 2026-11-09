@@ -1,7 +1,7 @@
 import { isNativeApp } from "@/lib/nativeApp"
 
 /** The app's five tabs. Their own pages are top level, so they get no back button. */
-export const TAB_ROUTES = ["/", "/scores", "/ask", "/feed", "/explore"]
+export const TAB_ROUTES = ["/", "/scores", "/stats", "/feed", "/explore"]
 
 /** Pages you only reach from Explore: they keep its tab lit and fall back to it. */
 export const EXPLORE_PATHS = [

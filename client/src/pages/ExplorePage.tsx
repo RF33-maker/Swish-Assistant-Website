@@ -15,7 +15,7 @@ import { isNativeApp } from "@/lib/nativeApp";
 import { useGreeting } from "@/lib/greeting";
 
 /**
- * /explore — the app's fifth tab. Everything that isn't Home, Scores, Ask or
+ * /explore — the app's fifth tab. Everything that isn't Home, Scores, Stats or
  * the Feed, laid out as a page rather than a slide-out menu: places to explore,
  * the leagues, your account, and (for admins) the back office.
  */
