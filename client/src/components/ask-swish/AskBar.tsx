@@ -57,7 +57,14 @@ interface Props {
   beam?: boolean;
 }
 
+// The app Home's bar: with the Search/Ask switch at its start (`leading`), it
+// takes the Search bar's shape (HomeSearch: 56px tall, rounded-2xl, the switch
+// 10px in and the text 12px after it), so switching modes changes only what's
+// inside. 9px top and bottom around the 36px row, plus the border, is 56.
+const HOME_BAR_SHAPE = "rounded-2xl pl-2 pr-2 py-[9px]";
+
 export default function AskBar({ onSubmit, groups, autoFocus = true, big = false, dropDown = false, leading, beam = false }: Props) {
+  const homeBar = !!leading;
   const id = useId();
   const { busy, stop, reset, turns, scope, setScope, clearScope, quota } = useAskSwish();
   const [draft, setDraft] = useState("");
@@ -177,7 +184,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
     <form
       onSubmit={(e) => { e.preventDefault(); send(); }}
       data-listening={listening || undefined}
-      className={`relative flex flex-wrap items-end gap-1 rounded-[26px] border bg-white dark:bg-[#0a0a0f] px-1.5 py-1.5 transition-[border-color,box-shadow] duration-200 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.35)] dark:shadow-[0_0_0_1px_rgba(249,115,22,0.08),0_18px_40px_-18px_rgba(249,115,22,0.45)] ${
+      className={`relative flex flex-wrap items-end gap-1 ${homeBar ? HOME_BAR_SHAPE : "rounded-[26px] px-1.5 py-1.5"} border bg-white dark:bg-[#0a0a0f] transition-[border-color,box-shadow] duration-200 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.35)] dark:shadow-[0_0_0_1px_rgba(249,115,22,0.08),0_18px_40px_-18px_rgba(249,115,22,0.45)] ${
         listening ? "border-orange-500 ring-4 ring-orange-500/15" : "border-slate-200 dark:border-white/[0.12] focus-within:border-orange-400 dark:focus-within:border-orange-500/70 focus-within:ring-4 focus-within:ring-orange-500/10"
       }`}
     >
@@ -220,7 +227,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
       </div>
       )}
 
-      <label className={`min-w-0 flex-1 self-center ${expanded ? "order-first basis-full px-3 pt-1.5" : "px-1"}`}>
+      <label className={`min-w-0 flex-1 self-center ${expanded ? "order-first basis-full px-3 pt-1.5" : homeBar ? "pl-2 pr-1" : "px-1"}`}>
         <span className="sr-only">Ask Swish</span>
         <textarea
           ref={area}
@@ -320,7 +327,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
           brightness={1.1}
           theme="dark"
           duration={3.1}
-          borderRadius={26}
+          borderRadius={homeBar ? 16 : 26}
           // The app Home's switch morphs the search bar into this one.
           style={{ viewTransitionName: "home-bar" }}
         >
