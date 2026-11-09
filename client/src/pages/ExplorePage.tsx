@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
   BadgeCheck, Camera, ChevronRight, Clock3, CreditCard, Landmark, LayoutDashboard, MessageSquareWarning,
-  Newspaper, Share2, SlidersHorizontal, Trophy, UserCheck, Users,
+  Newspaper, Share2, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
 } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -12,6 +12,7 @@ import { claimEntry, useMyClaim, usePendingClaimCount } from "@/lib/playerClaims
 import { useHeldCommentCount } from "@/lib/feedComments";
 import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
+import { useGreeting } from "@/lib/greeting";
 
 /**
  * /explore — the app's fifth tab. Everything that isn't Home, Scores, Ask or
@@ -21,7 +22,7 @@ import { isNativeApp } from "@/lib/nativeApp";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="mt-8 first:mt-5">
+    <section className="mt-8">
       <h2 className="ch-section-title pb-2 border-b border-[color:var(--ch-border)]">{title}</h2>
       {children}
     </section>
@@ -41,6 +42,58 @@ function Row({ href, icon, label, detail, badge }: { href: string; icon: ReactNo
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--ch-muted)]" aria-hidden="true" />
     </Link>
+  );
+}
+
+/** A block in the Around Swish grid, like the NBA app's "Around the League". */
+function Tile({ href, icon, label, badge }: { href: string; icon: ReactNode; label: string; badge?: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="flex min-h-[104px] flex-col justify-between rounded-[14px] border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] p-4 active:scale-[0.98] transition-transform"
+    >
+      <span className="flex items-start justify-between gap-2 text-[color:var(--ch-accent)]">
+        {icon}
+        {badge}
+      </span>
+      <span className="text-[16px] font-semibold leading-tight text-[color:var(--ch-text)]">{label}</span>
+    </Link>
+  );
+}
+
+/** Top right of the header: your initial when signed in, else a log-in silhouette. */
+function AccountButton() {
+  const { user } = useAuth();
+  const { name } = useGreeting();
+  const initial = name?.trim().charAt(0).toUpperCase();
+  return (
+    <Link
+      href={user ? "/dashboard" : "/auth"}
+      aria-label={user ? "Your account" : "Log in"}
+      className={`h-9 w-9 rounded-full grid place-items-center text-[15px] font-bold ${
+        user ? "bg-orange-500 text-white" : "border border-[color:var(--ch-border)] text-[color:var(--ch-text-2)]"
+      }`}
+    >
+      {user && initial ? initial : <UserRound className="h-[18px] w-[18px]" aria-hidden="true" />}
+    </Link>
+  );
+}
+
+/** Placeholder until Swish+ is in the app. */
+function SwishPlusBanner() {
+  return (
+    <div className="relative mt-4 overflow-hidden rounded-[14px] bg-gradient-to-br from-orange-500 via-orange-600 to-orange-800 p-5 text-white">
+      <span aria-hidden="true" className="pointer-events-none absolute -right-3 -top-10 select-none text-[150px] font-black leading-none text-white/10">+</span>
+      <div className="relative">
+        <div className="flex items-center gap-2">
+          <span className="ch-display uppercase font-bold tracking-tight leading-none text-[1.75rem]">Swish+</span>
+          <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">Coming soon</span>
+        </div>
+        <p className="mt-2 max-w-[19rem] text-[14px] leading-snug text-white/90">
+          Lineups, clutch numbers and on/off for every team, coming to the app.
+        </p>
+      </div>
+    </div>
   );
 }
 
@@ -68,15 +121,19 @@ export default function ExplorePage() {
 
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
-      <SiteHeader />
-      <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-1" : "pt-5"} pb-28`}>
-        <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Explore</h1>
+      <SiteHeader right={<AccountButton />} />
+      <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-0" : "pt-5"} pb-28`}>
+        <h1 className="sr-only">Explore</h1>
+
+        <SwishPlusBanner />
 
         <Section title="Around Swish">
-          <Row href="/players" icon={icon(Users)} label="Players" detail="Find any player's stats, games and profile." />
-          <Row href="/feed?view=news" icon={icon(Newspaper)} label="News" detail="Stories and weekend round-ups from the leagues." />
-          <Row href="/media" icon={icon(Camera)} label="Media Spotlight" detail="Photos from the photographers who shoot our games." />
-          <Row href="/british-basketball-history" icon={icon(Landmark)} label="History" detail="British basketball's past, season by season." badge={SOON} />
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <Tile href="/players" icon={<Users className="h-7 w-7" aria-hidden="true" />} label="Players" />
+            <Tile href="/feed?view=news" icon={<Newspaper className="h-7 w-7" aria-hidden="true" />} label="News" />
+            <Tile href="/media" icon={<Camera className="h-7 w-7" aria-hidden="true" />} label="Media Spotlight" />
+            <Tile href="/british-basketball-history" icon={<Landmark className="h-7 w-7" aria-hidden="true" />} label="History" badge={SOON} />
+          </div>
         </Section>
 
         {leagues.length > 0 && (

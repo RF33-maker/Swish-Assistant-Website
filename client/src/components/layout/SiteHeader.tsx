@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { useLocation } from "wouter"
 import SwishLogo from "@/assets/Swish Assistant Logo.png"
 import { Search, Trophy, Menu } from "lucide-react"
@@ -26,7 +27,7 @@ import { isNativeApp } from "@/lib/nativeApp"
  */
 export const SITE_RAIL_OFFSET = "lg:pl-60"
 
-export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hideSearch?: boolean } = {}) {
+export default function SiteHeader({ hideSearch: hideSearchProp = false, right }: { hideSearch?: boolean; right?: ReactNode } = {}) {
   // The app shows just the logo on every page: search lives on the Home tab,
   // and the room goes to the page itself.
   const hideSearch = hideSearchProp || isNativeApp
@@ -80,6 +81,9 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hid
             <>
               {/* Mobile: balances the menu button so the logo sits dead centre. */}
               {!isNativeApp && <span className="lg:hidden h-10 w-10 flex-shrink-0" aria-hidden="true" />}
+              {/* A button on the right (the app's Explore tab has the account
+                  one) gets an equal blank on the left, so the logo stays centred. */}
+              {right && <span className="w-10 flex-shrink-0" aria-hidden="true" />}
               <div className="flex-1 flex justify-center">
                 <button
                   type="button"
@@ -91,6 +95,7 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false }: { hid
                   <img src={SwishLogo} alt="" className={compact ? "h-8" : "h-9 md:h-10"} />
                 </button>
               </div>
+              {right && <div className="w-10 flex-shrink-0 flex justify-end">{right}</div>}
             </>
           ) : (
           <>
