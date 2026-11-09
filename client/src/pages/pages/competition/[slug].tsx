@@ -7,6 +7,7 @@ import LeagueFollowButton from "@/components/LeagueFollowButton";
 import BCBLogo from "@/assets/BCB Logo.jpg";
 import LeagueDefaultImage from "@/assets/league-default.jpg";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { isNativeApp } from "@/lib/nativeApp";
 
 interface League {
   id: string;
@@ -225,12 +226,38 @@ export default function CompetitionPage() {
     );
   }
 
+  const followTarget = { brandSlug: league.slug, women: /^women/i.test(selectedGender) };
+
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
-      <SiteHeader />
+      <SiteHeader
+        logoLeft={isNativeApp}
+        right={isNativeApp ? <LeagueFollowButton target={followTarget} tone="page" show="button" /> : undefined}
+      />
 
       <main className="max-w-5xl mx-auto px-4 md:px-6 pt-4 md:pt-6 pb-16">
-        {/* Hero, as on the competition pages */}
+        {isNativeApp ? (
+          /* The app's slim strip, as on the competition pages: logo, name and followers. */
+          <section
+            className="relative overflow-hidden rounded-[14px] bg-[#0b0e13]"
+            style={{ backgroundImage: `url(${displayBannerUrl || LeagueDefaultImage})`, backgroundSize: "cover", backgroundPosition: "center" }}
+          >
+            <div className="absolute inset-0 bg-[rgba(8,9,11,0.72)]" />
+            <div className="relative flex items-center gap-3 px-3.5 py-3">
+              <div className="w-12 h-12 rounded-xl bg-white ring-1 ring-black/5 flex items-center justify-center overflow-hidden shrink-0">
+                {displayLogoUrl
+                  ? <img src={displayLogoUrl} alt="" className="w-9 h-9 object-contain" />
+                  : <Trophy className="w-6 h-6 text-orange-500" />}
+              </div>
+              <div className="min-w-0 flex-1 text-white">
+                <h1 className="ch-display uppercase font-bold leading-[1] tracking-tight text-[1.3rem]">{league.name}</h1>
+                <div className="mt-0.5 text-white/75 empty:hidden">
+                  <LeagueFollowButton target={followTarget} show="count" />
+                </div>
+              </div>
+            </div>
+          </section>
+        ) : (
         <section
           className="ch-hero ch-rise h-56 sm:h-64 md:h-72 bg-[#0b0e13]"
           style={displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
@@ -251,14 +278,15 @@ export default function CompetitionPage() {
                 <p className="mt-2 text-sm text-white/75 max-w-xl line-clamp-2">{league.description}</p>
               )}
               <div className="mt-3 text-white empty:hidden">
-                <LeagueFollowButton target={{ brandSlug: league.slug, women: /^women/i.test(selectedGender) }} />
+                <LeagueFollowButton target={followTarget} />
               </div>
             </div>
           </div>
         </section>
+        )}
 
         {seasons.length > 0 && (
-          <div className="mt-6 md:mt-8">
+          <div className={isNativeApp ? "mt-5" : "mt-6 md:mt-8"}>
             <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">Choose a competition</div>
 
             {/* Gender split — scopes the season picker and the competitions
