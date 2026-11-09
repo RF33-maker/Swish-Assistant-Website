@@ -19,8 +19,13 @@ const buttonClass = (on: boolean, tone: Tone = "page") =>
  * Follow / Following for a player, team or league page, with how many
  * accounts follow it. Signed out, it leads to registration.
  */
-export default function FollowButton({ follow, tone = "page" }: { follow: NewFollow; tone?: Tone }) {
+/** `show` splits the two, for a page that puts the button and the count in different places. */
+export default function FollowButton({ follow, tone = "page", show = "both" }: { follow: NewFollow; tone?: Tone; show?: "both" | "button" | "count" }) {
   const { data: count = 0 } = useFollowerCount(follow.kind, follow.key);
+  if (show === "button") return <Toggle follow={follow} tone={tone} />;
+  if (show === "count") {
+    return count > 0 ? <span className="font-sans text-[13px] font-medium normal-case tracking-normal tabular-nums">{followersLabel(count)}</span> : null;
+  }
   return (
     <span className="inline-flex items-center gap-3">
       <Toggle follow={follow} tone={tone} />

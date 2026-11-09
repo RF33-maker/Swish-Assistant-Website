@@ -45,12 +45,13 @@ function useLeagueOption(target: Target) {
   });
 }
 
-export default function LeagueFollowButton({ target, tone = "photo" }: { target: Target; tone?: "page" | "photo" }) {
+export default function LeagueFollowButton({ target, tone = "photo", show = "both" }: { target: Target; tone?: "page" | "photo"; show?: "both" | "button" | "count" }) {
   const { data: option } = useLeagueOption(target);
   if (!isNativeApp || !option) return null;
   return (
     <FollowButton
       tone={tone}
+      show={show}
       follow={{ kind: "league", key: option.key, label: option.label, subtitle: null, image_url: option.logoUrl, league_id: option.leagueId, player_ids: [] }}
     />
   );

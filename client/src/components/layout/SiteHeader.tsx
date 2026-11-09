@@ -27,7 +27,11 @@ import { isNativeApp } from "@/lib/nativeApp"
  */
 export const SITE_RAIL_OFFSET = "lg:pl-60"
 
-export default function SiteHeader({ hideSearch: hideSearchProp = false, right }: { hideSearch?: boolean; right?: ReactNode } = {}) {
+export default function SiteHeader({
+  hideSearch: hideSearchProp = false,
+  right,
+  logoLeft = false,
+}: { hideSearch?: boolean; right?: ReactNode; logoLeft?: boolean } = {}) {
   // The app shows just the logo on every page: search lives on the Home tab,
   // and the room goes to the page itself.
   const hideSearch = hideSearchProp || isNativeApp
@@ -83,8 +87,8 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false, right }
               {!isNativeApp && <span className="lg:hidden h-10 w-10 flex-shrink-0" aria-hidden="true" />}
               {/* A button on the right (the app's Explore tab has the account
                   one) gets an equal blank on the left, so the logo stays centred. */}
-              {right && <span className="w-10 flex-shrink-0" aria-hidden="true" />}
-              <div className="flex-1 flex justify-center">
+              {right && !logoLeft && <span className="w-10 flex-shrink-0" aria-hidden="true" />}
+              <div className={`flex-1 flex ${logoLeft ? "justify-start" : "justify-center"}`}>
                 <button
                   type="button"
                   aria-label="Swish Assistant home"
@@ -95,7 +99,8 @@ export default function SiteHeader({ hideSearch: hideSearchProp = false, right }
                   <img src={SwishLogo} alt="" className={compact ? "h-8" : "h-9 md:h-10"} />
                 </button>
               </div>
-              {right && <div className="w-10 flex-shrink-0 flex justify-end">{right}</div>}
+              {/* With the logo on the left (a league page's Follow), the right side takes what it needs. */}
+              {right && <div className={`${logoLeft ? "" : "w-10"} flex-shrink-0 flex justify-end`}>{right}</div>}
             </>
           ) : (
           <>

@@ -67,6 +67,7 @@ import { getImportedPlayerName, resolvePlayerDisplayName } from "@/lib/playerNam
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { EXCLUDE_LIVE_GAMES, isGameInProgress } from "@/lib/gameResults";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { isNativeApp } from "@/lib/nativeApp";
 
 type CanonicalPlayerName = {
   name: string;
@@ -4061,6 +4062,82 @@ export default function LeaguePage() {
     </div>
     </>
   
+  // Season picker, stage tabs and Instagram link: on the photo banner on the
+  // website, under the slim strip in the app.
+  const heroControls = (onDark: boolean) => {
+    const selectTone = onDark
+      ? "bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg px-3 cursor-pointer backdrop-blur transition-colors focus:outline-none focus:ring-2 focus:ring-white/40"
+      : "bg-[color:var(--ch-surface)] border border-[color:var(--ch-border)] text-[color:var(--ch-text)] rounded-lg px-3 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--ch-accent)]";
+    const selectArrow = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='${onDark ? "white" : "%2394a3b8"}'/%3E%3C/svg%3E")`;
+    const stageOn = onDark ? 'border-white bg-white text-slate-900' : 'border-orange-500 bg-orange-500 text-white';
+    const stageOff = onDark ? 'border-white/20 bg-white/10 text-white hover:bg-white/20' : 'border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] text-[color:var(--ch-text-2)]';
+    const pillTone = onDark ? 'text-white bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur' : 'text-[color:var(--ch-text-2)] bg-[color:var(--ch-surface)] border border-[color:var(--ch-border)]';
+    return (
+      <>
+                {isBritishChampionship && britishChampionshipSeasons.length > 1 ? (
+                  <select
+                    value={currentBritishChampionshipSeason}
+                    onChange={(e) => navigateToBritishChampionshipSeason(e.target.value)}
+                    aria-label="Select British Championship Basketball season"
+                    className={`h-8 text-xs font-semibold ${selectTone}`}
+                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: selectArrow, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
+                  >
+                    {britishChampionshipSeasons.map((season) => (
+                      <option key={season} value={season} style={{ background: '#1a1a2e', color: 'white' }}>
+                        {season}
+                      </option>
+                    ))}
+                  </select>
+                ) : (league as any)?.competition_id && siblingSeasons.length > 1 && siblingSeasons.some((s) => s.slug === slug) ? (
+                  <select
+                    value={slug}
+                    onChange={(e) => navigate(`/competition/${e.target.value}`)}
+                    className={`h-8 text-xs font-semibold ${selectTone}`}
+                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: selectArrow, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
+                  >
+                    {siblingSeasons.map((s) => (
+                      <option key={s.slug} value={s.slug} style={{ background: '#1a1a2e', color: 'white' }}>
+                        {s.division || s.season || s.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                {isBritishChampionship && britishChampionshipStages.length > 1 && (
+                  <div className="flex items-center gap-1.5" data-testid="british-championship-stage-tabs">
+                    {britishChampionshipStages.map((competition) => {
+                      const label = getBritishChampionshipStageLabel(competition);
+                      const isSelected = competition.slug === slug;
+                      return (
+                        <button
+                          key={competition.slug}
+                          onClick={() => navigate(`/competition/${competition.slug}`)}
+                          className={`h-8 rounded-lg border px-3 text-xs font-semibold backdrop-blur transition-colors ${
+                            isSelected
+                              ? stageOn
+                              : stageOff
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              {(league as any)?.instagram_handle && (
+                <a
+                  href={`https://www.instagram.com/${normalizeInstagramHandle((league as any).instagram_handle)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-colors ${pillTone}`}
+                >
+                  <Instagram className="h-3 w-3" />
+                  @{normalizeInstagramHandle((league as any).instagram_handle)}
+                </a>
+              )}
+      </>
+    );
+  };
+
  return (
       
       <div
@@ -4074,7 +4151,13 @@ export default function LeaguePage() {
             header was. The Coaches Hub / League Admin buttons that used to
             sit here now live in the sidebar's Account section. */}
         <div className="sticky top-0 z-50">
-          <SiteHeader />
+          {/* In the app the logo moves left and Follow sits top right, always in reach. */}
+          <SiteHeader
+            logoLeft={isNativeApp}
+            right={isNativeApp && slug ? <LeagueFollowButton target={{ compSlug: slug }} tone="page" show="button" /> : undefined}
+          />
+          {/* The app has the Scores tab, so its league page skips the games strip. */}
+          {!isNativeApp && (
           <div className="app-hide-on-game ch-glass border-b border-[color:var(--ch-border)] px-3 md:px-6">
           {/* Game Results / Live / Upcoming Carousel */}
           {league?.league_id && (
@@ -4091,6 +4174,7 @@ export default function LeaguePage() {
             </div>
           )}
           </div>
+          )}
         </div>
 
         <div className="max-w-7xl mx-auto px-4 md:px-6 pt-4 md:pt-6">
@@ -4110,6 +4194,39 @@ export default function LeaguePage() {
             </Link>
           )}
 
+          {isNativeApp ? (
+            <div className="app-hide-on-game">
+              {/* The app's slim strip: logo, name and followers over a sliver of the banner. */}
+              <section
+                className="relative overflow-hidden rounded-[14px] bg-[#0b0e13]"
+                style={{ backgroundImage: `url(${displayBannerUrl || LeagueDefaultImage})`, backgroundSize: "cover", backgroundPosition: "center" }}
+              >
+                <div className="absolute inset-0 bg-[rgba(8,9,11,0.72)]" />
+                <div
+                  className="absolute inset-0 transition-opacity duration-1000"
+                  style={{ opacity: brandFadedIn ? 1 : 0, background: `linear-gradient(90deg, color-mix(in srgb, ${brandColorHex || brandColor} 60%, transparent) 0%, transparent 75%)` }}
+                />
+                <div className="relative flex items-center gap-3 px-3.5 py-3">
+                  {cardLogoUrl && (
+                    <div className="w-12 h-12 rounded-xl bg-white ring-1 ring-black/5 flex items-center justify-center overflow-hidden shrink-0">
+                      <img src={compactLogoUrl(cardLogoUrl)} alt="" className="w-9 h-9 object-contain" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 text-white">
+                    <h2 className="ch-display uppercase font-bold leading-[1] tracking-tight text-[1.3rem]">
+                      {(displayLeagueName || "League").replace(/\s*FIBA$/i, "")}
+                    </h2>
+                    {slug && (
+                      <div className="mt-0.5 text-white/75 empty:hidden">
+                        <LeagueFollowButton target={{ compSlug: slug }} show="count" />
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </section>
+              <div className="mt-2.5 flex items-center gap-2 flex-wrap empty:hidden">{heroControls(false)}</div>
+            </div>
+          ) : (
           <section
             className="app-hide-on-game ch-hero ch-rise h-60 sm:h-72 md:h-[21rem] bg-[#0b0e13]"
             style={{
@@ -4144,66 +4261,7 @@ export default function LeaguePage() {
                     <LeagueFollowButton target={{ compSlug: slug }} />
                   </span>
                 )}
-                {isBritishChampionship && britishChampionshipSeasons.length > 1 ? (
-                  <select
-                    value={currentBritishChampionshipSeason}
-                    onChange={(e) => navigateToBritishChampionshipSeason(e.target.value)}
-                    aria-label="Select British Championship Basketball season"
-                    className="h-8 text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg px-3 cursor-pointer backdrop-blur transition-colors focus:outline-none focus:ring-2 focus:ring-white/40"
-                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='white'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
-                  >
-                    {britishChampionshipSeasons.map((season) => (
-                      <option key={season} value={season} style={{ background: '#1a1a2e', color: 'white' }}>
-                        {season}
-                      </option>
-                    ))}
-                  </select>
-                ) : (league as any)?.competition_id && siblingSeasons.length > 1 && siblingSeasons.some((s) => s.slug === slug) ? (
-                  <select
-                    value={slug}
-                    onChange={(e) => navigate(`/competition/${e.target.value}`)}
-                    className="h-8 text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg px-3 cursor-pointer backdrop-blur transition-colors focus:outline-none focus:ring-2 focus:ring-white/40"
-                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='white'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
-                  >
-                    {siblingSeasons.map((s) => (
-                      <option key={s.slug} value={s.slug} style={{ background: '#1a1a2e', color: 'white' }}>
-                        {s.division || s.season || s.name}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
-                {isBritishChampionship && britishChampionshipStages.length > 1 && (
-                  <div className="flex items-center gap-1.5" data-testid="british-championship-stage-tabs">
-                    {britishChampionshipStages.map((competition) => {
-                      const label = getBritishChampionshipStageLabel(competition);
-                      const isSelected = competition.slug === slug;
-                      return (
-                        <button
-                          key={competition.slug}
-                          onClick={() => navigate(`/competition/${competition.slug}`)}
-                          className={`h-8 rounded-lg border px-3 text-xs font-semibold backdrop-blur transition-colors ${
-                            isSelected
-                              ? 'border-white bg-white text-slate-900'
-                              : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              {(league as any)?.instagram_handle && (
-                <a
-                  href={`https://www.instagram.com/${normalizeInstagramHandle((league as any).instagram_handle)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur transition-colors"
-                >
-                  <Instagram className="h-3 w-3" />
-                  @{normalizeInstagramHandle((league as any).instagram_handle)}
-                </a>
-              )}
+                {heroControls(true)}
                 </div>
               </div>
             </div>
@@ -4274,6 +4332,7 @@ export default function LeaguePage() {
               </div>
             )}
           </section>
+          )}
 
           {/* SEO-Optimized About This League Section */}
           {league?.description && (
