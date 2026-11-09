@@ -1356,13 +1356,16 @@ html.dark .app-intro-word-text {
   to { opacity: 1; transform: none; }
 }
 .ask-turn { animation: ask-turn-in 0.35s ease-out both; }
+/* An answer's tables and lists rise in under the words once they're written. */
+@keyframes ask-card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.ask-card-in { animation: ask-card-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes ask-glow {
   0%, 100% { opacity: 0.85; transform: scale(1); }
   50% { opacity: 1; transform: scale(1.06); }
 }
 .ask-glow { animation: ask-glow 7s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .ask-word, .ask-turn, .ask-glow, .ask-dots i, .ask-fade-dot, .ask-phrase, .ask-shimmer { animation: none; }
+  .ask-word, .ask-turn, .ask-card-in, .ask-glow, .ask-dots i, .ask-fade-dot, .ask-phrase, .ask-shimmer { animation: none; }
 }
 
 /* ── Media Spotlight ──────────────────────────────────────────────────────

@@ -301,12 +301,22 @@ function Turn({ turn, big, onPick, busy }: { turn: AskTurn; big: boolean; onPick
           <Sparkles className="w-3.5 h-3.5 text-white" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1 space-y-3">
-          {turn.cards.map((card, i) => <AskCardView key={i} card={card} brandColor={BRAND} />)}
+          {/* The words come first; the tables and lists they're drawn from
+              follow once the answer is written, one after another. */}
           {turn.answer && (
             <div className={prose}><ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.answer}</ReactMarkdown></div>
           )}
           {live && !turn.error && (turn.status || !turn.answer) && (
             <Thinking status={turn.status} writing={!turn.status && turn.cards.length > 0} />
+          )}
+          {turn.done && turn.cards.length > 0 && (
+            <div className="space-y-3 pt-1">
+              {turn.cards.map((card, i) => (
+                <div key={i} className="ask-card-in" style={{ animationDelay: `${120 + i * 110}ms` }}>
+                  <AskCardView card={card} brandColor={BRAND} />
+                </div>
+              ))}
+            </div>
           )}
           {turn.error && turn.error.code === "rate_limited" ? (
             <div className="rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3 text-sm">
