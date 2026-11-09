@@ -36,16 +36,18 @@ interface Props {
   autoFocus?: boolean;
   /** Replaces the question box's plus button (the app Home puts its Search / Ask switch there). */
   barLeading?: ReactNode;
-  /** Runs the orange beam along the question box (the app Home's Ask mode).
-   *  The app Home also morphs its search bar into this box, so the box skips
-   *  the welcome's fade-in: it's already on screen. */
+  /** Runs the orange beam along the question box (the app Home's Ask mode). */
   barBeam?: boolean;
+  /** Stands in for the welcome's own greeting (the app Home passes its date
+   *  line and greeting). The box then sits straight under it, exactly where
+   *  Home's search bar is, and only what's below the box flows in. */
+  welcomeHeader?: ReactNode;
 }
 
 const chip =
   "shrink-0 rounded-full border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-transparent px-3.5 py-2 text-[13px] leading-snug text-slate-700 dark:text-neutral-200 hover:border-orange-400 hover:text-orange-700 dark:hover:border-orange-500/60 dark:hover:text-orange-300 active:scale-[0.98] transition text-left";
 
-export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true, barLeading, barBeam = false }: Props) {
+export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true, barLeading, barBeam = false, welcomeHeader }: Props) {
   const { user } = useAuth();
   const { turns, busy, ask, stop, reset, scope, surface, quota, onAnswer: answerRef } = useAskSwish();
   const allowance = quotaLine(quota);
@@ -134,13 +136,13 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       )}
 
       {/* Thread */}
-      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain [mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-20px),transparent)]">
+      <div className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain ${welcomeHeader && !started ? "[mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)]" : "[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-20px),transparent)]"}`}>
         {started ? (
           <div className={`px-4 pt-2 pb-6 space-y-7 ${big ? "max-w-2xl mx-auto" : ""}`} role="log" aria-live="polite" aria-label="Conversation">
             {turns.map((t) => <Turn key={t.id} turn={t} big={big} onPick={submit} busy={busy} />)}
           </div>
         ) : (
-          <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} barStill={barBeam} />
+          <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} header={welcomeHeader} />
         )}
         {wantsSignIn && !user && (
           <div className={`mx-4 mb-4 rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3.5 text-sm ${big ? "max-w-2xl md:mx-auto" : ""}`}>
@@ -166,7 +168,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
 }
 
 /** The greeting, word by word, and questions to try. */
-function Welcome({ groups, label, big, onPick, bar, barStill = false }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void; bar: ReactNode; barStill?: boolean }) {
+function Welcome({ groups, label, big, onPick, bar, header }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void; bar: ReactNode; header?: ReactNode }) {
   const { name, part } = useGreeting();
   const hello = `Good ${part}${name ? `, ${name}` : ""}.`;
   const ask = label ? "What do you want to know?" : "What shall we look into?";
@@ -177,6 +179,39 @@ function Welcome({ groups, label, big, onPick, bar, barStill = false }: { groups
         {w}&nbsp;
       </span>
     ));
+
+  const suggestions = (delay: number) =>
+    groups.length > 0 && (
+      <div className="ask-word pb-3 space-y-3.5" style={{ animationDelay: `${delay}ms` }}>
+        {groups.map((g) => (
+          <div key={g.label}>
+            <p className="px-5 mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-orange-600 dark:text-orange-400">{g.label}</p>
+            <div className="flex gap-2 overflow-x-auto scrollbar-hide px-5 snap-x scroll-px-5">
+              {g.questions.map((q) => (
+                <button key={q} type="button" onClick={() => onPick(q)} className={`${chip} snap-start`}>{q}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+
+  // The app Home: its own header and the box stay put (same spacing as Home's
+  // search), and the line and questions underneath flow in.
+  if (header) {
+    return (
+      <div className={big ? "max-w-2xl mx-auto" : ""}>
+        <div className="px-5 pt-1">
+          {header}
+          <div className="relative z-20 mt-10">{bar}</div>
+          <p className="ask-word mt-5 text-[14px] leading-relaxed text-slate-600 dark:text-neutral-400" style={{ animationDelay: "160ms" }}>
+            {ask} Standings, scores, tip-offs, player and team stats, ratings, on/off and season highs.
+          </p>
+        </div>
+        <div className="mt-6">{suggestions(260)}</div>
+      </div>
+    );
+  }
 
   return (
     <div className={`flex min-h-full flex-col justify-center ${big ? "max-w-2xl mx-auto" : ""}`}>
@@ -200,26 +235,9 @@ function Welcome({ groups, label, big, onPick, bar, barStill = false }: { groups
       </div>
 
       {/* The bar sits in the middle until the first question. */}
-      {barStill ? (
-        <div className="relative z-20 px-3 pb-6">{bar}</div>
-      ) : (
-        <div className="ask-word relative z-20 px-3 pb-6" style={{ animationDelay: `${220 + n * 70}ms` }}>{bar}</div>
-      )}
+      <div className="ask-word relative z-20 px-3 pb-6" style={{ animationDelay: `${220 + n * 70}ms` }}>{bar}</div>
 
-      {groups.length > 0 && (
-        <div className="ask-word pb-3 space-y-3.5" style={{ animationDelay: `${300 + n * 70}ms` }}>
-          {groups.map((g) => (
-            <div key={g.label}>
-              <p className="px-5 mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-orange-600 dark:text-orange-400">{g.label}</p>
-              <div className="flex gap-2 overflow-x-auto scrollbar-hide px-5 snap-x scroll-px-5">
-                {g.questions.map((q) => (
-                  <button key={q} type="button" onClick={() => onPick(q)} className={`${chip} snap-start`}>{q}</button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {suggestions(300 + n * 70)}
     </div>
   );
 }

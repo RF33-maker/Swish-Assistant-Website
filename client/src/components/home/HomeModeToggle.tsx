@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Search, Sparkles } from "lucide-react";
 import AskSwishPanel from "@/components/ask-swish/AskSwishPanel";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
+import { HomeGreeting } from "@/components/home/HomeTodayBar";
 
 export type HomeMode = "search" | "ask";
 
@@ -99,7 +100,14 @@ export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: Home
   return (
     <main className="ask-page-main">
       {/* No keyboard on arrival, so the questions to try stay in view. */}
-      <AskSwishPanel size="page" autoFocus={false} barBeam barLeading={<HomeModeSwitch mode={mode} onChange={onChange} />} />
+      {/* Home's own greeting on top, so the bar doesn't move when you switch. */}
+      <AskSwishPanel
+        size="page"
+        autoFocus={false}
+        barBeam
+        barLeading={<HomeModeSwitch mode={mode} onChange={onChange} />}
+        welcomeHeader={<div className="home-still"><HomeGreeting /></div>}
+      />
     </main>
   );
 }
