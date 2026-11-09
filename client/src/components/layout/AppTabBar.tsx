@@ -11,9 +11,9 @@ const tabClass = (active: boolean) =>
   }`
 
 // The tab order, so the glass highlight knows which slot to slide to.
-const TAB_ROUTES = ["/", "/scores", "/ask", "/feed", "/discover"]
-// Pages you only reach from Discover keep its tab lit.
-const DISCOVER_PATHS = ["/discover", "/players", "/media", "/british-basketball-history", "/preferences", "/dashboard", "/my-profile", "/claim", "/admin", "/social-tools"]
+const TAB_ROUTES = ["/", "/scores", "/ask", "/feed", "/explore"]
+// Pages you only reach from Explore keep its tab lit.
+const EXPLORE_PATHS = ["/explore", "/players", "/media", "/british-basketball-history", "/preferences", "/dashboard", "/my-profile", "/claim", "/admin", "/social-tools"]
 
 function Tab({ href, active, label, children }: { href: string; active: boolean; label: string; children: ReactNode }) {
   return (
@@ -28,7 +28,7 @@ function Tab({ href, active, label, children }: { href: string; active: boolean;
  * The app's bottom navigation, which stands in for the site's header menu.
  * It floats above the bottom of the screen as a frosted glass capsule, with
  * a lighter pill that slides under the current tab.
- * Discover is a page of its own (/discover) rather than a slide-out menu.
+ * Explore is a page of its own (/explore) rather than a slide-out menu.
  */
 export default function AppTabBar() {
   const [location, setLocation] = useLocation()
@@ -37,9 +37,9 @@ export default function AppTabBar() {
   const unread = useFeedUnread()
   // News lives under the Feed tab in the app, so its pages keep Feed lit.
   const onFeed = location.startsWith("/feed") || location.startsWith("/news")
-  const onDiscover = DISCOVER_PATHS.some((p) => location.startsWith(p))
+  const onExplore = EXPLORE_PATHS.some((p) => location.startsWith(p))
   const activeIndex = TAB_ROUTES.findIndex((route) =>
-    route === "/" ? location === "/" : route === "/feed" ? onFeed : route === "/discover" ? onDiscover : location.startsWith(route),
+    route === "/" ? location === "/" : route === "/feed" ? onFeed : route === "/explore" ? onExplore : location.startsWith(route),
   )
 
   // Opens swishassistant://player/some-slug and, later, swishassistant.com links.
@@ -130,7 +130,7 @@ export default function AppTabBar() {
           )}
         </span>
       </Tab>
-      <Tab href="/discover" active={onDiscover} label="Discover">
+      <Tab href="/explore" active={onExplore} label="Explore">
         <Compass className="h-5 w-5" aria-hidden="true" />
       </Tab>
     </nav>

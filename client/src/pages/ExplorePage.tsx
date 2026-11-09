@@ -14,7 +14,7 @@ import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
 
 /**
- * /discover — the app's fifth tab. Everything that isn't Home, Scores, Ask or
+ * /explore — the app's fifth tab. Everything that isn't Home, Scores, Ask or
  * the Feed, laid out as a page rather than a slide-out menu: places to explore,
  * the leagues, your account, and (for admins) the back office.
  */
@@ -57,7 +57,7 @@ const SOON = (
   <span className="whitespace-nowrap rounded-full border border-[color:var(--ch-border)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--ch-muted)]">Soon</span>
 );
 
-export default function DiscoverPage() {
+export default function ExplorePage() {
   const { user, isAdmin } = useAuth();
   const { data: leagues = [] } = useNavLeagues();
   const { data: myClaim } = useMyClaim(user?.id);
@@ -70,9 +70,9 @@ export default function DiscoverPage() {
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <SiteHeader />
       <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-1" : "pt-5"} pb-28`}>
-        <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Discover</h1>
+        <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Explore</h1>
 
-        <Section title="Explore">
+        <Section title="Around Swish">
           <Row href="/players" icon={icon(Users)} label="Players" detail="Find any player's stats, games and profile." />
           <Row href="/feed?view=news" icon={icon(Newspaper)} label="News" detail="Stories and weekend round-ups from the leagues." />
           <Row href="/media" icon={icon(Camera)} label="Media Spotlight" detail="Photos from the photographers who shoot our games." />
