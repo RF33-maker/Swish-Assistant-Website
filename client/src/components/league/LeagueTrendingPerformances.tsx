@@ -87,11 +87,13 @@ function PerfCard({
   perf,
   playerMeta,
   leagueName,
+  flat = false,
 }: {
   perf: PerfRow;
   playerMeta: TrendingData["playerMeta"];
   leagueName: string | undefined;
   brandColor: string;
+  flat?: boolean;
 }) {
   const [, setLocation] = useLocation();
   const meta = playerMeta[perf.player_id];
@@ -189,7 +191,9 @@ function PerfCard({
         onKeyDown={canViewProfile ? (e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); goToPlayer(); }
         } : undefined}
-        className={`group w-full text-left bg-transparent border border-[color:var(--ch-border)] rounded-[10px] transition-all px-3 pt-2.5 pb-2 focus:outline-none focus:ring-2 focus:ring-orange-400 ${canViewProfile ? "hover:shadow-md hover:border-orange-300 dark:hover:border-orange-500/50 cursor-pointer" : ""}`}
+        className={flat
+          ? `group w-full text-left bg-transparent py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 ${canViewProfile ? "cursor-pointer" : ""}`
+          : `group w-full text-left bg-transparent border border-[color:var(--ch-border)] rounded-[10px] transition-all px-3 pt-2.5 pb-2 focus:outline-none focus:ring-2 focus:ring-orange-400 ${canViewProfile ? "hover:shadow-md hover:border-orange-300 dark:hover:border-orange-500/50 cursor-pointer" : ""}`}
         data-testid="league-trending-perf-card"
       >
         {/* Top row: avatar + name + team — pr-9 leaves room for the share button */}
@@ -242,8 +246,8 @@ function PerfCard({
           </div>
         </div>
 
-        {/* Divider */}
-        <div className="border-t border-[color:var(--ch-border)] mb-2" />
+        {/* Divider (the boxed card only; the flat rows are split by the list's own lines) */}
+        {!flat && <div className="border-t border-[color:var(--ch-border)] mb-2" />}
 
         {/* Stats — full width, evenly spaced */}
         <div className="flex items-center justify-between">
@@ -263,9 +267,13 @@ function PerfCard({
 interface Props {
   leagueSlug: string;
   brandColor?: string;
+  /** Show only the best few lines (the app's overview shows 3). */
+  limit?: number;
+  /** Rows split by lines instead of a box round each performance. */
+  flat?: boolean;
 }
 
-export default function LeagueTrendingPerformances({ leagueSlug, brandColor }: Props) {
+export default function LeagueTrendingPerformances({ leagueSlug, brandColor, limit, flat = false }: Props) {
   const { data, isLoading } = useQuery<TrendingData>({
     queryKey: ["league", leagueSlug, "trending-performances"],
     staleTime: 5 * 60 * 1000,
@@ -298,7 +306,7 @@ export default function LeagueTrendingPerformances({ leagueSlug, brandColor }: P
     },
   });
 
-  const perfs = data?.perfs ?? [];
+  const perfs = (data?.perfs ?? []).slice(0, limit ?? undefined);
   const leagueNames = data?.leagueNames ?? {};
   const playerMeta = data?.playerMeta ?? {};
 
@@ -344,7 +352,7 @@ export default function LeagueTrendingPerformances({ leagueSlug, brandColor }: P
           How Swish Score works
         </a>
       </div>
-      <div className="flex flex-col gap-2">
+      <div className={flat ? "flex flex-col divide-y divide-[color:var(--ch-border)]" : "flex flex-col gap-2"}>
         {perfs.map((perf, index) => (
           <PerfCard
             key={`${perf.player_id}-${perf.game_key ?? perf.game_date}-${index}`}
@@ -352,6 +360,7 @@ export default function LeagueTrendingPerformances({ leagueSlug, brandColor }: P
             playerMeta={playerMeta}
             leagueName={leagueNames[perf.league_id]}
             brandColor={accentColor}
+            flat={flat}
           />
         ))}
       </div>

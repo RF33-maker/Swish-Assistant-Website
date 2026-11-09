@@ -4377,6 +4377,17 @@ export default function LeaguePage() {
             <nav className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide -mx-1" aria-label="League sections">
               {([
                   {
+                    key: 'overview', label: 'Overview', icon: LayoutDashboard, show: true,
+                    onClick: () => {
+                  setSelectedPlayerSlug(null);
+                  setSelectedTeamName(null);
+                  setActiveSection('overview');
+                  if (teamStatsData.length === 0) {
+                    fetchTeamStats();
+                  }
+                },
+                  },
+                  {
                     key: 'bracket', label: 'Bracket', icon: GitBranch, show: cupBracketRows.length > 0,
                     onClick: () => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('bracket'); },
                   },
@@ -4451,17 +4462,6 @@ export default function LeaguePage() {
                   if (allPlayerAverages.length === 0 && !isFetchingStatsRef.current) {
                     fetchAllPlayerAverages();
                   }
-                  if (teamStatsData.length === 0) {
-                    fetchTeamStats();
-                  }
-                },
-                  },
-                  {
-                    key: 'overview', label: 'Overview', icon: LayoutDashboard, show: true,
-                    onClick: () => {
-                  setSelectedPlayerSlug(null);
-                  setSelectedTeamName(null);
-                  setActiveSection('overview');
                   if (teamStatsData.length === 0) {
                     fetchTeamStats();
                   }
@@ -6496,12 +6496,28 @@ export default function LeaguePage() {
                   </Link>
                 )}
 
-                {/* Top Performances This Week */}
+                {/* The app dropped the games strip from the top, so its overview opens on the scores. */}
+                {isNativeApp && (league as any)?.league_id && (
+                  <GameResultsCarousel
+                    variant="list"
+                    leagueId={(league as any).league_id}
+                    slug={slug}
+                    onGameClick={handleCarouselGameClick}
+                    onSeeAll={() => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('schedule'); }}
+                    childLeagueIds={isParentLeague ? childCompetitions.map((c: any) => c.league_id) : undefined}
+                    childLeagueMap={isParentLeague ? childLeagueMap : undefined}
+                    brandColor={brandColorHex || brandColor}
+                  />
+                )}
+
+                {/* Top Performances This Week (the app shows the best three, as plain rows) */}
                 {slug && (
                   <div>
                     <LeagueTrendingPerformances
                       leagueSlug={slug}
                       brandColor={brandColorHex}
+                      limit={isNativeApp ? 3 : undefined}
+                      flat={isNativeApp}
                     />
                   </div>
                 )}
