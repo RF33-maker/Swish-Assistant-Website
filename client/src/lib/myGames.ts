@@ -48,5 +48,5 @@ export function useMyGames() {
     return !!key && leagueKeys.has(key);
   };
 
-  return { ready: !!user && isFetched && !!keyOf, hasFollows, isMine };
+  return { ready: !!user && isFetched && !!keyOf, hasFollows, isMine, isMyTeam };
 }

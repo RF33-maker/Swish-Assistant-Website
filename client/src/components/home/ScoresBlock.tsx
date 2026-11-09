@@ -14,9 +14,16 @@ import { useMyGames } from "@/lib/myGames";
  * games and hands off to /scores for the rest; the button always states the
  * total, so the cap is never silent. Upcoming picks across leagues within each
  * day, and days that don't fit still get a line saying what's on.
+ *
+ * The app keeps it short: a game of a team you follow (or your own, from a
+ * claim) comes first with a star by the team, then three more games from your
+ * leagues, then "See more" to the Scores tab.
  */
 
 const MAX_CARDS = 6;
+/** The app Home: your team's games pinned on top (at most this many), then a few more. */
+const APP_PINNED = 2;
+const APP_MORE = 3;
 type Tab = "live" | "upcoming" | "results";
 
 /** "3 games · SLB Championship, NBL Division One" */
@@ -28,13 +35,13 @@ function daySummary(games: ScoreGame[]): string {
 export default function ScoresBlock() {
   const { data, isLoading: scoresLoading } = useScores();
   const my = useMyGames();
-  // In the app, Home is yours: every game in the leagues (and teams) you
-  // follow, uncapped; the Scores tab has everything else. Without follows it
-  // falls back to the site's mix across leagues.
+  // In the app, Home is yours: games in the leagues (and teams) you follow;
+  // the Scores tab has everything else. Without follows it falls back to the
+  // site's mix across leagues.
   const mineOnly = isNativeApp && my.ready && my.hasFollows;
   const isLoading = scoresLoading || (isNativeApp && !!my.hasFollows && !my.ready);
   const keep = (g: ScoreGame) => !mineOnly || my.isMine(g);
-  const maxCards = mineOnly ? Infinity : MAX_CARDS;
+  const maxCards = MAX_CARDS;
 
   const live = (data?.live ?? []).filter(keep);
   const upcoming = (data?.upcoming.games ?? []).filter(keep);
@@ -54,6 +61,11 @@ export default function ScoresBlock() {
 
   const games = tab === "live" ? live : tab === "upcoming" ? upcoming : results;
   const kind = tab === "live" ? "live" : tab === "upcoming" ? "upcoming" : "result";
+
+  // The app's short list: your team's games first, then three more in order.
+  const playsForMe = (g: ScoreGame) => my.isMyTeam(g.home_team) || my.isMyTeam(g.away_team);
+  const pinned = isNativeApp ? games.filter(playsForMe).slice(0, APP_PINNED) : [];
+  const appGames = isNativeApp ? [...pinned, ...games.filter((g) => !pinned.includes(g)).slice(0, APP_MORE)] : [];
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: "live", label: "Live", count: live.length },
@@ -119,6 +131,14 @@ export default function ScoresBlock() {
               {tab === "live" && upcoming.length > 0 ? "Check the upcoming tab for the next tip-offs." : "The full scores page has every game."}
             </p>
           </div>
+        ) : isNativeApp ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {appGames.map((game, i) => (
+              <Reveal key={`${tab}-${game.game_key}`} delay={i * 60}>
+                <ScoreGameCard game={game} kind={kind} isStarred={my.isMyTeam} withDay={kind === "upcoming"} />
+              </Reveal>
+            ))}
+          </div>
         ) : tab === "upcoming" && upcomingDays.length > 0 ? (
           <UpcomingDays days={upcomingDays} max={maxCards} />
         ) : (
@@ -136,7 +156,7 @@ export default function ScoresBlock() {
         href="/scores"
         className="flex items-center justify-center gap-2 border-t border-[color:var(--ch-border)] py-3.5 text-sm font-semibold text-[color:var(--ch-accent)] hover:bg-[color:var(--ch-surface-2)] transition-colors"
       >
-        {mineOnly ? "Every league on the Scores tab" : total > 0 ? `See all ${total} games` : "See all scores"}
+        {isNativeApp ? "See more" : total > 0 ? `See all ${total} games` : "See all scores"}
         <ArrowRight className="w-4 h-4" />
       </Link>
     </section>
