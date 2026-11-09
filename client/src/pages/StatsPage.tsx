@@ -243,7 +243,7 @@ function Pager({ page, pages, rows, onPage, note }: { page: number; pages: numbe
   );
 }
 
-const thBase = "border-b border-[color:var(--ch-border-strong)] px-2.5 py-2 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap";
+const thBase = "border-b border-[color:var(--ch-border-strong)] py-2 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap";
 const stickyCell = "sticky left-0 z-[1] bg-[color:var(--ch-bg)] border-r border-[color:var(--ch-border-strong)]";
 
 function SkeletonRows() {
@@ -520,16 +520,16 @@ function sortLines(lines: StatLine[], col: Col, mode: Mode, ascending: boolean) 
 function HeaderRow({ first, cols, sortCol, ascending, go }: { first: string; cols: Col[]; sortCol: Col; ascending: boolean; go: Go }) {
   return (
     <tr>
-      <th className={`${thBase} ${stickyCell} z-[2] pl-4 text-left text-[color:var(--ch-muted)]`}>{first}</th>
+      <th className={`${thBase} ${stickyCell} z-[2] pl-4 pr-2 text-left text-[color:var(--ch-muted)]`}>{first}</th>
       {cols.map((c) => {
         const on = c.key === sortCol.key;
         return (
-          <th key={c.key} className={`${thBase} p-0 text-right ${on ? "bg-orange-500/[0.07] text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}`}>
+          <th key={c.key} className={`${thBase} !py-0 text-right ${on ? "bg-orange-500/[0.07] text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}`}>
             <button
               type="button"
               title={c.title}
               onClick={() => go(on ? { sort: c.key, dir: ascending ? "desc" : "asc" } : { sort: c.key })}
-              className="w-full px-2.5 py-2 text-right uppercase"
+              className="w-full px-2 py-2 text-right uppercase"
             >
               {c.label}
               {on && <span aria-hidden="true">{ascending ? " ▲" : " ▼"}</span>}
@@ -550,7 +550,7 @@ function NumberCells({ line, cols, sortCol, mode }: { line: StatLine; cols: Col[
         return (
           <td
             key={c.key}
-            className={`tabular-nums border-b border-[color:var(--ch-border)] px-2.5 py-2 text-right whitespace-nowrap ${
+            className={`tabular-nums border-b border-[color:var(--ch-border)] px-2 py-2 text-right whitespace-nowrap ${
               on ? "bg-orange-500/[0.07] font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text)]"
             }`}
           >
@@ -781,11 +781,11 @@ function LineupsTable({ competition, team, metric, isMyTeam, go }: {
             <table className="min-w-full border-separate border-spacing-0 text-[13px]">
               <thead>
                 <tr>
-                  <th className={`${thBase} ${stickyCell} z-[2] pl-4 text-left text-[color:var(--ch-muted)]`}>Lineup</th>
+                  <th className={`${thBase} ${stickyCell} z-[2] pl-4 pr-2 text-left text-[color:var(--ch-muted)]`}>Lineup</th>
                   {cols.map((c) => {
                     const on = c.key === sort;
                     return (
-                      <th key={c.key} title={c.title} className={`${thBase} text-right ${on ? "bg-orange-500/[0.07] text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}`}>
+                      <th key={c.key} title={c.title} className={`${thBase} px-2 text-right ${on ? "bg-orange-500/[0.07] text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}`}>
                         {c.label}
                       </th>
                     );
@@ -806,7 +806,7 @@ function LineupsTable({ competition, team, metric, isMyTeam, go }: {
                     {cols.map((c) => (
                       <td
                         key={c.key}
-                        className={`tabular-nums border-b border-[color:var(--ch-border)] px-2.5 py-2 text-right whitespace-nowrap text-[color:var(--ch-text)] ${
+                        className={`tabular-nums border-b border-[color:var(--ch-border)] px-2 py-2 text-right whitespace-nowrap text-[color:var(--ch-text)] ${
                           c.key === sort ? "bg-orange-500/[0.07] font-bold" : ""
                         }`}
                       >
