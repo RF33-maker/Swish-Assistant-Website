@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Search, Trophy } from "lucide-react";
 import { useGlobalSearch, type SearchSuggestion } from "@/hooks/useGlobalSearch";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -10,7 +10,7 @@ import { compactLogoUrl } from "@/lib/compactLogo";
  * straight to any player, team or league, using the same global search as
  * the site header.
  */
-export default function HomeSearch() {
+export default function HomeSearch({ leading }: { leading?: ReactNode } = {}) {
   const { query, setQuery, suggestions, handleSelect, handleSubmit } = useGlobalSearch();
   const [focused, setFocused] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -31,9 +31,10 @@ export default function HomeSearch() {
       <form
         onSubmit={handleSubmit}
         role="search"
-        className="ch-search-glow flex items-center gap-3 h-14 md:h-[60px] pl-5 pr-2 rounded-2xl bg-[color:var(--ch-surface)] border border-[color:var(--ch-border-strong)] shadow-[var(--ch-shadow)] focus-within:border-[color:var(--ch-accent)] focus-within:shadow-[0_0_0_4px_var(--ch-accent-soft)] transition-shadow"
+        className={`ch-search-glow flex items-center gap-3 h-14 md:h-[60px] pr-2 rounded-2xl bg-[color:var(--ch-surface)] border border-[color:var(--ch-border-strong)] shadow-[var(--ch-shadow)] focus-within:border-[color:var(--ch-accent)] focus-within:shadow-[0_0_0_4px_var(--ch-accent-soft)] transition-shadow ${leading ? "pl-2.5" : "pl-5"}`}
       >
-        <Search className="h-5 w-5 text-[color:var(--ch-muted)] shrink-0" aria-hidden="true" />
+        {/* The app puts its Search / Ask switch here, which carries the search icon. */}
+        {leading ?? <Search className="h-5 w-5 text-[color:var(--ch-muted)] shrink-0" aria-hidden="true" />}
         <label htmlFor="home-search" className="sr-only">Search for a player, team or league</label>
         <input
           id="home-search"

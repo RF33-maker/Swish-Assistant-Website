@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronDown, Globe, Mic, Plus, RotateCcw, Sparkles, Square, Target } from "lucide-react";
 import { isNativeApp } from "@/lib/nativeApp";
 import { scopeLabel as fullLabel, type AskScope } from "@/lib/askSwish";
@@ -50,9 +50,11 @@ interface Props {
   big?: boolean;
   /** Open the menus below the bar (when it sits mid-page) rather than above. */
   dropDown?: boolean;
+  /** Shown in place of the plus button, at the start of the bar. */
+  leading?: ReactNode;
 }
 
-export default function AskBar({ onSubmit, groups, autoFocus = true, big = false, dropDown = false }: Props) {
+export default function AskBar({ onSubmit, groups, autoFocus = true, big = false, dropDown = false, leading }: Props) {
   const id = useId();
   const { busy, stop, reset, turns, scope, setScope, clearScope, quota } = useAskSwish();
   const [draft, setDraft] = useState("");
@@ -178,6 +180,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
         }`}
       >
         {/* Plus: questions to try, and a fresh start. */}
+        {leading ? <div className="shrink-0 self-center pl-0.5">{leading}</div> : (
         <div className="relative shrink-0">
           <button
             ref={plusBtn}
@@ -213,6 +216,7 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
             </div>
           )}
         </div>
+        )}
 
         <label className={`min-w-0 flex-1 self-center ${expanded ? "order-first basis-full px-3 pt-1.5" : "px-1"}`}>
           <span className="sr-only">Ask Swish</span>

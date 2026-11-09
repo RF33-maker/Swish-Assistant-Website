@@ -26,7 +26,7 @@ import UpNextCard from "@/components/home/UpNextCard"
 import YourLeaguesSection from "@/components/home/YourLeaguesSection"
 import FeedHighlights from "@/components/home/FeedHighlights"
 import PhotographerSpotlight from "@/components/home/PhotographerSpotlight"
-import { HomeAsk, HomeModeToggle, useHomeMode } from "@/components/home/HomeModeToggle"
+import { HomeAsk, HomeModeSwitch, useHomeMode } from "@/components/home/HomeModeToggle"
 import { useFollows } from "@/lib/follows"
 import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
@@ -207,7 +207,6 @@ export default function LandingPage() {
       {/* The homepage has its own search below, so the header shows the
           logo instead; other pages keep the header search. */}
       <SiteHeader hideSearch />
-      {isNativeApp && <HomeModeToggle mode={mode} onChange={setMode} />}
 
       {/* Live scores ticker — website only: the app's Home is the user's own
           teams and leagues, and every league's scores live on the Scores tab. */}
@@ -216,7 +215,7 @@ export default function LandingPage() {
       {/* Content first (Bleacher Report / StatMuse): today's bar with
           search and league shortcuts, then the games and the week's top
           performances. */}
-      <HomeTodayBar />
+      <HomeTodayBar searchLeading={isNativeApp ? <HomeModeSwitch mode={mode} onChange={setMode} /> : undefined} />
 
       {/* The app is the user's own: their next game, who they follow, their
           leagues' tables and Feed come before everything else. */}

@@ -34,12 +34,14 @@ interface Props {
   /** Receives each finished answer (the scouting editor inserts it). */
   onAnswer?: (text: string) => void;
   autoFocus?: boolean;
+  /** Replaces the question box's plus button (the app Home puts its Search / Ask switch there). */
+  barLeading?: ReactNode;
 }
 
 const chip =
   "shrink-0 rounded-full border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-transparent px-3.5 py-2 text-[13px] leading-snug text-slate-700 dark:text-neutral-200 hover:border-orange-400 hover:text-orange-700 dark:hover:border-orange-500/60 dark:hover:text-orange-300 active:scale-[0.98] transition text-left";
 
-export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true }: Props) {
+export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true, barLeading }: Props) {
   const { user } = useAuth();
   const { turns, busy, ask, stop, reset, scope, surface, quota, onAnswer: answerRef } = useAskSwish();
   const allowance = quotaLine(quota);
@@ -67,7 +69,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
 
   const bar = (
     <>
-      <AskBar onSubmit={(t) => submit(t)} groups={groups} autoFocus={autoFocus} big={big} dropDown={!started} />
+      <AskBar onSubmit={(t) => submit(t)} groups={groups} autoFocus={autoFocus} big={big} dropDown={!started} leading={barLeading} />
       <p className="mt-1.5 px-2 flex items-center justify-between gap-2 text-[10.5px] leading-tight text-slate-400 dark:text-neutral-500">
         <span>Answers come from the site's own data. Check anything that matters against the page.</span>
         {allowance && <span className="shrink-0 tabular-nums">{allowance}</span>}

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Trophy } from "lucide-react";
 import { useScores } from "@/lib/scores";
@@ -14,7 +15,7 @@ import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
  * first. Today's date and a live-games badge, a search-first box
  * (StatMuse-style) and one-tap shortcuts to every league in the nav.
  */
-export default function HomeTodayBar() {
+export default function HomeTodayBar({ searchLeading }: { searchLeading?: ReactNode } = {}) {
   const { data: scores } = useScores();
   const { data: leagues = [] } = useNavLeagues();
   const liveCount = scores?.live.length ?? 0;
@@ -77,7 +78,7 @@ export default function HomeTodayBar() {
           top margin is the shelf the resting balls sit on, clear of the
           headline. */}
       <div data-story-search className="ch-search-in relative z-30 mt-10 md:mt-14 max-w-3xl mx-auto">
-        <HomeSearch />
+        <HomeSearch leading={searchLeading} />
       </div>
 
       {/* The app reaches leagues from Explore; its Home keeps the search clear. */}

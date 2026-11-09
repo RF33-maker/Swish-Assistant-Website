@@ -23,50 +23,57 @@ export function useHomeMode() {
     } catch {
       /* private mode: the choice just isn't remembered */
     }
-    window.scrollTo(0, 0);
   };
   return [mode, setMode] as const;
 }
 
 const seg = (on: boolean) =>
-  `inline-flex items-center gap-1.5 h-8 px-4 rounded-full text-[13px] font-semibold transition-colors ${
-    on ? "bg-orange-500 text-white shadow-sm" : "text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)]"
+  `h-8 w-8 rounded-full grid place-items-center transition-colors ${
+    on ? "bg-orange-500 text-white shadow-sm" : "text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
   }`;
 
 /**
- * The app Home's switch between searching the site and asking Swish. It sits
- * in the same place in both, at the top of Home, so it's always one tap back.
+ * The app Home's switch between searching the site and asking Swish: two
+ * icons that sit at the start of whichever bar is showing, so the bar itself
+ * says which mode you're in.
  */
-export function HomeModeToggle({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
+export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
+  // Switching swaps the whole screen under the finger, and iOS can deliver a
+  // second click to whatever now sits there (the Up next card). Swallow clicks
+  // for a moment after the switch so the tap only changes mode.
+  const pick = (m: HomeMode) => {
+    if (m === mode) return;
+    const swallow = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    window.addEventListener("click", swallow, true);
+    window.setTimeout(() => window.removeEventListener("click", swallow, true), 450);
+    window.setTimeout(() => onChange(m), 0);
+  };
   return (
-    <div className="flex justify-center px-5 pt-2 pb-1 shrink-0">
-      <div role="tablist" aria-label="Search or ask" className="inline-flex p-1 rounded-full bg-[color:var(--ch-surface)] border border-[color:var(--ch-border)]">
-        <button type="button" role="tab" aria-selected={mode === "search"} onClick={() => onChange("search")} className={seg(mode === "search")} data-testid="home-mode-search">
-          <Search className="h-3.5 w-3.5" aria-hidden="true" />
-          Search
-        </button>
-        <button type="button" role="tab" aria-selected={mode === "ask"} onClick={() => onChange("ask")} className={seg(mode === "ask")} data-testid="home-mode-ask">
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          Ask Swish
-        </button>
-      </div>
+    <div role="tablist" aria-label="Search or ask" className="shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 dark:bg-white/10">
+      <button type="button" role="tab" aria-selected={mode === "search"} aria-label="Search" onClick={() => pick("search")} className={seg(mode === "search")} data-testid="home-mode-search">
+        <Search className="h-4 w-4" aria-hidden="true" />
+      </button>
+      <button type="button" role="tab" aria-selected={mode === "ask"} aria-label="Ask Swish" onClick={() => pick("ask")} className={seg(mode === "ask")} data-testid="home-mode-ask">
+        <Sparkles className="h-4 w-4" aria-hidden="true" />
+      </button>
     </div>
   );
 }
 
 /**
- * Home in Ask Swish mode: the switch, then the Ask tab's own panel filling
- * the screen down to the tab bar. It shares the Ask tab's conversation.
+ * Home in Ask Swish mode: the Ask tab's own panel filling the screen down to
+ * the tab bar, with the switch at the start of its question box. It shares
+ * the Ask tab's conversation.
  */
 export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
   useAskScope(null, "page");
   return (
-    <main className="ask-page-main flex flex-col">
-      <HomeModeToggle mode={mode} onChange={onChange} />
-      <div className="flex-1 min-h-0">
-        {/* No keyboard on arrival, so the questions to try stay in view. */}
-        <AskSwishPanel size="page" autoFocus={false} />
-      </div>
+    <main className="ask-page-main">
+      {/* No keyboard on arrival, so the questions to try stay in view. */}
+      <AskSwishPanel size="page" autoFocus={false} barLeading={<HomeModeSwitch mode={mode} onChange={onChange} />} />
     </main>
   );
 }
