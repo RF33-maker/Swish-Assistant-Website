@@ -36,7 +36,9 @@ interface Props {
   autoFocus?: boolean;
   /** Replaces the question box's plus button (the app Home puts its Search / Ask switch there). */
   barLeading?: ReactNode;
-  /** Runs the orange beam along the question box (the app Home's Ask mode). */
+  /** Runs the orange beam along the question box (the app Home's Ask mode).
+   *  The app Home also morphs its search bar into this box, so the box skips
+   *  the welcome's fade-in: it's already on screen. */
   barBeam?: boolean;
 }
 
@@ -138,7 +140,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
             {turns.map((t) => <Turn key={t.id} turn={t} big={big} onPick={submit} busy={busy} />)}
           </div>
         ) : (
-          <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} />
+          <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} barStill={barBeam} />
         )}
         {wantsSignIn && !user && (
           <div className={`mx-4 mb-4 rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3.5 text-sm ${big ? "max-w-2xl md:mx-auto" : ""}`}>
@@ -164,7 +166,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
 }
 
 /** The greeting, word by word, and questions to try. */
-function Welcome({ groups, label, big, onPick, bar }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void; bar: ReactNode }) {
+function Welcome({ groups, label, big, onPick, bar, barStill = false }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void; bar: ReactNode; barStill?: boolean }) {
   const { name, part } = useGreeting();
   const hello = `Good ${part}${name ? `, ${name}` : ""}.`;
   const ask = label ? "What do you want to know?" : "What shall we look into?";
@@ -198,7 +200,11 @@ function Welcome({ groups, label, big, onPick, bar }: { groups: { label: string;
       </div>
 
       {/* The bar sits in the middle until the first question. */}
-      <div className="ask-word relative z-20 px-3 pb-6" style={{ animationDelay: `${220 + n * 70}ms` }}>{bar}</div>
+      {barStill ? (
+        <div className="relative z-20 px-3 pb-6">{bar}</div>
+      ) : (
+        <div className="ask-word relative z-20 px-3 pb-6" style={{ animationDelay: `${220 + n * 70}ms` }}>{bar}</div>
+      )}
 
       {groups.length > 0 && (
         <div className="ask-word pb-3 space-y-3.5" style={{ animationDelay: `${300 + n * 70}ms` }}>

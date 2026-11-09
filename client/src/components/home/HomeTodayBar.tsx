@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { takeSkipEntrance } from "@/components/home/HomeModeToggle";
 import { Link } from "wouter";
 import { ArrowRight, Trophy } from "lucide-react";
 import { useScores } from "@/lib/scores";
@@ -21,12 +22,14 @@ export default function HomeTodayBar({ searchLeading }: { searchLeading?: ReactN
   const liveCount = scores?.live.length ?? 0;
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const greeting = useGreeting();
+  // Back from Ask Swish: the bar has already glided into place, so nothing replays its entrance.
+  const [still] = useState(takeSkipEntrance);
   const game = isNativeApp ? greeting.gameday : null;
   const live = !!game && !!scores?.live.some((g) => g.game_key === game.game_key);
   const opponent = game && greeting.team ? (isSameTeam(game.home_team, greeting.team) ? game.away_team : game.home_team) : null;
 
   return (
-    <div data-story="top" className={`relative w-full max-w-7xl mx-auto px-5 md:px-8 ${isNativeApp ? "pt-1" : "pt-6 md:pt-9"} pb-6 md:pb-8`}>
+    <div data-story="top" className={`${still ? "home-still " : ""}relative w-full max-w-7xl mx-auto px-5 md:px-8 ${isNativeApp ? "pt-1" : "pt-6 md:pt-9"} pb-6 md:pb-8`}>
 
       <div className="ch-rise flex items-center justify-center gap-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-muted)]">
         <span>{today}</span>

@@ -321,6 +321,8 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
           theme="dark"
           duration={3.1}
           borderRadius={26}
+          // The app Home's switch morphs the search bar into this one.
+          style={{ viewTransitionName: "home-bar" }}
         >
           {formEl}
         </BorderBeam>

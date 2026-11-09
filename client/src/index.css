@@ -1382,3 +1382,31 @@ html.dark .app-intro-word-text {
   .media-strip-track { animation: none; }
 }
 .media-lightbox img { -webkit-user-drag: none; user-select: none; }
+
+/* App Home's Search / Ask switch (HomeModeSwitch): the bar and the switch
+   glide from one layout to the other while the rest of the page crossfades.
+   Old and new root fade together, so what's the same in both (header, tab
+   bar) holds still. */
+::view-transition-group(home-bar),
+::view-transition-group(home-switch) {
+  animation-duration: 520ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(home-bar),
+::view-transition-new(home-bar) {
+  animation-duration: 520ms;
+  height: 100%;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+html.native-app.home-switching .app-tab-bar {
+  background: rgba(255, 255, 255, 0.97);
+}
+html.native-app.dark.home-switching .app-tab-bar {
+  background: rgba(22, 22, 28, 0.97);
+}
+/* Home back from Ask Swish: the header is already there, no entrance replay. */
+.sa-pro .home-still .ch-rise, .sa-pro .home-still .ch-search-in { animation: none; }

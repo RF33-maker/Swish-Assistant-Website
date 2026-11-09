@@ -31,6 +31,7 @@ export default function HomeSearch({ leading }: { leading?: ReactNode } = {}) {
       <form
         onSubmit={handleSubmit}
         role="search"
+        style={leading ? { viewTransitionName: "home-bar" } : undefined}
         className={`ch-search-glow flex items-center gap-3 h-14 md:h-[60px] pr-2 rounded-2xl bg-[color:var(--ch-surface)] border border-[color:var(--ch-border-strong)] shadow-[var(--ch-shadow)] focus-within:border-[color:var(--ch-accent)] focus-within:shadow-[0_0_0_4px_var(--ch-accent-soft)] transition-shadow ${leading ? "pl-2.5" : "pl-5"}`}
       >
         {/* The app puts its Search / Ask switch here, which carries the search icon. */}

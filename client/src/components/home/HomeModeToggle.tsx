@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { Search, Sparkles } from "lucide-react";
 import AskSwishPanel from "@/components/ask-swish/AskSwishPanel";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
@@ -27,6 +28,16 @@ export function useHomeMode() {
   return [mode, setMode] as const;
 }
 
+// Set by the switch when it brings Search back, so Home's header arrives
+// already in place instead of replaying its entrance after the bar has glided
+// home. Read once by the header as it mounts.
+let skipEntrance = false;
+export function takeSkipEntrance() {
+  const skip = skipEntrance;
+  skipEntrance = false;
+  return skip;
+}
+
 const seg = (on: boolean) =>
   `h-8 w-8 rounded-full grid place-items-center transition-colors ${
     on ? "bg-orange-500 text-white shadow-sm" : "text-slate-500 hover:text-slate-900 dark:text-neutral-400 dark:hover:text-white"
@@ -49,10 +60,25 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
     };
     window.addEventListener("click", swallow, true);
     window.setTimeout(() => window.removeEventListener("click", swallow, true), 450);
-    window.setTimeout(() => onChange(m), 0);
+    skipEntrance = m === "search";
+    // Where the browser can, the swap is one smooth move: the bar (named
+    // home-bar) glides to where the other mode puts it, the switch rides
+    // along, and the rest of Home crossfades (styles in index.css).
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if ("startViewTransition" in document && !calm) {
+      // The frosted tab bar's blur isn't kept in the transition's snapshots,
+      // so it goes solid for the moment the page crossfades behind it.
+      const root = document.documentElement;
+      root.classList.add("home-switching");
+      document
+        .startViewTransition(() => flushSync(() => onChange(m)))
+        .finished.finally(() => root.classList.remove("home-switching"));
+    } else {
+      window.setTimeout(() => onChange(m), 0);
+    }
   };
   return (
-    <div role="tablist" aria-label="Search or ask" className="shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 dark:bg-white/10">
+    <div role="tablist" aria-label="Search or ask" style={{ viewTransitionName: "home-switch" }} className="shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 dark:bg-white/10">
       <button type="button" role="tab" aria-selected={mode === "search"} aria-label="Search" onClick={() => pick("search")} className={seg(mode === "search")} data-testid="home-mode-search">
         <Search className="h-4 w-4" aria-hidden="true" />
       </button>
