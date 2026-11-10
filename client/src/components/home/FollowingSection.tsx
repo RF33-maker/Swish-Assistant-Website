@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { followHref, useFollows, type Follow } from "@/lib/follows";
@@ -14,22 +14,19 @@ import { clubDisplayName, clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
 
 /**
- * The app's Home starts with the people who opened it: a plain list of the
- * player's own latest game (when they've claimed a profile), then every team
- * and player they follow. Each row shows what matters now (a last stat line,
- * a live score, the next tip-off) and opens in place into a quick look, with
- * a way through to the full profile or team page.
+ * The app's Home starts with the people who opened it: a row of faces, your
+ * own profile first (when you've claimed one), then every team and player you
+ * follow, each with the one number that matters now (last game's points, a
+ * live score, the next tip-off). A red ring means live, an orange one a game
+ * you haven't looked at yet. Tap a face and its quick look opens underneath,
+ * with a way through to the full profile or team page.
  */
-
-/** Rows shown before "Show all". */
-const FIRST_ROWS = 5;
 
 const fmt = (opts: Intl.DateTimeFormatOptions) => {
   const f = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...opts });
   return (iso: string) => f.format(new Date(iso));
 };
 /** Match times are UK wall-clock stored as UTC, so they're formatted as UTC. */
-const shortDate = fmt({ day: "numeric", month: "short" });
 const dayDate = fmt({ weekday: "short", day: "numeric", month: "short" });
 const weekday = fmt({ weekday: "short" });
 
@@ -82,6 +79,8 @@ interface PlayerLook {
   reb: number;
   ast: number;
   min: number;
+  team: string | null;
+  position: string | null;
   /** Made and attempted: field goals, threes, free throws. */
   shooting: { fg: [number, number]; three: [number, number]; ft: [number, number] };
   season: { games: number; pts: number; reb: number; ast: number };
@@ -96,7 +95,7 @@ function usePlayerLook(playerIds: string[]) {
     queryFn: async (): Promise<PlayerLook | null> => {
       const { data: rows } = await supabase
         .from("player_stats")
-        .select("game_key, team_name, sminutes, spoints, sreboundstotal, sassists, sfieldgoalsmade, sfieldgoalsattempted, sthreepointersmade, sthreepointersattempted, sfreethrowsmade, sfreethrowsattempted")
+        .select("game_key, team_name, sminutes, spoints, sreboundstotal, sassists, sfieldgoalsmade, sfieldgoalsattempted, sthreepointersmade, sthreepointersattempted, sfreethrowsmade, sfreethrowsattempted, playingposition")
         .in("player_id", playerIds)
         .order("created_at", { ascending: false })
         .limit(60);
@@ -145,6 +144,8 @@ function usePlayerLook(playerIds: string[]) {
         reb: latest.sreboundstotal ?? 0,
         ast: latest.sassists ?? 0,
         min: Math.round(secondsOf(latest.sminutes) / 60),
+        team: own || null,
+        position: latest.playingposition ? String(latest.playingposition) : null,
         shooting: {
           fg: [latest.sfieldgoalsmade ?? 0, latest.sfieldgoalsattempted ?? 0],
           three: [latest.sthreepointersmade ?? 0, latest.sthreepointersattempted ?? 0],
@@ -199,12 +200,12 @@ interface TeamLook {
 const isOurs = (follow: Follow, team: string) => team === follow.label || clubSlug(team) === follow.key || isSameTeam(team, follow.label);
 
 /** A followed team's table spot, form, last result with its top scorers, and next game, in the competition it was followed in. */
-function useTeamLook(follow: Follow) {
+function useTeamLook(follow: Follow | null) {
   const client = useQueryClient();
-  const leagueId = follow.league_id;
+  const leagueId = follow?.league_id ?? null;
   return useQuery({
-    queryKey: ["following-team-look", follow.key, leagueId],
-    enabled: !!leagueId,
+    queryKey: ["following-team-look", follow?.key, leagueId],
+    enabled: !!follow && !!leagueId,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<TeamLook> => {
       const lid = leagueId!;
@@ -213,7 +214,7 @@ function useTeamLook(follow: Follow) {
         client.fetchQuery({ queryKey: ["league-results", lid], queryFn: () => loadLeagueResults([lid]), staleTime: 5 * 60 * 1000 }),
         supabase.from("game_schedule").select("game_key, matchtime, hometeam, awayteam").eq("league_id", lid).order("matchtime", { ascending: true }).limit(1000),
       ]);
-      const ours = (team: string) => isOurs(follow, team);
+      const ours = (team: string) => isOurs(follow!, team);
 
       const table = results.tables.find((t) => t.rows.some((r) => ours(r.team)));
       const at = table ? table.rows.findIndex((r) => ours(r.team)) : -1;
@@ -271,13 +272,18 @@ function scoresGame(matches: (team: string) => boolean, scores: ScoresPayload | 
   return next ? { game: next, live: false } : null;
 }
 
-/* ---------------------------------------------------------------- the rows */
+/* ----------------------------------------------------------- shared pieces */
 
 const label = "text-[11px] font-semibold uppercase tracking-[0.12em] text-[color:var(--ch-muted)]";
 const primaryButton = "flex-1 h-11 rounded-full bg-[color:var(--ch-text)] text-[color:var(--ch-bg)] flex items-center justify-center text-[14px] font-semibold";
 const secondaryButton = "flex-1 h-11 rounded-full border border-[color:var(--ch-border-strong)] text-[color:var(--ch-text)] flex items-center justify-center text-[14px] font-semibold";
 
 const vsOrAt = (home: boolean | null) => (home === false ? "at" : "vs");
+
+const POSITIONS: Record<string, string> = {
+  G: "Guard", F: "Forward", C: "Centre", PG: "Point guard", SG: "Shooting guard",
+  SF: "Small forward", PF: "Power forward", "G/F": "Guard/forward", "F/C": "Forward/centre",
+};
 
 function ResultText({ result, home, opponent }: { result: Result | null; home: boolean | null; opponent: string | null }) {
   return (
@@ -293,79 +299,10 @@ function ResultText({ result, home, opponent }: { result: Result | null; home: b
   );
 }
 
-function lastLine(look: PlayerLook | null | undefined, loading: boolean): ReactNode {
-  if (loading) return "Loading last game…";
-  if (!look) return "No games yet this season";
-  return (
-    <>
-      <ResultText result={look.result} home={look.home} opponent={look.opponent} />
-      {look.date && ` · ${shortDate(look.date)}`}
-    </>
-  );
-}
-
-/** Points, rebounds and assists, numbers first. */
-function MiniLine({ look }: { look: PlayerLook }) {
-  return (
-    <span className="shrink-0">
-      <span className="sr-only">{look.pts} points, {look.reb} rebounds, {look.ast} assists</span>
-      <span aria-hidden="true" className="grid grid-cols-3 w-[84px] gap-y-1 text-center">
-        {[look.pts, look.reb, look.ast].map((n, i) => (
-          <span key={i} className="tabular-nums text-[17px] font-semibold leading-none text-[color:var(--ch-text)]">{n}</span>
-        ))}
-        {["PTS", "REB", "AST"].map((l) => (
-          <span key={l} className="text-[10px] font-semibold tracking-[0.06em] text-[color:var(--ch-muted)]">{l}</span>
-        ))}
-      </span>
-    </span>
-  );
-}
-
-/** One row: a button that opens its quick look underneath. */
-function QuickRow({ id, open, onToggle, image, title, accent, detail, aside, children }: {
-  id: string;
-  open: boolean;
-  onToggle: () => void;
-  image: ReactNode;
-  title: string;
-  accent?: boolean;
-  detail: ReactNode;
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  const panelId = `following-${id}`;
-  return (
-    <li className="border-b border-[color:var(--ch-border)] last:border-b-0">
-      <button type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggle} className="w-full flex items-center gap-3 py-3.5 text-left">
-        <span className="h-11 w-11 shrink-0 flex items-center justify-center">{image}</span>
-        <span className="min-w-0 flex-1 flex flex-col gap-0.5">
-          <span className={`text-[15px] font-bold leading-tight ${accent ? "text-[color:var(--ch-accent)]" : "text-[color:var(--ch-text)]"}`}>{title}</span>
-          <span className="text-[13px] leading-snug text-[color:var(--ch-text-2)]">{detail}</span>
-        </span>
-        {aside}
-        <ChevronDown className={`h-4 w-4 shrink-0 text-[color:var(--ch-muted)] transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-      </button>
-      {open && <div id={panelId} className="following-open pb-4 pl-14">{children}</div>}
-    </li>
-  );
-}
-
-const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
-
-function Face({ url, name, ring }: { url: string | null | undefined; name: string; ring?: boolean }) {
-  return (
-    <span className={`h-11 w-11 overflow-hidden rounded-full bg-[color:var(--ch-surface-3)] flex items-center justify-center ${ring ? "ring-2 ring-[color:var(--ch-accent)] ring-offset-2 ring-offset-[color:var(--ch-bg)]" : ""}`}>
-      {url
-        ? <img src={url} alt="" className="h-full w-full object-cover object-top" />
-        : <span className="text-sm font-bold text-[color:var(--ch-text-2)]">{initials(name)}</span>}
-    </span>
-  );
-}
-
 function Stat({ n, unit }: { n: ReactNode; unit: string }) {
   return (
     <span className="flex flex-col gap-1">
-      <span className="tabular-nums text-[20px] font-semibold leading-none text-[color:var(--ch-text)]">{n}</span>
+      <span className="tabular-nums text-[24px] font-semibold leading-none text-[color:var(--ch-text)]">{n}</span>
       <span className="text-[11px] font-semibold tracking-[0.08em] text-[color:var(--ch-muted)]">{unit}</span>
     </span>
   );
@@ -385,20 +322,164 @@ function NextGame({ date, opponent, home, live }: { date: string; opponent: stri
   );
 }
 
-/** A player's quick look: the rest of the last game's line (the row shows the result and points, rebounds, assists), the season so far, and the way to their profile. */
-function PlayerPanel({ look, loading, profileHref, profileLabel, next }: { look: PlayerLook | null | undefined; loading: boolean; profileHref: string; profileLabel: string; next?: ReactNode }) {
+const initials = (name: string) => name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+
+/* --------------------------------------------------------------- the items */
+
+/** Who's on the rail: your own profile, then teams, then players. */
+type Item =
+  | { id: string; kind: "you"; playerId: string; name: string; team: string | null }
+  | { id: string; kind: "team"; follow: Follow }
+  | { id: string; kind: "player"; follow: Follow };
+
+/** The latest game we've seen in each face's quick look, so a new one can be marked. */
+const SEEN_KEY = "swish-following-seen";
+function readSeen(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEEN_KEY) || "{}");
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/** A game counts as new for a week after it's played, until its quick look has been opened. */
+const NEW_FOR_MS = 7 * 86_400_000;
+const isFresh = (date: string | null | undefined) => !!date && ukNowMs() - Date.parse(date) < NEW_FOR_MS;
+
+/** Everything one face needs, from the same cached queries its quick look uses. */
+function useItemData(item: Item, scores: ScoresPayload | undefined) {
+  const youIds = usePlayerIdentity(item.kind === "you" ? item.playerId : undefined).data ?? [];
+  const playerIds = item.kind === "you" ? youIds : item.kind === "player" ? item.follow.player_ids : [];
+  const player = usePlayerLook(playerIds);
+  const photo = usePlayerPhoto(item.kind === "you" || (item.kind === "player" && !item.follow.image_url) ? playerIds : []).data;
+  const team = useTeamLook(item.kind === "team" ? item.follow : null);
+
+  let live: ScoreGame | null = null;
+  let next: { gameKey: string; date: string; opponent: string; home: boolean } | null = null;
+  const teamName = item.kind === "you" ? item.team : null;
+  const matches = item.kind === "team" ? (t: string) => isOurs(item.follow, t) : teamName ? (t: string) => isSameTeam(t, teamName) : null;
+  if (matches) {
+    const found = scoresGame(matches, scores);
+    if (found?.live) live = found.game;
+    else if (found) {
+      const home = matches(found.game.home_team);
+      next = { gameKey: found.game.game_key, date: found.game.match_time, home, opponent: home ? found.game.away_team : found.game.home_team };
+    }
+    // This week's scores know about cup games too; the competition's schedule covers later dates.
+    if (!live && !next && item.kind === "team") next = team.data?.next ?? null;
+  }
+
+  const latest = item.kind === "team"
+    ? team.data?.last ? { key: team.data.last.gameKey, date: team.data.last.date } : null
+    : player.data ? { key: player.data.gameKey, date: player.data.date } : null;
+
+  return {
+    player: player.data,
+    team: team.data,
+    loading: item.kind === "team" ? team.isLoading : player.isLoading || (item.kind === "you" && youIds.length === 0),
+    photo: item.kind === "player" ? item.follow.image_url ?? photo : photo,
+    live,
+    next,
+    latest,
+  };
+}
+
+type ItemData = ReturnType<typeof useItemData>;
+
+const itemName = (item: Item) => (item.kind === "you" ? "You" : item.kind === "team" ? clubDisplayName(item.follow.label) : item.follow.label);
+
+/** One face on the rail: photo or crest, name, and the one number that matters now. */
+function RailFace({ item, data, selected, isNew, onSelect, buttonRef }: {
+  item: Item;
+  data: ItemData;
+  selected: boolean;
+  isNew: boolean;
+  onSelect: () => void;
+  buttonRef: (el: HTMLButtonElement | null) => void;
+}) {
+  const { player, team, live, next } = data;
+  // Live beats everything; then the one you have open; then something new.
+  const ring = live
+    ? "ring-2 ring-red-500 ring-offset-2 ring-offset-[color:var(--ch-bg)]"
+    : selected
+      ? "ring-2 ring-[color:var(--ch-text)] ring-offset-2 ring-offset-[color:var(--ch-bg)]"
+      : isNew
+        ? "ring-2 ring-[color:var(--ch-accent)] ring-offset-2 ring-offset-[color:var(--ch-bg)]"
+        : "ring-1 ring-[color:var(--ch-border-strong)]";
+
+  let caption: ReactNode = null;
+  if (live) {
+    const home = item.kind === "team" ? isOurs(item.follow, live.home_team) : item.kind === "you" && !!item.team && isSameTeam(live.home_team, item.team);
+    caption = (
+      <span className="text-red-600 dark:text-red-400">
+        {home ? `${live.home_score ?? 0}–${live.away_score ?? 0}` : `${live.away_score ?? 0}–${live.home_score ?? 0}`}
+      </span>
+    );
+  } else if (item.kind === "team") {
+    caption = next
+      ? `${tipDay(next.date)} ${formatTipOff(next.date)}`
+      : team?.last
+        ? <span className={team.last.result.won ? "text-[color:var(--ch-win)]" : "text-[color:var(--ch-loss)]"}>{team.last.result.won ? "W" : "L"} {team.last.result.ours}–{team.last.result.theirs}</span>
+        : null;
+  } else if (player) {
+    caption = `${player.pts} pts`;
+  }
+
+  const name = itemName(item);
   return (
-    <div className="flex flex-col gap-3">
+    <button
+      ref={buttonRef}
+      type="button"
+      aria-expanded={selected}
+      aria-controls="following-quick-look"
+      onClick={onSelect}
+      className="w-[76px] shrink-0 snap-start flex flex-col items-center gap-2 pt-1"
+    >
+      <span className={`h-[60px] w-[60px] overflow-hidden rounded-full flex items-center justify-center ${item.kind === "team" ? "bg-white" : "bg-[color:var(--ch-surface-3)]"} ${ring}`}>
+        {item.kind === "team" ? (
+          <TeamLogo teamName={item.follow.label} leagueId={item.follow.league_id ?? ""} size={40} />
+        ) : data.photo ? (
+          <img src={data.photo} alt="" className="h-full w-full object-cover object-top" />
+        ) : (
+          <span className="text-base font-bold text-[color:var(--ch-text-2)]">{initials(item.kind === "you" ? item.name : item.follow.label)}</span>
+        )}
+      </span>
+      <span className="flex flex-col items-center gap-0.5 text-center">
+        <span className={`text-[12px] leading-tight ${selected ? "font-bold text-[color:var(--ch-text)]" : "font-semibold text-[color:var(--ch-text-2)]"}`}>{name}</span>
+        {caption && (
+          <span className={`tabular-nums text-[11px] leading-tight ${isNew && !selected && !live ? "text-[color:var(--ch-accent)]" : "text-[color:var(--ch-text-2)]"}`}>{caption}</span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+/** A player's quick look: the last game in full, the season so far, and the way to their profile. */
+function PlayerBody({ look, loading, profileHref, profileLabel, next }: { look: PlayerLook | null | undefined; loading: boolean; profileHref: string; profileLabel: string; next?: ReactNode }) {
+  return (
+    <>
       {look ? (
         <>
-          <div className="grid grid-cols-4 gap-2">
-            <Stat n={look.min} unit="MIN" />
-            <Stat n={`${look.shooting.fg[0]}/${look.shooting.fg[1]}`} unit="FG" />
-            <Stat n={`${look.shooting.three[0]}/${look.shooting.three[1]}`} unit="3PT" />
-            <Stat n={`${look.shooting.ft[0]}/${look.shooting.ft[1]}`} unit="FT" />
+          <div>
+            <div className={label}>Last game{look.date ? ` · ${dayDate(look.date)}` : ""}</div>
+            <div className="mt-1 text-[15px] font-semibold text-[color:var(--ch-text)]">
+              <ResultText result={look.result} home={look.home} opponent={look.opponent} />
+            </div>
           </div>
+          <div className="grid grid-cols-4 gap-2">
+            <Stat n={look.pts} unit="PTS" />
+            <Stat n={look.reb} unit="REB" />
+            <Stat n={look.ast} unit="AST" />
+            <Stat n={look.min} unit="MIN" />
+          </div>
+          <p className="text-[13px] text-[color:var(--ch-text-2)]">
+            FG <span className="tabular-nums text-[color:var(--ch-text)]">{look.shooting.fg[0]}/{look.shooting.fg[1]}</span> ·{" "}
+            3PT <span className="tabular-nums text-[color:var(--ch-text)]">{look.shooting.three[0]}/{look.shooting.three[1]}</span> ·{" "}
+            FT <span className="tabular-nums text-[color:var(--ch-text)]">{look.shooting.ft[0]}/{look.shooting.ft[1]}</span>
+          </p>
           {look.season.games > 1 && (
-            <p className="text-[13px] text-[color:var(--ch-text-2)]">
+            <p className="-mt-1.5 text-[13px] text-[color:var(--ch-text-2)]">
               Season <span className="tabular-nums text-[color:var(--ch-text)]">{look.season.pts.toFixed(1)}</span> pts ·{" "}
               <span className="tabular-nums text-[color:var(--ch-text)]">{look.season.reb.toFixed(1)}</span> reb ·{" "}
               <span className="tabular-nums text-[color:var(--ch-text)]">{look.season.ast.toFixed(1)}</span> ast in {look.season.games} games
@@ -413,99 +494,14 @@ function PlayerPanel({ look, loading, profileHref, profileLabel, next }: { look:
         <Link href={profileHref} className={primaryButton}>{profileLabel}</Link>
         {look && <Link href={`/game/${encodeURIComponent(look.gameKey)}`} className={secondaryButton}>Box score</Link>}
       </div>
-    </div>
+    </>
   );
 }
 
-interface RowProps { open: boolean; onToggle: () => void }
-
-function YouRow({ playerId, name, team, scores, ...row }: RowProps & { playerId: string; name: string; team: string | null; scores: ScoresPayload | undefined }) {
-  const { data: ids = [] } = usePlayerIdentity(playerId);
-  const { data: look, isLoading } = usePlayerLook(ids);
-  const { data: photo } = usePlayerPhoto(ids);
-  const loading = isLoading || ids.length === 0;
-  const found = team ? scoresGame((t) => isSameTeam(t, team), scores) : null;
-  const next = found && (
-    <NextGame
-      date={found.game.match_time}
-      home={isSameTeam(found.game.home_team, team!)}
-      opponent={isSameTeam(found.game.home_team, team!) ? found.game.away_team : found.game.home_team}
-      live={found.live ? liveLabel(found.game.status) : undefined}
-    />
-  );
-  return (
-    <QuickRow
-      id="you"
-      {...row}
-      image={<Face url={photo} name={name} />}
-      title="Your last game"
-      accent
-      detail={lastLine(look, loading)}
-      aside={look ? <MiniLine look={look} /> : undefined}
-    >
-      <PlayerPanel look={look} loading={loading} profileHref={`/player/${playerId}`} profileLabel="Your profile" next={next} />
-    </QuickRow>
-  );
-}
-
-function PlayerRow({ follow, ...row }: RowProps & { follow: Follow }) {
-  const { data: look, isLoading } = usePlayerLook(follow.player_ids);
-  // Follows keep the photo the player had when followed; look one up if they had none.
-  const { data: photo } = usePlayerPhoto(follow.image_url ? [] : follow.player_ids);
-  return (
-    <QuickRow
-      id={follow.id}
-      {...row}
-      image={<Face url={follow.image_url ?? photo} name={follow.label} />}
-      title={follow.label}
-      detail={lastLine(look, isLoading)}
-      aside={look ? <MiniLine look={look} /> : undefined}
-    >
-      <PlayerPanel look={look} loading={isLoading} profileHref={followHref(follow)} profileLabel="Open profile" />
-    </QuickRow>
-  );
-}
-
-function TeamRow({ follow, scores, ...row }: RowProps & { follow: Follow; scores: ScoresPayload | undefined }) {
-  const { data: look, isLoading } = useTeamLook(follow);
-  const ours = (t: string) => isOurs(follow, t);
-  const found = scoresGame(ours, scores);
-  const live = found?.live ? found.game : null;
-  const liveHome = live ? ours(live.home_team) : false;
-  // This week's scores know about cup games too; the competition's schedule covers later dates.
-  const next = !live && found
-    ? { gameKey: found.game.game_key, date: found.game.match_time, home: ours(found.game.home_team), opponent: ours(found.game.home_team) ? found.game.away_team : found.game.home_team }
-    : look?.next ?? null;
-  const facing = live ? { home: liveHome, opponent: liveHome ? live.away_team : live.home_team } : next;
-  const standing = look?.standing;
-
-  const detail = isLoading
-    ? "Loading…"
-    : [
-        facing && `${vsOrAt(facing.home)} ${clubDisplayName(facing.opponent)}`,
-        !facing && look?.last && `${vsOrAt(look.last.home)} ${clubDisplayName(look.last.opponent)}`,
-        standing && `${ordinal(standing.rank)}${standing.pool ? ` in ${standing.pool}` : ""}, ${standing.w}–${standing.l}`,
-      ].filter(Boolean).join(" · ") || (follow.subtitle ? withoutSeason(follow.subtitle) : "No games yet");
-
-  const asideTop = "text-[11px] font-bold uppercase tracking-[0.1em]";
-  const asideNumber = "tabular-nums text-[17px] font-semibold leading-none text-[color:var(--ch-text)]";
-  const aside = live ? (
-    <span className="shrink-0 flex flex-col items-end gap-1">
-      <span className={`${asideTop} text-red-600 dark:text-red-400`}>{liveLabel(live.status)}</span>
-      <span className={asideNumber}>{liveHome ? `${live.home_score ?? 0}–${live.away_score ?? 0}` : `${live.away_score ?? 0}–${live.home_score ?? 0}`}</span>
-    </span>
-  ) : next ? (
-    <span className="shrink-0 flex flex-col items-end gap-1">
-      <span className={`${asideTop} text-[color:var(--ch-accent)]`}>{tipDay(next.date)}</span>
-      <span className={asideNumber}>{formatTipOff(next.date)}</span>
-    </span>
-  ) : look?.last ? (
-    <span className="shrink-0 flex flex-col items-end gap-1">
-      <span className={`${asideTop} ${look.last.result.won ? "text-[color:var(--ch-win)]" : "text-[color:var(--ch-loss)]"}`}>{look.last.result.won ? "Won" : "Lost"}</span>
-      <span className={asideNumber}>{look.last.result.ours}–{look.last.result.theirs}</span>
-    </span>
-  ) : undefined;
-
+/** A team's quick look: form, a live game, the last result with its top scorers, the next game. */
+function TeamBody({ follow, data }: { follow: Follow; data: ItemData }) {
+  const { team: look, live, next, loading } = data;
+  const liveHome = live ? isOurs(follow, live.home_team) : false;
   const gameLink = live
     ? { href: `/game/${encodeURIComponent(live.game_key)}`, text: "Follow live" }
     : look?.last
@@ -513,68 +509,149 @@ function TeamRow({ follow, scores, ...row }: RowProps & { follow: Follow; scores
       : next
         ? { href: `/game/${encodeURIComponent(next.gameKey)}`, text: "Preview" }
         : null;
+  return (
+    <>
+      {look && look.form.length > 0 && (
+        <div className="flex items-center gap-1">
+          <span className="sr-only">Form, latest first:</span>
+          {look.form.map((won, i) => (
+            <span
+              key={i}
+              className="h-5 w-5 rounded-md flex items-center justify-center tabular-nums text-[11px] font-bold"
+              style={{
+                color: won ? "var(--ch-win)" : "var(--ch-loss)",
+                background: `color-mix(in srgb, ${won ? "var(--ch-win)" : "var(--ch-loss)"} 14%, transparent)`,
+              }}
+            >
+              {won ? "W" : "L"}
+            </span>
+          ))}
+          <span className="ml-1.5 text-[12px] text-[color:var(--ch-muted)]">last {look.form.length}</span>
+        </div>
+      )}
+      {live && (
+        <div>
+          <NextGame date={live.match_time} home={liveHome} opponent={liveHome ? live.away_team : live.home_team} live={liveLabel(live.status)} />
+          <div className="mt-1 tabular-nums text-[24px] font-semibold leading-none text-[color:var(--ch-text)]">
+            {liveHome ? `${live.home_score ?? 0}–${live.away_score ?? 0}` : `${live.away_score ?? 0}–${live.home_score ?? 0}`}
+          </div>
+        </div>
+      )}
+      {look?.last && (
+        <div>
+          <div className={label}>Last · {dayDate(look.last.date)}</div>
+          <div className="mt-1 text-[15px] font-semibold text-[color:var(--ch-text)]">
+            <ResultText result={look.last.result} home={look.last.home} opponent={look.last.opponent} />
+          </div>
+          {look.last.leaders.length > 0 && (
+            <div className="mt-1 text-[13px] text-[color:var(--ch-text-2)]">
+              {look.last.leaders.map((p, i) => (
+                <span key={p.name}>
+                  {i > 0 && " · "}
+                  {p.name} <span className="tabular-nums text-[color:var(--ch-text)]">{p.pts}</span> pts
+                  {p.reb >= 10 && <> <span className="tabular-nums text-[color:var(--ch-text)]">{p.reb}</span> reb</>}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {!live && next && <NextGame date={next.date} home={next.home} opponent={next.opponent} />}
+      {!loading && !look?.last && !next && !live && (
+        <p className="text-[13px] text-[color:var(--ch-text-2)]">No games yet this season.</p>
+      )}
+      <div className="flex gap-2">
+        <Link href={followHref(follow)} className={primaryButton}>Open team</Link>
+        {gameLink && <Link href={gameLink.href} className={secondaryButton}>{gameLink.text}</Link>}
+      </div>
+    </>
+  );
+}
+
+/** The open face's quick look, under the rail, with a notch pointing up at its face. */
+function QuickLook({ item, data, caretLeft, onClose }: { item: Item; data: ItemData; caretLeft: number | null; onClose: () => void }) {
+  let title = itemName(item);
+  let sub: string | null = null;
+  if (item.kind === "you") {
+    title = item.name;
+    sub = item.team ? `You · ${clubDisplayName(item.team)}` : "You";
+  } else if (item.kind === "player") {
+    const p = data.player;
+    sub = [p?.team && clubDisplayName(p.team), p?.position && (POSITIONS[p.position.toUpperCase()] ?? p.position)].filter(Boolean).join(" · ") || null;
+  } else {
+    const s = data.team?.standing;
+    sub = s ? `${ordinal(s.rank)}${s.pool ? ` in ${s.pool}` : ""} · ${s.w}–${s.l}` : item.follow.subtitle ? withoutSeason(item.follow.subtitle) : null;
+  }
+
+  const youNext = item.kind === "you" && (data.live || data.next)
+    ? data.live
+      ? <NextGame date={data.live.match_time} home={!!item.team && isSameTeam(data.live.home_team, item.team)} opponent={item.team && isSameTeam(data.live.home_team, item.team) ? data.live.away_team : data.live.home_team} live={liveLabel(data.live.status)} />
+      : <NextGame date={data.next!.date} home={data.next!.home} opponent={data.next!.opponent} />
+    : undefined;
 
   return (
-    <QuickRow
-      id={follow.id}
-      {...row}
-      image={<TeamLogo teamName={follow.label} leagueId={follow.league_id ?? ""} size={44} />}
-      title={clubDisplayName(follow.label)}
-      detail={detail}
-      aside={aside}
+    <div
+      id="following-quick-look"
+      role="region"
+      aria-label={`${title} quick look`}
+      className="following-open relative mt-4 rounded-2xl border border-[color:var(--ch-border-strong)] bg-[color:var(--ch-bg)] p-4"
     >
-      <div className="flex flex-col gap-3">
-        {look && look.form.length > 0 && (
-          <div className="flex items-center gap-1">
-            <span className="sr-only">Form, latest first:</span>
-            {look.form.map((won, i) => (
-              <span
-                key={i}
-                className="h-5 w-5 rounded-md flex items-center justify-center tabular-nums text-[11px] font-bold"
-                style={{
-                  color: won ? "var(--ch-win)" : "var(--ch-loss)",
-                  background: `color-mix(in srgb, ${won ? "var(--ch-win)" : "var(--ch-loss)"} 14%, transparent)`,
-                }}
-              >
-                {won ? "W" : "L"}
-              </span>
-            ))}
-            <span className="ml-1.5 text-[12px] text-[color:var(--ch-muted)]">last {look.form.length}</span>
-          </div>
-        )}
-        {live && (
-          <NextGame date={live.match_time} home={liveHome} opponent={liveHome ? live.away_team : live.home_team} live={liveLabel(live.status)} />
-        )}
-        {look?.last && (
-          <div>
-            <div className={label}>Last · {dayDate(look.last.date)}</div>
-            <div className="mt-1 text-[15px] font-semibold text-[color:var(--ch-text)]">
-              <ResultText result={look.last.result} home={look.last.home} opponent={look.last.opponent} />
-            </div>
-            {look.last.leaders.length > 0 && (
-              <div className="mt-1 text-[13px] text-[color:var(--ch-text-2)]">
-                {look.last.leaders.map((p, i) => (
-                  <span key={p.name}>
-                    {i > 0 && " · "}
-                    {p.name} <span className="tabular-nums text-[color:var(--ch-text)]">{p.pts}</span> pts
-                    {p.reb >= 10 && <> <span className="tabular-nums text-[color:var(--ch-text)]">{p.reb}</span> reb</>}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {!live && next && <NextGame date={next.date} home={next.home} opponent={next.opponent} />}
-        {!isLoading && !look?.last && !next && !live && (
-          <p className="text-[13px] text-[color:var(--ch-text-2)]">No games yet this season.</p>
-        )}
-        <div className="flex gap-2">
-          <Link href={followHref(follow)} className={primaryButton}>Open team</Link>
-          {gameLink && <Link href={gameLink.href} className={secondaryButton}>{gameLink.text}</Link>}
+      {caretLeft != null && (
+        <span
+          aria-hidden="true"
+          className="absolute -top-[7px] h-3 w-3 rotate-45 border-l border-t border-[color:var(--ch-border-strong)] bg-[color:var(--ch-bg)]"
+          style={{ left: caretLeft - 6 }}
+        />
+      )}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-[17px] font-bold leading-tight text-[color:var(--ch-text)]">{title}</div>
+          {sub && <div className="mt-0.5 text-[13px] text-[color:var(--ch-text-2)]">{sub}</div>}
         </div>
+        <button type="button" onClick={onClose} aria-label="Close quick look" className="-mr-2.5 -mt-2.5 h-11 w-11 shrink-0 flex items-center justify-center text-[color:var(--ch-text-2)]">
+          <X className="h-[18px] w-[18px]" aria-hidden="true" />
+        </button>
       </div>
-    </QuickRow>
+      <div className="mt-3 flex flex-col gap-3">
+        {item.kind === "team" ? (
+          <TeamBody follow={item.follow} data={data} />
+        ) : (
+          <PlayerBody
+            look={data.player}
+            loading={data.loading}
+            profileHref={item.kind === "you" ? `/player/${item.playerId}` : followHref(item.follow)}
+            profileLabel={item.kind === "you" ? "Your profile" : "Open profile"}
+            next={youNext}
+          />
+        )}
+      </div>
+    </div>
   );
+}
+
+/** A face plus, when it's the open one, its quick look rendered into the slot under the rail. */
+function RailItem({ item, scores, selected, seenKey, onSelect, onSeen, buttonRef }: {
+  item: Item;
+  scores: ScoresPayload | undefined;
+  selected: boolean;
+  seenKey: string | undefined;
+  onSelect: () => void;
+  onSeen: (gameKey: string) => void;
+  buttonRef: (el: HTMLButtonElement | null) => void;
+}) {
+  const data = useItemData(item, scores);
+  const isNew = !!data.latest && data.latest.key !== seenKey && isFresh(data.latest.date);
+  const latestKey = data.latest?.key;
+  useEffect(() => {
+    if (selected && latestKey && latestKey !== seenKey) onSeen(latestKey);
+  }, [selected, latestKey, seenKey, onSeen]);
+  return <RailFace item={item} data={data} selected={selected} isNew={isNew} onSelect={onSelect} buttonRef={buttonRef} />;
+}
+
+/** The open face's quick look, reading the same cached data its face does. */
+function OpenLook({ item, scores, caretLeft, onClose }: { item: Item; scores: ScoresPayload | undefined; caretLeft: number | null; onClose: () => void }) {
+  const data = useItemData(item, scores);
+  return <QuickLook item={item} data={data} caretLeft={caretLeft} onClose={onClose} />;
 }
 
 export default function FollowingSection() {
@@ -583,23 +660,50 @@ export default function FollowingSection() {
   const { data: claim } = useMyClaim(user?.id);
   const { data: scores } = useScores();
   const [openId, setOpenId] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
+  const [seen, setSeen] = useState<Record<string, string>>(readSeen);
+  const [caretLeft, setCaretLeft] = useState<number | null>(null);
+  const buttons = useRef(new Map<string, HTMLButtonElement>());
+  const lookSlot = useRef<HTMLDivElement>(null);
   const approvedClaim = claim?.status === "approved" ? claim : null;
 
-  const toggle = (id: string) => () => setOpenId((cur) => (cur === id ? null : id));
-  const rows: Array<{ id: string; render: (row: RowProps) => ReactNode }> = [
-    ...(approvedClaim
-      ? [{ id: "you", render: (row: RowProps) => <YouRow key="you" {...row} playerId={approvedClaim.player_id} name={approvedClaim.player_name} team={approvedClaim.team_name} scores={scores} /> }]
-      : []),
-    ...follows.filter((f) => f.kind === "team").map((f) => ({ id: f.id, render: (row: RowProps) => <TeamRow key={f.id} {...row} follow={f} scores={scores} /> })),
-    ...follows.filter((f) => f.kind === "player").map((f) => ({ id: f.id, render: (row: RowProps) => <PlayerRow key={f.id} {...row} follow={f} /> })),
+  const items: Item[] = [
+    ...(approvedClaim ? [{ id: "you", kind: "you" as const, playerId: approvedClaim.player_id, name: approvedClaim.player_name, team: approvedClaim.team_name }] : []),
+    ...follows.filter((f) => f.kind === "team").map((f) => ({ id: f.id, kind: "team" as const, follow: f })),
+    ...follows.filter((f) => f.kind === "player").map((f) => ({ id: f.id, kind: "player" as const, follow: f })),
   ];
-  const shown = showAll ? rows : rows.slice(0, FIRST_ROWS);
+  const open = items.find((i) => i.id === openId) ?? null;
+
+  const markSeen = useCallback((id: string, gameKey: string) => {
+    setSeen((cur) => {
+      const nextSeen = { ...cur, [id]: gameKey };
+      try {
+        localStorage.setItem(SEEN_KEY, JSON.stringify(nextSeen));
+      } catch {
+        /* private mode: the rings just come back next time */
+      }
+      return nextSeen;
+    });
+  }, []);
+
+  // Keep the quick look's notch under its face as the rail scrolls or the screen turns.
+  const placeCaret = useCallback(() => {
+    const btn = openId ? buttons.current.get(openId) : null;
+    const slot = lookSlot.current;
+    if (!btn || !slot) return setCaretLeft(null);
+    const b = btn.getBoundingClientRect();
+    const s = slot.getBoundingClientRect();
+    setCaretLeft(Math.min(Math.max(b.left + b.width / 2 - s.left, 22), s.width - 22));
+  }, [openId]);
+  useLayoutEffect(placeCaret, [placeCaret, items.length]);
+  useEffect(() => {
+    window.addEventListener("resize", placeCaret);
+    return () => window.removeEventListener("resize", placeCaret);
+  }, [placeCaret]);
 
   return (
-    // A solid background, so the list slides over the scroll story's hanging
-    // hoop (drawn behind the page) the way cards do, rather than showing it
-    // through the rows; the soft edge above lets it fade in behind.
+    // A solid background, so the rail and its quick look slide over the
+    // scroll story's hanging hoop (drawn behind the page) the way cards do,
+    // rather than showing it through; the soft edge above lets it fade in behind.
     <section className="relative bg-[color:var(--ch-bg)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:h-10 before:bg-gradient-to-b before:from-transparent before:to-[color:var(--ch-bg)] max-w-7xl mx-auto w-full px-5 md:px-8 pt-6 pb-2" aria-labelledby="following-heading">
       <SectionHeader
         id="following-heading"
@@ -619,15 +723,34 @@ export default function FollowingSection() {
         </div>
       ) : (
         <>
-          {rows.length > 0 && (
-            <ul className="-mt-1">
-              {shown.map((r) => r.render({ open: openId === r.id, onToggle: toggle(r.id) }))}
-            </ul>
-          )}
-          {rows.length > FIRST_ROWS && (
-            <button type="button" onClick={() => setShowAll((v) => !v)} className="h-11 text-sm font-semibold text-orange-600 dark:text-orange-400">
-              {showAll ? "Show fewer" : `Show all ${rows.length}`}
-            </button>
+          {items.length > 0 && (
+            <>
+              <div onScroll={placeCaret} className="-mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x scroll-px-5">
+                <div className="flex gap-2 w-max pb-1">
+                  {items.map((item) => (
+                    <RailItem
+                      key={item.id}
+                      item={item}
+                      scores={scores}
+                      selected={openId === item.id}
+                      seenKey={seen[item.id]}
+                      onSelect={() => setOpenId((cur) => (cur === item.id ? null : item.id))}
+                      onSeen={(gameKey) => markSeen(item.id, gameKey)}
+                      buttonRef={(el) => (el ? buttons.current.set(item.id, el) : buttons.current.delete(item.id))}
+                    />
+                  ))}
+                  <Link href="/preferences" className="w-[76px] shrink-0 snap-start flex flex-col items-center gap-2 pt-1">
+                    <span className="h-[60px] w-[60px] rounded-full border-[1.5px] border-dashed border-[color:var(--ch-border-strong)] flex items-center justify-center text-[color:var(--ch-text-2)]">
+                      <Plus className="h-[22px] w-[22px]" aria-hidden="true" />
+                    </span>
+                    <span className="text-[12px] font-semibold leading-tight text-[color:var(--ch-text-2)]">Follow</span>
+                  </Link>
+                </div>
+              </div>
+              <div ref={lookSlot}>
+                {open && <OpenLook key={open.id} item={open} scores={scores} caretLeft={caretLeft} onClose={() => setOpenId(null)} />}
+              </div>
+            </>
           )}
           {!isLoading && follows.length === 0 && (
             <div className="py-3">

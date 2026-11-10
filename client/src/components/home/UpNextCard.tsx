@@ -60,7 +60,7 @@ export default function UpNextCard() {
   );
 
   return (
-    <section className="max-w-7xl mx-auto w-full px-5 md:px-8 pt-2" aria-label="Up next">
+    <section className="max-w-7xl mx-auto w-full px-5 md:px-8 pt-4" aria-label="Up next">
       <Link href={`/game/${encodeURIComponent(next.game_key)}`} className="block rounded-2xl border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] dark:bg-[color:var(--ch-bg)] p-4">
         <div className="flex items-center justify-between gap-3 text-[11px] font-semibold uppercase tracking-[0.14em]">
           {live ? (
