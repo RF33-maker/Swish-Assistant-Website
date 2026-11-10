@@ -30,14 +30,30 @@ const MODES: Array<{ mode: FeedMode; label: string }> = [
 ];
 const MODE_STORE = "feed-mode";
 
+const isMode = (v: string | null): v is FeedMode => v === "following" || v === "latest" || v === "popular";
+
+/** A link can open a tab (?tab=popular, from Home's Trending); otherwise your last one. */
 function readMode(): FeedMode | null {
   try {
+    const asked = new URLSearchParams(window.location.search).get("tab");
+    if (isMode(asked)) return asked;
     const v = localStorage.getItem(MODE_STORE);
-    return v === "following" || v === "latest" || v === "popular" ? v : null;
+    return isMode(v) ? v : null;
   } catch {
     return null;
   }
 }
+
+/** The post a link asked for (?post=<key>), to scroll to once the Feed loads. */
+function readTarget(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get("post");
+  } catch {
+    return null;
+  }
+}
+
+const postAnchor = (key: string) => `post-${key}`;
 
 /**
  * Feed or News at the top of the tab. The Feed always opens first; News is a
@@ -304,7 +320,8 @@ function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | u
   );
 }
 
-function Post({ post, like, onLike, pick, onPick, comments, onComments }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void; pick?: PickState; onPick?: (side: PickSide) => void; comments?: number; onComments: () => void }) {
+/** One post as the Feed draws it. Home's Trending reuses it, with `open` sending its text to the Feed rather than the game. */
+export function Post({ post, like, onLike, pick, onPick, comments, onComments, open }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void; pick?: PickState; onPick?: (side: PickSide) => void; comments?: number; onComments: () => void; open?: string }) {
   const ago = post.kind === "preview" ? tipOff(post.at) : shortAgo(post.at);
   return (
     <article className="py-4 flex gap-3">
@@ -325,7 +342,7 @@ function Post({ post, like, onLike, pick, onPick, comments, onComments }: { post
           {post.competition ? ` · ${withoutSeason(post.competition)}` : ""}
           {post.kind === "preview" ? "" : ` · ${ago}`}
         </div>
-        <Link href={post.href} className="block mt-1">
+        <Link href={open ?? post.href} className="block mt-1">
           {/* Our own posts are short and shown whole; an article's summary is a teaser. */}
           <h2 className="text-[16px] font-bold leading-snug text-[color:var(--ch-text)]">{post.kind === "news" ? post.headline : tidyTeamNames(post.headline)}</h2>
           {post.body && (
@@ -368,6 +385,38 @@ export default function FeedPage() {
   const { posts, leagues, isLoading, isError } = useFeed(mode);
   const [shown, setShown] = useState(PAGE);
   const [view, setView] = useState<View>(readView);
+  // A post Home linked to: show enough of the list to include it, scroll to
+  // it and light it up for a moment, then drop it from the address so going
+  // back doesn't jump there again.
+  const [target, setTarget] = useState(readTarget);
+  const [lit, setLit] = useState<string | null>(null);
+  useEffect(() => {
+    if (!target || !posts.length) return;
+    const at = posts.findIndex((p) => p.key === target);
+    if (at >= shown) {
+      setShown(at + 1);
+      return;
+    }
+    if (at >= 0) {
+      // After the tab bar's own scroll to the top of a new screen.
+      const key = target;
+      window.requestAnimationFrame(() => document.getElementById(postAnchor(key))?.scrollIntoView({ block: "start" }));
+      setLit(key);
+    }
+    setTarget(null);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("post");
+      window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    } catch {
+      /* it just stays in the address */
+    }
+  }, [target, posts, shown]);
+  useEffect(() => {
+    if (!lit) return;
+    const t = window.setTimeout(() => setLit(null), 1600);
+    return () => window.clearTimeout(t);
+  }, [lit]);
   const pickView = (v: View) => {
     if (v === view) return;
     setView(v);
@@ -462,7 +511,11 @@ export default function FeedPage() {
         <div className="mt-2 divide-y divide-[color:var(--ch-border)]">
           {(mode !== "following" || user) &&
             visible.map((p) => (
-              <div key={p.key}>
+              <div
+                key={p.key}
+                id={postAnchor(p.key)}
+                className={`scroll-mt-24 rounded-sm transition-[background-color,box-shadow] duration-700 ${lit === p.key ? "bg-orange-500/10 shadow-[0_0_0_12px_rgba(249,115,22,0.1)]" : "shadow-[0_0_0_12px_transparent]"}`}
+              >
                 <Post
                   post={p}
                   like={likes?.[p.key]}
