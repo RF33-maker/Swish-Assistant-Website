@@ -22,7 +22,6 @@ import HistoryComingSoon from "@/components/home/HistoryComingSoon"
 import AudienceSection from "@/components/home/AudienceSection"
 import HomeFooter from "@/components/home/HomeFooter"
 import FollowingSection from "@/components/home/FollowingSection"
-import UpNextCard from "@/components/home/UpNextCard"
 import YourLeaguesSection from "@/components/home/YourLeaguesSection"
 import FeedHighlights from "@/components/home/FeedHighlights"
 import PhotographerSpotlight from "@/components/home/PhotographerSpotlight"
@@ -217,10 +216,10 @@ export default function LandingPage() {
           performances. */}
       <HomeTodayBar searchLeading={isNativeApp ? <HomeModeSwitch mode={mode} onChange={setMode} /> : undefined} />
 
-      {/* The app is the user's own: their next game, who they follow, their
-          leagues' tables and Feed come before everything else. */}
+      {/* The app is the user's own: who they follow (with each team's next
+          game, so there's no separate Up Next card), their leagues' tables
+          and Feed come before everything else. */}
       {isNativeApp && <>
-        <UpNextCard />
         <FollowingSection />
         <YourLeaguesSection />
         <FeedHighlights />

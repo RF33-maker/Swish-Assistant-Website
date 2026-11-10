@@ -1569,3 +1569,13 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
   .home-switch, .home-switch *, .home-aurora i { animation: none !important; }
   .home-wake { display: none; }
 }
+
+/* The app Home's Following list: a row's quick look slides open. */
+.following-open { animation: following-open 0.22s ease-out both; }
+@keyframes following-open {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .following-open { animation: none; }
+}
