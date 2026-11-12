@@ -23,6 +23,7 @@ import { registerCreatorSpaceRoutes } from "./creatorSpace";
 import { registerScoutRosterRoutes } from "./scoutRoster";
 import { registerBillingRoutes } from "./billing/billingRoutes";
 import { registerPrepRoutes } from "./prep/prepRoutes";
+import { registerInboxRoutes } from "./inbox";
 import { registerMemberAccountRoutes } from "./memberAccounts";
 import { registerNewsArticleRoutes } from "./newsArticles";
 import { registerWeekendReportRoutes } from "./weekendReports";
@@ -453,6 +454,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerScoutRosterRoutes(app, { filterLeagueIdsForPublicScope });
   registerBillingRoutes(app);
   registerPrepRoutes(app);
+  registerInboxRoutes(app);
   registerMemberAccountRoutes(app);
 
   // Test endpoint to verify routes are working

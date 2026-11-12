@@ -82,8 +82,6 @@ export interface PrepResponse {
   signedIn: boolean;
   pro: boolean;
   proFor: "team" | "player" | null;
-  /** The Wednesday email: on unless the person turned it off. */
-  emailOn?: boolean;
   claim: { playerName: string; profileSlug: string | null } | null;
   team: { name: string; leagueId: string; competition: string | null } | null;
   fixture: { gameKey: string; leagueId: string; matchtime: string; home: boolean; opponent: string; teamName: string; competition: string | null } | null;

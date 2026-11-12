@@ -1,11 +1,11 @@
 // Run with: npx tsx --test scripts/prepPlayerScout.test.ts
 // Swish+ Pro for players: the opponent's top five, with strengths and weaknesses
-// measured against the league's regulars, and the Wednesday email.
+// measured against the league's regulars, and the Wednesday prep in the inbox.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { leagueBaseline, minutesOf, percentile, scoutPlayer, type BoxLine } from "../server/prep/playerScout";
 import { buildPrepReport } from "../server/prep/prepRules";
-import { prepEmailContent, unsubscribeToken, unsubscribeTokenValid, weekdayOf } from "../server/prep/prepEmail";
+import { possessive, prepInboxItem, weekdayOf } from "../server/prep/prepInbox";
 
 const zero = { spoints: 0, sfieldgoalsmade: 0, sfieldgoalsattempted: 0, stwopointersmade: 0, stwopointersattempted: 0, sthreepointersmade: 0, sthreepointersattempted: 0, sfreethrowsmade: 0, sfreethrowsattempted: 0, sreboundstotal: 0, sreboundsoffensive: 0, sassists: 0, sturnovers: 0, ssteals: 0, sblocks: 0, sfoulspersonal: 0 };
 const line = (player: string, game: string, mins: string, s: Partial<BoxLine> = {}): BoxLine => ({ player_id: player, game_key: game, sminutes: mins, ...zero, ...s });
@@ -131,34 +131,34 @@ test("the report carries each top-five player's notes and what they were measure
   assert.deepEqual(bare.players[0].strengths, []);
 });
 
-test("the Wednesday email: the day, the five, escaped names and a way out", () => {
+test("the Wednesday inbox item: the day, the opponent, the five as they were, once per game", () => {
   const facts = {
-    opponent: { name: "Reading <Rockets>", gamesAnalysed: 9, record: "7-2", dataThrough: "2026-11-08", recentGames: [] },
+    opponent: { name: "Gloucester City Kings Senior Men I", gamesAnalysed: 9, record: "7-2", dataThrough: "2026-11-08", recentGames: [] },
     identity: {},
-    players: [card({ name: "Star <b>Guard</b>", ppg: 19.5, threePct: 41 })],
+    coachNotes: { team: "SECRET COACH NOTE" },
+    players: [card({ name: "Star Guard", ppg: 19.5, threePct: 85 }), card({ name: "Wing", shirt: "11", ppg: 12 })],
   };
   const report = buildPrepReport(facts, leagueBaseline(league()), "Compared with 20 regulars.")!;
-  const mail = prepEmailContent({
-    playerName: "Jo Bloggs", teamName: "Bristol Flyers",
-    fixture: { opponent: "Reading <Rockets>", home: false, matchtime: "2026-11-14T19:30:00+00:00", competition: "NBL Division One" },
-    report, prepUrl: "https://swishassistant.com/prep", unsubscribeUrl: "https://swishassistant.com/api/prep/unsubscribe?u=1&t=x",
+  const item = prepInboxItem({
+    fixture: { gameKey: "G1", leagueId: "L1", opponent: "Gloucester City Kings Senior Men I", teamName: "Manchester Magic Senior Men", home: true, matchtime: "2026-11-14T17:30:00+00:00", competition: "NBL Division One 2026-27" },
+    report,
   });
-  assert.equal(weekdayOf("2026-11-14T19:30:00+00:00"), "Saturday");
-  assert.match(mail.subject, /^Your prep for Saturday: /);
-  assert.doesNotMatch(mail.html, /<b>Guard<\/b>|<Rockets>/, "names are escaped");
-  assert.match(mail.html, /Star &lt;b&gt;Guard&lt;\/b&gt;/);
-  assert.match(mail.html, /Stop these emails/);
-  assert.match(mail.html, /api\/prep\/unsubscribe\?u=1&amp;t=x/);
-  assert.match(mail.text, /\+ Scoring: 19\.5 points a game \(More than 95% of league regulars · league 9\.5\)/);
-  assert.match(mail.text, /Away · Sat 14 Nov, 7:30pm · NBL Division One/);
+  assert.equal(weekdayOf("2026-11-14T17:30:00+00:00"), "Saturday");
+  assert.equal(item.kind, "prep");
+  assert.equal(item.title, "Your prep for Saturday: Gloucester City Kings");
+  assert.equal(item.summary, "Gloucester City Kings' top five, with the numbers on what they do well and where they don't.");
+  assert.equal(item.dedupeKey, "prep:G1", "one item per person per game");
+  const body = item.body as any;
+  assert.deepEqual(body.players.map((p: any) => p.name), ["Star Guard", "Wing"]);
+  assert.deepEqual(body.players[0].strengths.map((n: any) => n.key), ["ppg", "threePct"]);
+  assert.equal(body.comparedWith, "Compared with 20 regulars.");
+  assert.equal(body.record, "7-2");
+  assert.doesNotMatch(JSON.stringify(item), /SECRET/, "never a coach's notes");
 });
 
-test("the unsubscribe link only works for the user it was made for", () => {
-  const t = unsubscribeToken("user-1", "k");
-  assert.ok(unsubscribeTokenValid("user-1", t, "k"));
-  assert.ok(!unsubscribeTokenValid("user-2", t, "k"));
-  assert.ok(!unsubscribeTokenValid("user-1", t.slice(0, -1) + (t.endsWith("a") ? "b" : "a"), "k"));
-  assert.ok(!unsubscribeTokenValid("user-1", t, ""), "no key, no unsubscribe by link");
+test("possessives", () => {
+  assert.equal(possessive("Gloucester City Kings"), "Gloucester City Kings'");
+  assert.equal(possessive("Manchester Magic"), "Manchester Magic's");
 });
 
 test("a player who gets to the line but misses: the make rate is said once, as the weakness", () => {

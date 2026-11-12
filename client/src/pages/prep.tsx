@@ -4,18 +4,15 @@ import { Helmet } from "react-helmet-async";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
 import { FlatStat } from "@/components/FlatStat";
-import { Avatar } from "@/components/coaches-hub/ScoutRoster";
+import { TopFive } from "@/components/prep/TopFive";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { useReadableTeamColor } from "@/hooks/useReadableColor";
 import { useScoutRoster } from "@/hooks/useScoutRoster";
 import { withAlpha } from "@/lib/colorContrast";
-import { supabase } from "@/lib/supabase";
 import { isNativeShell } from "@/lib/plus";
-import { fixtureWhen, ordinal, usePrep, type PrepNote, type PrepNumber, type PrepPlayer, type PrepReport, type PrepResponse, type PrepZone } from "@/lib/prep";
+import { fixtureWhen, ordinal, usePrep, type PrepNumber, type PrepReport, type PrepResponse, type PrepZone } from "@/lib/prep";
 import { clubDisplayName } from "@shared/teamIdentity";
-import { playerNameKey } from "@shared/playerNameKey";
-import type { RosterEntry } from "@shared/scoutRoster";
 
 /**
  * /prep: Swish+ Pro for players. A quick, numbers-only report on the player's
@@ -24,8 +21,8 @@ import type { RosterEntry } from "@shared/scoutRoster";
  * regulars, then how the team plays, what it's good at, where it struggles and
  * its shot profile. Nothing here is written by a model or edited by anyone; it
  * is the scouting agent's fact pack, read without the player's team, plus the
- * league's box scores (server/prep). The same top five goes out by email on
- * Wednesdays.
+ * league's box scores (server/prep). The same top five goes into the
+ * player's inbox on Wednesdays (/inbox).
  *
  * Admins can add ?player=<profile slug> to see what a claimed player sees.
  */
@@ -109,96 +106,6 @@ function ShotProfile({ shots, color }: { shots: NonNullable<PrepReport["shots"]>
         </>
       )}
       <p className="mt-2 text-[12px] text-[color:var(--ch-text-2)]">From {shots.charted} charted shots.</p>
-    </div>
-  );
-}
-
-/** How they play, with no judgement attached: where they shoot from, which side, how much of the offence is theirs. */
-function tendencies(p: PrepPlayer): string[] {
-  const out: string[] = [];
-  if (p.topZone) out.push(`Most shots: ${p.topZone.label.toLowerCase()} (${pct0(p.topZone.share)})`);
-  if (p.leans) out.push(`Shoots from the ${p.leans.side}: ${p.leans.pct}% of side shots`);
-  if (p.usageSharePct != null) out.push(`Uses ${pct0(p.usageSharePct)} of possessions`);
-  return out;
-}
-
-function Notes({ notes, title, color, empty }: { notes: PrepNote[]; title: string; color: string; empty: string }) {
-  return (
-    <div>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color }}>{title}</p>
-      {notes.length ? (
-        <ul className="mt-1 space-y-1.5">
-          {notes.map((n) => (
-            <li key={n.key} className="text-[13.5px] leading-snug">
-              <span className="font-semibold text-[color:var(--ch-text)]">{n.label}</span>{" "}
-              <span className="tabular-nums text-[color:var(--ch-text)]">{n.value}</span>
-              {n.compare && <span className="block text-[12px] tabular-nums text-[color:var(--ch-text-2)]">{n.compare}</span>}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1 text-[13px] text-[color:var(--ch-text-2)]">{empty}</p>
-      )}
-    </div>
-  );
-}
-
-function TopFive({ players, roster, color }: { players: PrepPlayer[]; roster: RosterEntry[]; color: string }) {
-  const byKey = new Map(roster.map((r) => [playerNameKey(r.name), r]));
-  return (
-    <ol className="border-t border-[color:var(--ch-border-strong)]" data-testid="prep-players">
-      {players.map((p) => {
-        const r = byKey.get(playerNameKey(p.name));
-        const shirt = p.shirt ?? (r?.shirt != null ? String(r.shirt) : null);
-        const tends = tendencies(p);
-        return (
-          <li key={p.name} className="flex gap-3.5 border-b border-[color:var(--ch-border)] py-4">
-            <Avatar photo={r?.photo} shirt={shirt} name={p.name} color={color} size={52} />
-            <div className="min-w-0 flex-1">
-              <p className="text-[15px] font-semibold leading-snug text-[color:var(--ch-text)]">
-                {p.name}{shirt && <span className="ml-1.5 font-normal text-[color:var(--ch-text-2)]">#{shirt}</span>}
-              </p>
-              <p className="mt-0.5 text-[14px] tabular-nums text-[color:var(--ch-text)]">
-                <strong>{p.ppg.toFixed(1)}</strong> pts · {p.rebPg.toFixed(1)} reb · {p.astPg.toFixed(1)} ast{p.mpg != null ? ` · ${p.mpg.toFixed(1)} min` : ""}
-                <span className="text-[color:var(--ch-text-2)]"> · {p.starts} of {p.gp} starts</span>
-              </p>
-              <div className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-3" data-testid="prep-player-notes">
-                <Notes notes={p.strengths} title="Strengths" color="var(--ch-win)" empty="Nothing well above the league's regulars." />
-                <Notes notes={p.weaknesses} title="Weaknesses" color="var(--ch-loss)" empty="Nothing well below the league's regulars." />
-              </div>
-              {tends.length > 0 && (
-                <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-[color:var(--ch-text-2)]">
-                  {tends.map((f) => <li key={f} className="tabular-nums">{f}</li>)}
-                </ul>
-              )}
-            </div>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-/** The Wednesday email, on or off. Saved on the account (user metadata), so it holds on every device. */
-function EmailSwitch({ on }: { on: boolean }) {
-  const [value, setValue] = useState(on);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
-  const change = async (next: boolean) => {
-    setSaving(true);
-    setError(false);
-    const { error: err } = await supabase.auth.updateUser({ data: { prep_email: next } });
-    setSaving(false);
-    if (err) setError(true);
-    else setValue(next);
-  };
-  return (
-    <div className="mt-4">
-      <label className="inline-flex items-center gap-2.5 text-[13.5px] text-[color:var(--ch-text-2)] cursor-pointer" data-testid="prep-email-switch">
-        <input type="checkbox" checked={value} disabled={saving} onChange={(e) => change(e.target.checked)} className="h-4 w-4 accent-[color:var(--ch-accent)]" />
-        Email me their top five every Wednesday before a game
-      </label>
-      {error && <p className="mt-1 text-[12.5px] text-[color:var(--ch-loss)]" role="alert">That didn't save. Try again.</p>}
     </div>
   );
 }
@@ -340,7 +247,7 @@ export default function PrepPage() {
         ) : (
           <>
             <p className="text-[15px] font-semibold text-[color:var(--ch-text)]">The report on {clubDisplayName(d.fixture.opponent)} is part of Swish+ Pro</p>
-            <p className="mt-1 text-[14px] text-[color:var(--ch-text-2)]">Their top five players, with the numbers on what each does well and where they don't, plus how the team plays. Here before every game, and by email on Wednesdays.</p>
+            <p className="mt-1 text-[14px] text-[color:var(--ch-text-2)]">Their top five players, with the numbers on what each does well and where they don't, plus how the team plays. Here before every game, and in your inbox every Wednesday.</p>
             {!native && (live || isAdmin) && <Link href="/plus/pro-player" className="ch-btn ch-btn-primary h-10 px-5 mt-4 inline-flex">See Swish+ Pro for players</Link>}
           </>
         )}
@@ -384,7 +291,6 @@ export default function PrepPage() {
             <h1 className="mt-1.5 ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2.1rem] md:text-[3rem] text-[color:var(--ch-text)]">Prep report</h1>
           )}
           {welcome && d?.pro && <p className="mt-3 text-[14px] font-semibold text-[color:var(--ch-text)]" role="status">Welcome to Swish+ Pro. Here's your next opponent.</p>}
-          {d?.pro && d.claim && !asPlayer && <EmailSwitch on={d.emailOn !== false} />}
         </header>
         {body}
       </main>

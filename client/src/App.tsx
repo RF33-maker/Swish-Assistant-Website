@@ -57,6 +57,7 @@ import CoachAccessPage from "@/pages/coach-access";
 import PlusPage from "@/pages/plus";
 import ProPlayerPage from "@/pages/pro-player";
 import PrepPage from "@/pages/prep";
+import InboxPage, { InboxItemPage } from "@/pages/inbox";
 import CoachAccessSuccessPage from "@/pages/coach-access-success";
 import CoachAccessAdminPage from "@/pages/admin/coach-access";
 import GameTimesAdminPage from "@/pages/admin/game-times";
@@ -129,6 +130,8 @@ function Router() {
       <Route path="/plus" component={PlusPage} />
       <Route path="/plus/pro-player" component={ProPlayerPage} />
       <Route path="/prep" component={PrepPage} />
+      <Route path="/inbox" component={InboxPage} />
+      <Route path="/inbox/:id" component={InboxItemPage} />
       <Route path="/game/:gameKey" component={GamePage} />
       <Route path="/scores" component={ScoresPage} />
       <Route path="/ask" component={AskSwishPage} />

@@ -22,7 +22,7 @@ import { clubDisplayName } from "@shared/teamIdentity";
  */
 
 const INCLUDES = [
-  "A report on your next opponent before every game, on your prep page and by email every Wednesday",
+  "A report on your next opponent before every game, on your prep page and in your inbox every Wednesday",
   "Their top five players: each one's numbers, strengths and weaknesses, measured against the rest of the league",
   "How the team plays: what it's good at and where it struggles, ranked against the league",
   "Their shot profile: where their shots come from, how well they make them, and what they give up",

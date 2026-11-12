@@ -4,9 +4,9 @@ import { getLeagueSides } from "../teamSides";
 import { isSameTeam, teamClubKey } from "@shared/teamIdentity";
 import { planFor } from "../billing/entitlements";
 import { fetchScoutFacts } from "../scoutAgentRoutes";
-import { sendViaResend } from "../claimEmail";
+import { deliverToInbox, inboxHas } from "../inbox";
 import { BOX_COLUMNS, leagueBaseline, type BoxLine, type PlayerBaseline } from "./playerScout";
-import { SEND_WINDOW_DAYS, prepEmailContent, unsubscribeToken, unsubscribeTokenValid } from "./prepEmail";
+import { SEND_WINDOW_DAYS, prepInboxItem } from "./prepInbox";
 import {
   FIXTURE_GRACE_MS,
   FIXTURE_HORIZON_DAYS,
@@ -30,27 +30,26 @@ import {
  *   GET /api/prep?player=<slug>    admins: the same, as that claimed player sees it
  *   GET /api/prep?lite=1           without the report (for links and the buy page)
  *
- * The Wednesday email (prepEmail.ts) sends the same report's top five to every
- * Pro player whose team plays in the coming week:
+ * On Wednesdays the same report's top five goes into the inbox in the app
+ * (prepInbox.ts, server/inbox.ts) for every Pro player whose team plays in the
+ * coming week:
  *
- *   GET  /api/cron/prep-reports            Wednesday morning (Vercel cron, CRON_SECRET)
- *   GET  /api/admin/prep-email?player=     admins: the email as that player would get it
- *   GET  /api/admin/prep-email/run         admins: a dry run, who would get what (sends nothing)
- *   POST /api/admin/prep-email/test?player= admins: that player's email, sent to the admin
- *   GET  /api/prep/unsubscribe?u=&t=       the email's one-click "stop these emails"
+ *   GET  /api/cron/prep-reports             Wednesday morning (Vercel cron, CRON_SECRET)
+ *   GET  /api/admin/prep-inbox/run          admins: a dry run, who would get what (delivers nothing)
+ *   POST /api/admin/prep-inbox/test?player= admins: that player's prep, put in the admin's own inbox
  *
  * Pro here is the "coach" entitlement, whoever it was bought for (a player on
  * /plus/pro-player, a coach on /coach-access), plus admins and coaches by role.
  */
 
-type Caller = { id: string; role: string | null; email: string | null; meta: Record<string, any> };
+type Caller = { id: string; role: string | null };
 
 async function callerOf(req: Request): Promise<Caller | null> {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
   const { data, error } = await supabaseAdmin.auth.getUser(header.slice(7));
   if (error || !data.user) return null;
-  return { id: data.user.id, role: (data.user.app_metadata?.role as string) ?? null, email: data.user.email ?? null, meta: data.user.user_metadata ?? {} };
+  return { id: data.user.id, role: (data.user.app_metadata?.role as string) ?? null };
 }
 
 export interface ClaimContext {
@@ -231,13 +230,10 @@ export async function reportFor(leagueId: string, opponent: string): Promise<Pre
 }
 
 // ---------------------------------------------------------------------------
-// The Wednesday email
-
-const SITE_URL = (process.env.SITE_URL || "https://swishassistant.com").replace(/\/$/, "");
-const unsubscribeUrl = (userId: string) => `${SITE_URL}/api/prep/unsubscribe?u=${encodeURIComponent(userId)}&t=${unsubscribeToken(userId)}`;
+// Wednesday: the prep goes into the inbox in the app
 
 export type PrepSendOutcome =
-  | "sent" | "would send" | "already sent" | "opted out" | "no email" | "no Pro"
+  | "delivered" | "would deliver" | "already delivered" | "no Pro"
   | "no team" | "no game this week" | "no data" | "failed" | "not reached";
 
 export interface PrepSendResult {
@@ -252,18 +248,16 @@ export interface PrepSendResult {
 /** Stop starting new players after this, so a run ends inside the function's time limit; the next run picks them up. */
 const RUN_BUDGET_MS = 45_000;
 
+type SameSide = Parameters<typeof nextFixture>[3];
+
 async function prepForClaim(
   claim: { id: string; player_id: string; user_id: string },
-  ctx: { now: Date; schedule: ScheduleRow[]; sameSide: Parameters<typeof nextFixture>[3]; dryRun: boolean },
+  ctx: { now: Date; schedule: ScheduleRow[]; sameSide: SameSide; dryRun: boolean },
 ): Promise<PrepSendResult> {
   const base: PrepSendResult = { userId: claim.user_id, outcome: "failed" };
   const { data: u, error: uErr } = await supabaseAdmin.auth.admin.getUserById(claim.user_id);
   if (uErr || !u?.user) return { ...base, detail: uErr?.message ?? "no such user" };
-  const user = u.user;
-  const meta = user.user_metadata ?? {};
-  if (!user.email) return { ...base, outcome: "no email" };
-  if (meta.prep_email === false) return { ...base, outcome: "opted out" };
-  const plan = await planFor(user.id, (user.app_metadata?.role as string) ?? null);
+  const plan = await planFor(u.user.id, (u.user.app_metadata?.role as string) ?? null);
   if (!plan.coach) return { ...base, outcome: "no Pro" };
 
   const claimCtx = await claimContext(claim);
@@ -274,33 +268,21 @@ async function prepForClaim(
   const fixture = nextFixture(team, ctx.schedule, ctx.now, ctx.sameSide);
   if (!fixture || new Date(fixture.matchtime).getTime() > ctx.now.getTime() + SEND_WINDOW_DAYS * 86_400_000) return { ...base, player, outcome: "no game this week" };
   const about = { player, opponent: fixture.opponent, gameKey: fixture.gameKey };
-  if (meta.prep_email_last === fixture.gameKey) return { ...base, ...about, outcome: "already sent" };
+  if (await inboxHas(claim.user_id, `prep:${fixture.gameKey}`)) return { ...base, ...about, outcome: "already delivered" };
 
   const report = await reportFor(fixture.leagueId, fixture.opponent);
   if (!report || !report.players.length) return { ...base, ...about, outcome: "no data" };
   const names = await competitionNames([fixture.leagueId]);
-  const content = prepEmailContent({
-    playerName: player,
-    teamName: fixture.teamName,
-    fixture: { opponent: fixture.opponent, home: fixture.home, matchtime: fixture.matchtime, competition: names.get(fixture.leagueId) ?? null },
-    report,
-    prepUrl: `${SITE_URL}/prep`,
-    unsubscribeUrl: unsubscribeUrl(user.id),
-  });
-  if (ctx.dryRun) return { ...base, ...about, outcome: "would send", detail: content.subject };
-
-  const sent = await sendViaResend(user.email, content, `prep-${user.id}-${fixture.gameKey}`);
-  if (!sent.sent) return { ...base, ...about, outcome: "failed", detail: sent.reason };
-  // Remember the game, so a second run (or a retry) never sends it twice.
-  const { error: mErr } = await supabaseAdmin.auth.admin.updateUserById(user.id, { user_metadata: { prep_email_last: fixture.gameKey } });
-  if (mErr) console.error("[prep] couldn't record the send:", mErr.message);
-  return { ...base, ...about, outcome: "sent" };
+  const item = prepInboxItem({ fixture: { ...fixture, competition: names.get(fixture.leagueId) ?? null }, report });
+  if (ctx.dryRun) return { ...base, ...about, outcome: "would deliver", detail: item.title };
+  const fresh = await deliverToInbox(claim.user_id, item);
+  return { ...base, ...about, outcome: fresh ? "delivered" : "already delivered" };
 }
 
 /**
  * Wednesday: every player with an approved claim on their own profile and Swish+ Pro,
- * whose team plays in the coming week, gets their opponent's top five by email.
- * One email per person and game; players who turned it off are skipped.
+ * whose team plays in the coming week, gets their opponent's top five in their inbox.
+ * One item per person and game, however many times it runs.
  */
 export async function sendWednesdayPrep(opts: { now?: Date; dryRun?: boolean } = {}): Promise<PrepSendResult[]> {
   const now = opts.now ?? new Date();
@@ -317,7 +299,7 @@ export async function sendWednesdayPrep(opts: { now?: Date; dryRun?: boolean } =
   const ctx = {
     now,
     schedule: await upcomingSchedule(now),
-    sameSide: (a: { name: string; leagueId: string }, b: { name: string; leagueId: string }) => isSameTeam(sides.name(a.name, a.leagueId), sides.name(b.name, b.leagueId)),
+    sameSide: ((a, b) => isSameTeam(sides.name(a.name, a.leagueId), sides.name(b.name, b.leagueId))) as SameSide,
     dryRun: !!opts.dryRun,
   };
   const results: PrepSendResult[] = [];
@@ -344,8 +326,8 @@ function cronAuthorised(req: Request): boolean {
   return req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`;
 }
 
-/** The email for one claimed player's next game (for the admin preview and test send). */
-async function emailForSlug(slug: string, unsubscribe: string) {
+/** A claimed player's prep for their next game (any in three weeks), as a test item that never blocks the real one. */
+export async function testItemFor(slug: string) {
   const claim = await claimForSlug(slug);
   if (!claim) return { error: "No approved claim on that profile" };
   const now = new Date();
@@ -355,18 +337,10 @@ async function emailForSlug(slug: string, unsubscribe: string) {
   const fixture = nextFixture(team, await upcomingSchedule(now), now, (a, b) => isSameTeam(sides.name(a.name, a.leagueId), sides.name(b.name, b.leagueId)));
   if (!fixture) return { error: "No game in the next three weeks" };
   const report = await reportFor(fixture.leagueId, fixture.opponent);
-  if (!report) return { error: "No recorded games for the opponent yet" };
+  if (!report || !report.players.length) return { error: "No recorded games for the opponent yet" };
   const names = await competitionNames([fixture.leagueId]);
-  return {
-    content: prepEmailContent({
-      playerName: claim.playerName,
-      teamName: fixture.teamName,
-      fixture: { opponent: fixture.opponent, home: fixture.home, matchtime: fixture.matchtime, competition: names.get(fixture.leagueId) ?? null },
-      report,
-      prepUrl: `${SITE_URL}/prep`,
-      unsubscribeUrl: unsubscribe,
-    }),
-  };
+  const item = prepInboxItem({ fixture: { ...fixture, competition: names.get(fixture.leagueId) ?? null }, report });
+  return { item: { ...item, title: `[Test] ${item.title}`, dedupeKey: `test:${item.dedupeKey}:${Date.now()}` } };
 }
 
 export function registerPrepRoutes(app: Express) {
@@ -381,8 +355,7 @@ export function registerPrepRoutes(app: Express) {
 
       const plan = await planFor(caller.id, caller.role);
       const claim = asPlayer ? await claimForSlug(asPlayer) : await claimForUser(caller.id);
-      // The Wednesday email is on unless the person turned it off (an admin viewing as a player sees their own setting).
-      const base = { signedIn: true, pro: plan.coach, proFor: plan.proFor, emailOn: caller.meta.prep_email !== false };
+      const base = { signedIn: true, pro: plan.coach, proFor: plan.proFor };
       if (!claim) return res.json({ ...base, claim: null, team: null, fixture: null, report: null });
 
       const now = new Date();
@@ -433,26 +406,8 @@ export function registerPrepRoutes(app: Express) {
     }
   });
 
-  // GET /api/admin/prep-email?player=<slug>: the email that player would get, as HTML. Sends nothing.
-  app.get("/api/admin/prep-email", async (req: Request, res: Response) => {
-    const caller = await callerOf(req);
-    if (!caller || caller.role !== "admin") return res.status(403).json({ error: "Admin access required" });
-    const slug = typeof req.query.player === "string" ? req.query.player : "";
-    if (!slug) return res.status(400).json({ error: "Add ?player=<profile slug>" });
-    try {
-      const out = await emailForSlug(slug, "#unsubscribe");
-      if ("error" in out) return res.status(404).json({ error: out.error });
-      if (req.query.format === "text") return res.type("text/plain").send(`${out.content.subject}\n\n${out.content.text}`);
-      res.setHeader("Cache-Control", "private, no-store");
-      return res.type("html").send(out.content.html);
-    } catch (err: any) {
-      console.error("[prep] email preview failed:", err?.message);
-      return res.status(500).json({ error: "Couldn't build the email" });
-    }
-  });
-
-  // GET /api/admin/prep-email/run: who the Wednesday run would email, and why not the rest. Sends nothing.
-  app.get("/api/admin/prep-email/run", async (req: Request, res: Response) => {
+  // GET /api/admin/prep-inbox/run: who the Wednesday run would reach, and why not the rest. Delivers nothing.
+  app.get("/api/admin/prep-inbox/run", async (req: Request, res: Response) => {
     const caller = await callerOf(req);
     if (!caller || caller.role !== "admin") return res.status(403).json({ error: "Admin access required" });
     try {
@@ -462,35 +417,19 @@ export function registerPrepRoutes(app: Express) {
     }
   });
 
-  // POST /api/admin/prep-email/test?player=<slug>: that player's email, sent to the admin's own address.
-  app.post("/api/admin/prep-email/test", async (req: Request, res: Response) => {
+  // POST /api/admin/prep-inbox/test?player=<slug>: that player's prep for their next game, put in the admin's own inbox.
+  app.post("/api/admin/prep-inbox/test", async (req: Request, res: Response) => {
     const caller = await callerOf(req);
     if (!caller || caller.role !== "admin") return res.status(403).json({ error: "Admin access required" });
-    if (!caller.email) return res.status(400).json({ error: "Your account has no email address" });
     const slug = typeof req.query.player === "string" ? req.query.player : "";
     if (!slug) return res.status(400).json({ error: "Add ?player=<profile slug>" });
     try {
-      const out = await emailForSlug(slug, unsubscribeUrl(caller.id));
+      const out = await testItemFor(slug);
       if ("error" in out) return res.status(404).json({ error: out.error });
-      const sent = await sendViaResend(caller.email, { ...out.content, subject: `[Test] ${out.content.subject}` });
-      return sent.sent ? res.json({ sent: true, to: caller.email }) : res.status(502).json({ error: sent.reason });
+      await deliverToInbox(caller.id, out.item);
+      return res.json({ delivered: true, title: out.item.title });
     } catch (err: any) {
-      return res.status(500).json({ error: err?.message || "Couldn't send the test" });
+      return res.status(500).json({ error: err?.message || "Couldn't make the test" });
     }
-  });
-
-  // GET /api/prep/unsubscribe?u=<user id>&t=<token>: the email's "Stop these emails" link. No sign-in needed.
-  app.get("/api/prep/unsubscribe", async (req: Request, res: Response) => {
-    const u = typeof req.query.u === "string" ? req.query.u : "";
-    const t = typeof req.query.t === "string" ? req.query.t : "";
-    const page = (title: string, body: string) =>
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title></head>` +
-      `<body style="margin:0;padding:48px 16px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#18181b">` +
-      `<main style="max-width:480px;margin:0 auto"><h1 style="font-size:22px">${title}</h1><p style="font-size:15px;line-height:22px;color:#52525b">${body}</p>` +
-      `<p><a href="${SITE_URL}/prep" style="color:#ea580c;font-weight:600">Go to your prep report</a></p></main></body></html>`;
-    if (!unsubscribeTokenValid(u, t)) return res.status(400).type("html").send(page("That link didn't work", "It may have been cut short. You can turn the Wednesday email off on your prep report page."));
-    const { error } = await supabaseAdmin.auth.admin.updateUserById(u, { user_metadata: { prep_email: false } });
-    if (error) return res.status(500).type("html").send(page("Something went wrong", "We couldn't turn the email off just now. Try again in a minute, or turn it off on your prep report page."));
-    return res.type("html").send(page("You won't get the Wednesday email any more", "Your prep report is still on your prep page before every game. You can turn the email back on there."));
   });
 }
