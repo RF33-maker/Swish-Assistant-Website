@@ -53,6 +53,8 @@ export interface PrepPlayer {
   gamesWith4PlusFouls: number;
   strengths: PrepNote[];
   weaknesses: PrepNote[];
+  /** "What you can do": short cues against them. Missing on inbox items sent before cues existed. */
+  tips?: string[];
 }
 
 export interface PrepReport {
@@ -76,7 +78,14 @@ export interface PrepReport {
   quarters: Array<{ quarter: number; net: number | null }>;
   turnoversForcedPerGame: number | null;
   fastBreakPointsPerGame: number | null;
+  /** "What you can do" against the team. */
+  teamTips?: string[];
+  /** Who wrote the cues: the fixed phrasebook or AI, from these numbers either way. */
+  tipsBy?: "phrasebook" | "ai";
 }
+
+/** Said under a report whose cues AI wrote. */
+export const AI_TIPS_NOTE = "AI writes the “What you can do” cues from these numbers.";
 
 export interface PrepResponse {
   signedIn: boolean;

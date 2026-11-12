@@ -4,14 +4,14 @@ import { Helmet } from "react-helmet-async";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
 import { FlatStat } from "@/components/FlatStat";
-import { TopFive } from "@/components/prep/TopFive";
+import { Tips, TopFive } from "@/components/prep/TopFive";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { useReadableTeamColor } from "@/hooks/useReadableColor";
 import { useScoutRoster } from "@/hooks/useScoutRoster";
 import { withAlpha } from "@/lib/colorContrast";
 import { isNativeShell } from "@/lib/plus";
-import { fixtureWhen, ordinal, usePrep, type PrepNumber, type PrepReport, type PrepResponse, type PrepZone } from "@/lib/prep";
+import { AI_TIPS_NOTE, fixtureWhen, ordinal, usePrep, type PrepNumber, type PrepReport, type PrepResponse, type PrepZone } from "@/lib/prep";
 import { clubDisplayName } from "@shared/teamIdentity";
 
 /**
@@ -155,6 +155,12 @@ function Report({ data, report, color, accent }: { data: PrepResponse; report: P
         </Section>
       </div>
 
+      {report.teamTips?.length ? (
+        <Section title="Playing the team">
+          <Tips tips={report.teamTips} testId="prep-team-tips" />
+        </Section>
+      ) : null}
+
       {report.shots && (
         <Section title="Shot profile">
           <ShotProfile shots={report.shots} color={color} />
@@ -182,6 +188,7 @@ function Report({ data, report, color, accent }: { data: PrepResponse; report: P
         From {report.gamesAnalysed} game{report.gamesAnalysed === 1 ? "" : "s"}{report.dataThrough ? ` through ${dateShort(report.dataThrough)}` : ""}. Ranks are against the other teams in {report.competition ?? "their competition"}.
         {report.rankNote ? ` ${report.rankNote}` : ""}
         {report.comparedWith ? ` ${report.comparedWith}` : ""}
+        {report.tipsBy === "ai" ? ` ${AI_TIPS_NOTE}` : ""}
         {report.sampleNote ? ` ${report.sampleNote}` : ""}
       </p>
     </div>

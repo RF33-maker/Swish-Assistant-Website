@@ -4,9 +4,10 @@ import { playerNameKey } from "@shared/playerNameKey";
 import type { RosterEntry } from "@shared/scoutRoster";
 
 /**
- * The opponent's top five, each with their numbers, strengths, weaknesses and
- * tendencies. Shared by the prep report (/prep) and the Wednesday prep in the
- * inbox (/inbox/:id). `roster` adds photos and shirts when it has them.
+ * The opponent's top five, each with their numbers, strengths, weaknesses,
+ * tendencies and "What you can do" against them. Shared by the prep report
+ * (/prep) and the Wednesday prep in the inbox (/inbox/:id). `roster` adds
+ * photos and shirts when it has them.
  */
 
 const pct0 = (n: number | null | undefined) => (n == null ? "–" : `${Math.round(n)}%`);
@@ -41,6 +42,24 @@ function Notes({ notes, title, color, empty }: { notes: PrepNote[]; title: strin
   );
 }
 
+/** "What you can do": short cues, each answering one of the numbers beside it. */
+export function Tips({ tips, title = "What you can do", testId }: { tips: string[] | undefined; title?: string; testId?: string }) {
+  if (!tips?.length) return null;
+  return (
+    <div data-testid={testId}>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-accent)]">{title}</p>
+      <ul className="mt-1 space-y-1">
+        {tips.map((t) => (
+          <li key={t} className="relative pl-3.5 text-[13.5px] leading-snug font-medium text-[color:var(--ch-text)]">
+            <span className="absolute left-0 top-[0.55em] h-[5px] w-[5px] rounded-full bg-[color:var(--ch-accent)]" aria-hidden="true" />
+            {t}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function TopFive({ players, roster, color }: { players: PrepPlayer[]; roster: RosterEntry[]; color: string }) {
   const byKey = new Map(roster.map((r) => [playerNameKey(r.name), r]));
   return (
@@ -69,6 +88,7 @@ export function TopFive({ players, roster, color }: { players: PrepPlayer[]; ros
                   {tends.map((f) => <li key={f} className="tabular-nums">{f}</li>)}
                 </ul>
               )}
+              {p.tips?.length ? <div className="mt-3"><Tips tips={p.tips} testId="prep-player-tips" /></div> : null}
             </div>
           </li>
         );

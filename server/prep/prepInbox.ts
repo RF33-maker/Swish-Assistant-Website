@@ -29,6 +29,9 @@ export interface PrepInboxBody {
   dataThrough: string | null;
   comparedWith: string | null;
   players: PrepPlayer[];
+  /** "What you can do" against the team; each player's are in players[].tips. */
+  teamTips: string[];
+  tipsBy: PrepReport["tipsBy"];
 }
 
 /** matchtime is UK wall-clock stored as +00, so it is read in UTC. */
@@ -58,6 +61,8 @@ export function prepInboxItem(input: {
     dataThrough: r.dataThrough,
     comparedWith: r.comparedWith,
     players: r.players,
+    teamTips: r.teamTips,
+    tipsBy: r.tipsBy,
   };
   return {
     kind: "prep",
@@ -65,5 +70,22 @@ export function prepInboxItem(input: {
     summary: `${possessive(opponent)} top five, with the numbers on what they do well and where they don't.`,
     body: body as unknown as Record<string, unknown>,
     dedupeKey: `prep:${f.gameKey}`,
+  };
+}
+
+/**
+ * The report with the cues from the prep they were sent, when it was built from
+ * the same games: the model writes new wording each time, and the full report
+ * shouldn't disagree with Wednesday's. Players are matched by name; anyone not in
+ * Wednesday's top five keeps the report's cues.
+ */
+export function withSavedTips(report: PrepReport, sent: Partial<PrepInboxBody> | null): PrepReport {
+  if (!sent || !Array.isArray(sent.players) || sent.dataThrough !== report.dataThrough) return report;
+  const saved = new Map(sent.players.filter((p) => Array.isArray(p?.tips) && p.tips.length).map((p) => [p.name, p.tips]));
+  return {
+    ...report,
+    players: report.players.map((p) => (saved.has(p.name) ? { ...p, tips: saved.get(p.name)! } : p)),
+    teamTips: Array.isArray(sent.teamTips) && sent.teamTips.length ? sent.teamTips : report.teamTips,
+    tipsBy: sent.tipsBy ?? report.tipsBy,
   };
 }

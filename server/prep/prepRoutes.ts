@@ -4,9 +4,10 @@ import { getLeagueSides } from "../teamSides";
 import { isSameTeam, teamClubKey } from "@shared/teamIdentity";
 import { planFor } from "../billing/entitlements";
 import { fetchScoutFacts } from "../scoutAgentRoutes";
-import { deliverToInbox, inboxHas } from "../inbox";
+import { deliverToInbox, inboxBody, inboxHas } from "../inbox";
 import { BOX_COLUMNS, leagueBaseline, type BoxLine, type PlayerBaseline } from "./playerScout";
-import { SEND_WINDOW_DAYS, prepInboxItem } from "./prepInbox";
+import { SEND_WINDOW_DAYS, prepInboxItem, withSavedTips, type PrepInboxBody } from "./prepInbox";
+import { withAiTips } from "./prepTipsAi";
 import {
   FIXTURE_GRACE_MS,
   FIXTURE_HORIZON_DAYS,
@@ -20,7 +21,7 @@ import {
 } from "./prepRules";
 
 /**
- * Swish+ Pro for players: a quick, numbers-only report on their team's next
+ * Swish+ Pro for players: a quick, numbers-first report on their team's next
  * opponent, for a player with a claimed profile. The team comes from the
  * profile (the team in their latest game), never from a search, and the
  * report is read-only (see prepRules.ts for what is in it).
@@ -197,7 +198,8 @@ async function baselineFor(leagueId: string, facts: any): Promise<{ baseline: Pl
 }
 
 // One report per opponent, shared by every Pro player whose team plays them: the fact
-// pack and the league comparison are the same for all of them (built without anyone's team).
+// pack, the league comparison and the "What you can do" cues are the same for all of
+// them (built without anyone's team), so the model writes the cues once per opponent.
 const REPORT_TTL_MS = 60 * 60_000;
 const reportCache = new Map<string, { at: number; report: PrepReport | null }>();
 const inFlight = new Map<string, Promise<PrepReport | null>>();
@@ -219,7 +221,7 @@ export async function reportFor(leagueId: string, opponent: string): Promise<Pre
             console.error("[prep] league comparison failed:", err?.message);
           }
         }
-        const report = buildPrepReport(facts, compared?.baseline ?? null, compared?.comparedWith ?? null);
+        const report = await withAiTips(buildPrepReport(facts, compared?.baseline ?? null, compared?.comparedWith ?? null));
         reportCache.set(key, { at: Date.now(), report });
         return report;
       })
@@ -372,6 +374,11 @@ export function registerPrepRoutes(app: Express) {
       if (plan.coach && fixture && req.query.lite !== "1") {
         try {
           report = await reportFor(fixture.leagueId, fixture.opponent);
+          // The cues they were sent on Wednesday, so the full report says the same thing.
+          if (report && !asPlayer) {
+            const sent = await inboxBody(caller.id, `prep:${fixture.gameKey}`).catch(() => null);
+            if (sent) report = withSavedTips(report, sent as unknown as PrepInboxBody);
+          }
         } catch (err: any) {
           console.error("[prep] report failed:", err?.message);
           reportError = "The report couldn't be put together just now. Try again in a minute.";

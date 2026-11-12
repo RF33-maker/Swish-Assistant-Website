@@ -32,6 +32,8 @@ export interface PrepInboxBody {
   dataThrough: string | null;
   comparedWith: string | null;
   players: PrepPlayer[];
+  teamTips?: string[];
+  tipsBy?: "phrasebook" | "ai";
 }
 
 export interface InboxItem extends InboxListItem {

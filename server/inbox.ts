@@ -50,6 +50,14 @@ export async function inboxHas(userId: string, dedupeKey: string): Promise<boole
   return (data?.length ?? 0) > 0;
 }
 
+/** The body of this person's item with this dedupe key, or null. */
+export async function inboxBody(userId: string, dedupeKey: string): Promise<Record<string, unknown> | null> {
+  const { data, error } = await supabaseAdmin.from("inbox_items").select("body").eq("user_id", userId).eq("dedupe_key", dedupeKey).maybeSingle();
+  if (tableMissing(error)) return null;
+  if (error) throw new Error(error.message);
+  return (data?.body as Record<string, unknown>) ?? null;
+}
+
 async function userOf(req: Request): Promise<string | null> {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;

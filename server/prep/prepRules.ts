@@ -17,6 +17,7 @@
  */
 
 import { scoutPlayer, type PlayerBaseline, type PrepNote } from "./playerScout";
+import { playerTips, teamTips } from "./prepTips";
 export type { PrepNote } from "./playerScout";
 
 export interface ClaimedRow {
@@ -152,6 +153,8 @@ export interface PrepPlayer {
   /** Up to three each, most clear-cut first, every one with its number (playerScout.ts). */
   strengths: PrepNote[];
   weaknesses: PrepNote[];
+  /** "What you can do": up to three short cues against them, each answering one of the notes above. */
+  tips: string[];
 }
 
 export interface PrepReport {
@@ -180,6 +183,10 @@ export interface PrepReport {
   quarters: Array<{ quarter: number; net: number | null }>;
   turnoversForcedPerGame: number | null;
   fastBreakPointsPerGame: number | null;
+  /** "What you can do" against the team: up to four cues, each answering one of its ranks. */
+  teamTips: string[];
+  /** Who wrote the cues: the phrasebook (prepTips.ts) or the model (prepTipsAi.ts), from these numbers either way. */
+  tipsBy: "phrasebook" | "ai";
 }
 
 const pct1 = (v: number) => `${v.toFixed(1)}%`;
@@ -329,6 +336,7 @@ export function buildPrepReport(facts: any, baseline: PlayerBaseline | null = nu
       const sides = p.shotSides as { left: number; right: number; middle: number } | null;
       const sideTotal = sides ? sides.left + sides.right : 0;
       const leftPct = sideTotal ? Math.round((sides!.left / sideTotal) * 100) : 0;
+      const scout = scoutPlayer(p, baseline);
       const leans = sideTotal >= 8 && (leftPct >= 55 || leftPct <= 45) ? (leftPct >= 55 ? { side: "left" as const, pct: leftPct } : { side: "right" as const, pct: 100 - leftPct }) : null;
       return {
         name: p.name,
@@ -349,7 +357,8 @@ export function buildPrepReport(facts: any, baseline: PlayerBaseline | null = nu
         topZone: top && top.share != null ? { label: top.label, share: top.share } : null,
         leans,
         gamesWith4PlusFouls: p.gamesWith4PlusFouls ?? 0,
-        ...scoutPlayer(p, baseline),
+        ...scout,
+        tips: playerTips(scout.strengths, scout.weaknesses, p.commonTurnovers ?? []),
       };
     });
 
@@ -376,5 +385,7 @@ export function buildPrepReport(facts: any, baseline: PlayerBaseline | null = nu
     quarters: (facts.quarterSplits ?? []).map((q: any) => ({ quarter: q.quarter, net: q.avgNet ?? null })),
     turnoversForcedPerGame: facts.ballSecurity?.forcedTurnoversPerGame ?? null,
     fastBreakPointsPerGame: facts.ballSecurity?.fastBreakPointsPerGame ?? null,
+    teamTips: teamTips({ goodAt, struggle, expect }),
+    tipsBy: "phrasebook",
   };
 }

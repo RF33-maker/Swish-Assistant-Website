@@ -4,13 +4,13 @@ import { Helmet } from "react-helmet-async";
 import { ChevronLeft } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
-import { TopFive } from "@/components/prep/TopFive";
+import { Tips, TopFive } from "@/components/prep/TopFive";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { useReadableTeamColor } from "@/hooks/useReadableColor";
 import { useScoutRoster } from "@/hooks/useScoutRoster";
 import { useInbox, useInboxItem, type InboxItem, type InboxListItem } from "@/lib/inbox";
-import { fixtureWhen } from "@/lib/prep";
+import { AI_TIPS_NOTE, fixtureWhen } from "@/lib/prep";
 import { clubDisplayName } from "@shared/teamIdentity";
 
 /**
@@ -128,6 +128,13 @@ function PrepItem({ item }: { item: InboxItem }) {
         </div>
       </section>
 
+      {b.teamTips?.length ? (
+        <section className="mt-8">
+          <h2 className="ch-section-title">Playing the team</h2>
+          <div className="mt-3"><Tips tips={b.teamTips} testId="inbox-team-tips" /></div>
+        </section>
+      ) : null}
+
       <div className="mt-6">
         {played ? (
           <Link href={`/game/${encodeURIComponent(b.gameKey)}`} className="ch-btn ch-btn-primary h-10 px-5 inline-flex">See how the game went</Link>
@@ -140,6 +147,7 @@ function PrepItem({ item }: { item: InboxItem }) {
         Sent {sentOn(item.created_at)}, from {b.gamesAnalysed} game{b.gamesAnalysed === 1 ? "" : "s"}
         {b.dataThrough ? ` through ${new Date(b.dataThrough).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : ""}.
         {b.comparedWith ? ` ${b.comparedWith}` : ""}
+        {b.tipsBy === "ai" ? ` ${AI_TIPS_NOTE}` : ""}
       </p>
     </article>
   );
