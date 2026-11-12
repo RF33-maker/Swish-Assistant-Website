@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { AlertTriangle, Flag, MessageCircle, Trash2 } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
-import { REPORT_REASONS, useComments, usePostComment, useRemoveComment, useReportComment, type FeedComment } from "@/lib/feedComments";
+import { REPORT_REASONS, useBlockedUsers, useComments, usePostComment, useRemoveComment, useReportComment, useSetBlocked, type FeedComment } from "@/lib/feedComments";
 
 const MAX = 500;
 
@@ -30,9 +30,10 @@ function ago(at: string) {
   return `${Math.round(mins / 1440)}d`;
 }
 
-function Comment({ c, mine, postKey }: { c: FeedComment; mine: boolean; postKey: string }) {
+function Comment({ c, mine, postKey, signedIn }: { c: FeedComment; mine: boolean; postKey: string; signedIn: boolean }) {
   const remove = useRemoveComment(postKey);
   const report = useReportComment(postKey);
+  const block = useSetBlocked();
   const [reporting, setReporting] = useState(false);
   const [reported, setReported] = useState(false);
   const held = c.status === "held";
@@ -54,7 +55,7 @@ function Comment({ c, mine, postKey }: { c: FeedComment; mine: boolean; postKey:
             </button>
           ) : (
             !reported && (
-              <button type="button" onClick={() => setReporting((v) => !v)} aria-label="Report this comment" aria-expanded={reporting} className="p-1 text-[color:var(--ch-muted)]">
+              <button type="button" onClick={() => setReporting((v) => !v)} aria-label="Report or block" aria-expanded={reporting} className="p-1 text-[color:var(--ch-muted)]">
                 <Flag className="h-4 w-4" aria-hidden="true" />
               </button>
             )
@@ -83,6 +84,20 @@ function Comment({ c, mine, postKey }: { c: FeedComment; mine: boolean; postKey:
             ))}
           </div>
           {report.error && <p className="mt-1 text-[12px] text-rose-500">{report.error.message}</p>}
+          {signedIn && (
+            <p className="mt-2.5 text-[12px] text-[color:var(--ch-muted)]">
+              <button
+                type="button"
+                disabled={block.isPending}
+                onClick={() => block.mutate({ ids: [c.user_id], blocked: true })}
+                className="font-semibold text-rose-500 disabled:opacity-50"
+              >
+                Block {c.author_name}
+              </button>
+              {" "}and you won't see their comments.
+            </p>
+          )}
+          {block.error && <p className="mt-1 text-[12px] text-rose-500">{block.error.message}</p>}
         </div>
       )}
     </li>
@@ -96,7 +111,12 @@ function Comment({ c, mine, postKey }: { c: FeedComment; mine: boolean; postKey:
  */
 export function CommentsSheet({ postKey, headline, onClose }: { postKey: string | null; headline: string; onClose: () => void }) {
   const { user } = useAuth();
-  const { data: comments = [], isLoading, isError } = useComments(postKey);
+  const { data: all = [], isLoading, isError } = useComments(postKey);
+  // People you've blocked are left out, with a line saying so and a way back.
+  const blockedIds = useBlockedUsers();
+  const comments = all.filter((c) => !blockedIds.includes(c.user_id));
+  const hiddenFrom = Array.from(new Set(all.filter((c) => blockedIds.includes(c.user_id)).map((c) => c.user_id)));
+  const unblock = useSetBlocked();
   const post = usePostComment(postKey ?? "");
   const [text, setText] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
@@ -154,12 +174,25 @@ export function CommentsSheet({ postKey, headline, onClose }: { postKey: string 
         <div className="min-h-[120px] flex-1 overflow-y-auto overscroll-contain px-5">
           {isLoading && <p className="py-8 text-center text-sm text-[color:var(--ch-muted)]">Loading comments…</p>}
           {isError && <p className="py-8 text-center text-sm text-[color:var(--ch-muted)]">Comments didn't load. Try again in a moment.</p>}
-          {!isLoading && !isError && !comments.length && <p className="py-8 text-center text-sm text-[color:var(--ch-muted)]">No comments yet. Start the conversation.</p>}
+          {!isLoading && !isError && !all.length && <p className="py-8 text-center text-sm text-[color:var(--ch-muted)]">No comments yet. Start the conversation.</p>}
           <ul className="divide-y divide-[color:var(--ch-border)]">
             {comments.map((c) => (
-              <Comment key={c.id} c={c} mine={c.user_id === user?.id} postKey={postKey ?? ""} />
+              <Comment key={c.id} c={c} mine={c.user_id === user?.id} postKey={postKey ?? ""} signedIn={!!user} />
             ))}
           </ul>
+          {all.length > comments.length && (
+            <p className="py-3 text-[12px] text-[color:var(--ch-muted)]">
+              {all.length - comments.length === 1 ? "1 comment" : `${all.length - comments.length} comments`} from people you've blocked {all.length - comments.length === 1 ? "is" : "are"} hidden.{" "}
+              <button
+                type="button"
+                disabled={unblock.isPending}
+                onClick={() => unblock.mutate({ ids: hiddenFrom, blocked: false })}
+                className="font-semibold text-[color:var(--ch-accent)] disabled:opacity-50"
+              >
+                Unblock {hiddenFrom.length === 1 ? "them" : `all ${hiddenFrom.length}`}
+              </button>
+            </p>
+          )}
           <div ref={listEnd} />
         </div>
 

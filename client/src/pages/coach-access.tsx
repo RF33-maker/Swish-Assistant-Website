@@ -7,6 +7,7 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchBillingConfig, fetchMyAccess, formatMoney, startCheckout, type PlanOffer } from "@/lib/billingApi";
+import { isNativeApp } from "@/lib/nativeApp";
 
 /**
  * /coach-access: a coach picks their team and a plan, signs in (or makes a free
@@ -69,7 +70,35 @@ function PlanCard({ offer, selected, onSelect, badge, note }: { offer: PlanOffer
   );
 }
 
+/**
+ * In the app: Apple doesn't allow selling these outside its own in-app
+ * purchase, or pointing people to where they're sold, so the app only says
+ * where a plan you already have lives.
+ */
+function NotInTheApp() {
+  return (
+    <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
+      <Helmet>
+        <title>Coach access | Swish Assistant</title>
+      </Helmet>
+      <SiteHeader />
+      <main className="max-w-xl mx-auto px-5 pt-8 pb-20">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">For coaches</div>
+        <h1 className="mt-1.5 ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Coach plans</h1>
+        <p className="mt-3 text-[15px] text-[color:var(--ch-text-2)]">Coach plans can't be bought in the app. If your team already has one, your scouting reports are in the Coaches Hub.</p>
+        <Link href="/coaches-hub" className="mt-5 inline-flex h-11 items-center rounded-full bg-orange-500 px-5 text-sm font-semibold text-white">
+          Open the Coaches Hub
+        </Link>
+      </main>
+    </div>
+  );
+}
+
 export default function CoachAccessPage() {
+  return isNativeApp ? <NotInTheApp /> : <CoachAccess />;
+}
+
+function CoachAccess() {
   const { user, isLoading: authLoading } = useAuth();
   const params = new URLSearchParams(window.location.search);
   const [plan, setPlan] = useState<"monthly" | "season">(params.get("plan") === "monthly" ? "monthly" : "season");

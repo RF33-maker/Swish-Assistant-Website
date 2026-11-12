@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/hooks/use-auth";
 
 /**
  * Feed comments. Reading goes straight to the database (visible comments,
@@ -121,6 +122,38 @@ export function useReportComment(postKey: string) {
     mutationFn: (input: { id: string; reason: ReportReason }) =>
       send<{ ok: true; hidden?: boolean }>("POST", `/api/feed/comments/${input.id}/report`, { reason: input.reason }),
     onSuccess: () => refresh(qc, postKey),
+  });
+}
+
+// ---- Blocking ----
+
+const blockedOf = (user: { user_metadata?: Record<string, unknown> } | null | undefined): string[] => {
+  const list = user?.user_metadata?.blocked_users;
+  return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
+};
+
+/**
+ * People you've blocked: their comments are hidden from you. The list is kept
+ * on your account (its user metadata), so it follows you to every device.
+ */
+export function useBlockedUsers(): string[] {
+  const { user } = useAuth();
+  return blockedOf(user);
+}
+
+/** Block or unblock commenters, then refresh the signed-in user so the list updates everywhere. */
+export function useSetBlocked() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  return useMutation({
+    mutationFn: async ({ ids, blocked }: { ids: string[]; blocked: boolean }) => {
+      const now = blockedOf(user);
+      const next = blocked ? Array.from(new Set([...now, ...ids])) : now.filter((id) => !ids.includes(id));
+      const { data, error } = await supabase.auth.updateUser({ data: { blocked_users: next } });
+      if (error) throw new Error(error.message);
+      return data.user;
+    },
+    onSuccess: (u) => qc.setQueryData(["user"], u),
   });
 }
 

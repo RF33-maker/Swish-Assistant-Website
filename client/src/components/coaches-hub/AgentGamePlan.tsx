@@ -12,6 +12,7 @@ import { playerNameKey } from '@shared/playerNameKey';
 import { Avatar } from './ScoutRoster';
 import { getTeamLogoCached } from '@/utils/teamLogoCache';
 import { Ed, EditProvider, type EditApi } from './EditableText';
+import { isNativeApp } from '@/lib/nativeApp';
 
 /**
  * The scouting agent's game plan, shown at the top of the opponent scout report.
@@ -408,9 +409,12 @@ export default function AgentGamePlan({
         <p className="text-sm font-medium text-slate-800 dark:text-white">
           The full game plan (defensive and offensive keys, players to stop, lineup triggers and late-game calls, written for your team) is part of the coach plan.
         </p>
-        <Link href="/coach-access" className="text-sm font-semibold px-4 py-2 rounded-md" style={fill(color)}>
-          Unlock full scouting reports
-        </Link>
+        {/* Apple doesn't allow pointing to a purchase made outside the app, so the app shows no way to buy. */}
+        {!isNativeApp && (
+          <Link href="/coach-access" className="text-sm font-semibold px-4 py-2 rounded-md" style={fill(color)}>
+            Unlock full scouting reports
+          </Link>
+        )}
       </div>
     </div>
   );
