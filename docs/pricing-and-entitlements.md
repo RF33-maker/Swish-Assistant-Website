@@ -1,6 +1,22 @@
 # Swish plans: what comes in each
 
-Fills in section 2 of `swish-pricing-spec.md` (the pricing and entitlements spec) for the site and the iOS app as they stand on 2026-11-05. **Proposal.** Nothing free today is gated; the new Swish+ features show to admins only until `VITE_SWISH_PLUS_LIVE=true`.
+Fills in section 2 of `swish-pricing-spec.md` (the pricing and entitlements spec) for the site and the iOS app as they stand on 2026-11-05, with the two tiers added on 2026-11-12. **Proposal.** Nothing free today is gated; the new Swish+ features show to admins only until `VITE_SWISH_PLUS_LIVE=true`.
+
+## Two tiers
+
+*Set 2026-11-12 at the user's request.*
+
+| Tier | Who it's for | What it adds | Price |
+|---|---|---|---|
+| **Swish+** | Fans and players | Lineups, clutch, deeper numbers, live alerts, 300 Ask Swish questions a month | £4.99 a month or £39.99 a year (20% founding price) |
+| **Swish+ Pro** | Coaches; players later | Everything in Swish+, plus one team's Coaches Hub, an AI scouting report on every opponent and printable reports. Later: prep scouts for players with a claimed profile | £9.99 a month or £79.99 a year |
+
+- **Names.** People see "Swish+ Pro". Inside it keeps its first name: the `coach_access` table, the `coach` entitlement and the coach role. Nothing was renamed in the database.
+- **Pro is a subscription, monthly or annual.** The annual plan replaced the £75 season pass (a one-off payment to 31 May). Payments were never switched on in production and `coach_access` had no rows, so nothing moved. Migration `20261112_swish_plus_pro_annual.sql` makes `coach_access.plan` monthly or annual. Apply it before this ships, or an annual purchase can't be recorded.
+- **How Pro is bought.** `/plus` shows both tiers. "Get Swish+ Pro" goes to `/coach-access`, where the coach picks their team, then on to Stripe. One Stripe customer per person: Pro reuses the customer from an earlier Swish+ purchase.
+- **Moving up from Swish+.** Pro includes Swish+, so when Pro starts, the person's own Swish+ subscription is set to stop at the end of its paid period. Nothing is refunded for the overlap. The Pro page says so before they pay, and the admin email says it was done. If that step fails, Pro is still granted and the email says to stop Swish+ in Stripe by hand.
+- **Refunds.** Both Pro plans are subscriptions, so a refund alone changes nothing. Cancelling the subscription in Stripe ends access, and the admin page's Revoke does both.
+- **Players.** Pro for players (a prep scout on their next opponent, for players with a claimed profile) is not built. `/plus` lists it as "Soon" in the Pro column, and Pro can only be bought by picking a team as a coach today.
 
 ## The rule behind the split
 
@@ -12,7 +28,7 @@ Each Swish+ feature is new work. Gates go on as each one is built, and Swish+ go
 
 ## Feature split
 
-| Feature | Free | Swish+ | Coach | League member | Key |
+| Feature | Free | Swish+ | Swish+ Pro | League member | Key |
 |---|---|---|---|---|---|
 | **Free, as it is today** | | | | | |
 | Live scores, schedules, results, standings, brackets | ✅ | ✅ | ✅ | ✅ | — |
@@ -27,12 +43,13 @@ Each Swish+ feature is new work. Gates go on as each one is built, and Swish+ go
 | Still to build: shot profile against league average, competitive minutes (garbage time out) | ❌ preview | ✅ | ✅ | ❌ | `plus` |
 | Alerts on followed players and teams: tip-off, live big lines, close finishes, milestones | Final scores | ✅ | ✅ | Final scores | `plus` |
 | Ask Swish | 80 a month | 300 a month | 5,000 a month | 80 a month | `plus` / `coach` |
-| **Coaching (web only)** | | | | | |
+| **Only on Swish+ Pro (sold on the web)** | | | | | |
 | Coaches Hub, advanced insights (own team, last 3/5 games), scouting, reports, playbook | ❌ | ❌ | ✅ | ❌ | `coach` |
+| Players: a prep scout on the next opponent, for a claimed profile (not built) | ❌ | ❌ | Soon | ❌ | `coach` |
 | **League (web only, organiser pays)** | | | | | |
 | League hosted on Swish, uploads, scorer's table, live publishing, invite codes | — | — | — | ✅ by role | league paid |
 
-Coach includes Swish+ automatically (`plus` row with `source = 'coach_bundle'`). Admins get everything, as today.
+Swish+ Pro includes Swish+ automatically (`plus` row with `source = 'coach_bundle'`). Admins get everything, as today.
 
 ### What the Swish+ features build on
 
@@ -43,7 +60,7 @@ Coach includes Swish+ automatically (`plus` row with `source = 'coach_bundle'`).
 
 ## How this fits what is already built
 
-- **Coach billing exists.** PR 217 (merged 2026-10-16) sells Coach at £10 a month or a £75 season pass through Stripe. It writes `coach_access` and turns on the `coach` role in auth metadata. No one has paid yet (`coach_access` is empty), so it can move onto `user_entitlements` cleanly. The Stripe webhook would write `coach` and its bundled `plus` row, and the role would follow from those.
+- **Coach billing exists, now sold as Swish+ Pro.** PR 217 (merged 2026-10-16) sold Coach at £10 a month or a £75 season pass through Stripe. Since 2026-11-12 it sells Swish+ Pro at £9.99 a month or £79.99 a year, both subscriptions. It writes `coach_access` and turns on the `coach` role in auth metadata. No one has paid yet (`coach_access` is empty), so it can move onto `user_entitlements` cleanly. The Stripe webhook would write `coach` and its bundled `plus` row, and the role would follow from those.
 - **A `leagues` table already exists** and means something else. A "league" in the spec is a `competitions` row here. `competition_managers` already gives organisers shared access. The League plan should therefore use `competition_subscriptions` and `competition_members` / `competition_invites` rather than the spec's table names.
 - **Ask Swish has free and pro tiers in code** (5 an hour, 30 a week, 80 a month; pro is the coach/admin tier). The `ask_swish_questions` table was never created, so only the hourly limit is enforced, and only in memory. It must exist before Ask limits can be sold.
 - **`/payment` advertises old "Individual / All Access" plans.** It would become the Swish+ page on the web.
@@ -53,7 +70,8 @@ Coach includes Swish+ automatically (`plus` row with `source = 'coach_bundle'`).
 
 - The app never shows web prices, web checkout links or "buy on the website" text.
 - Swish+ in the app is sold only through IAP and needs a Restore Purchases button. The buy button is hidden when `plus` is already active from any source.
-- Coach and League stay web only. In the app, a coach just sees their access, and a scorer just sees "Join a league with your invite code".
+- Swish+ Pro and League are sold on the web only for now. In the app, a coach just sees their access, and a scorer just sees "Join a league with your invite code".
+- Later, Swish+ and Swish+ Pro can be two levels of one Apple subscription group, so Apple handles moving between them. If the app unlocks Pro for people who bought it on the web, Apple expects Pro to be on sale in the app too (guideline 3.1.3(b)). Clubs and leagues buying for a whole organisation can stay on the web (3.1.3(c)).
 
 ## Prices
 
@@ -61,20 +79,21 @@ Coach includes Swish+ automatically (`plus` row with `source = 'coach_bundle'`).
 |---|---|---|
 | Swish+ | £4.99 | £39.99 |
 | Swish+ for accounts made before launch | £3.99 (20% off) | £31.99 (20% off) |
-| Coach | £10 | £75 season pass (to 31 May) |
+| Swish+ Pro | £9.99 | £79.99 |
 
-- **Web:** one Stripe price per period, plus a 20% "forever" coupon. Checkout applies the coupon automatically when the account was created before the launch date.
+- **Web:** one Stripe price per period, plus a 20% "forever" coupon for Swish+ only. Checkout applies the coupon automatically when the account was created before the launch date. Swish+ Pro has no founding price.
+- **Stripe:** `scripts/stripe-setup.ts` renames the coach product to "Swish+ Pro", creates `pro_monthly` and `pro_annual`, and archives the old `coach_monthly` / `coach_season` prices.
 - **iOS:** Apple has no "existing account" discount. The app uses a second Swish+ product at £3.99 / £31.99 in the same subscription group and shows it only to eligible accounts.
 - The discount lasts as long as the subscription stays active. If someone cancels and comes back later, they pay the full price.
 
 ## What is built (branch feature/swish-plus)
 
 - **Database:** migration `20261106_swish_plus_entitlements.sql`, which adds `user_entitlements`, a read-your-own-rows policy and `has_entitlement()`. It also widens the Ask question log to free / plus / pro. Both it and `20261030_ask_swish_usage.sql` were applied to the live database on 2026-11-05. The live site's Ask Swish already writes to `ask_swish_questions`, so its weekly and monthly limits (free 30 a week, 80 a month) now hold across deploys.
-- **Coach includes Swish+:** every write to `coach_access` also writes a `coach` row and a `plus` row (source `coach_bundle`) with the same end date. They end together. Admins and hand-set coaches count as having both.
+- **Swish+ Pro includes Swish+:** every write to `coach_access` also writes a `coach` row and a `plus` row (source `coach_bundle`) with the same end date. They end together. Admins and hand-set coaches count as having both.
 - **Stripe:** `/api/billing/plan` (what you have, with your prices), `/api/billing/plus/checkout`, and the billing portal for Swish+ customers. The webhook handles Swish+ events first, then coach events. The daily cron also re-checks Swish+ renewals that look missed. `scripts/stripe-setup.ts` creates the Swish+ product, the `plus_monthly` / `plus_annual` prices and the `swish_plus_founding_20` coupon. They exist in test mode as of 2026-11-05.
 - **Founding price:** `SWISH_PLUS_LAUNCH_AT` (an ISO date) is the cut-off. While it is unset, every account counts as made before launch, so set it on launch day.
-- **Ask limits:** free stays at 80 a month (5 an hour, 30 a week), as in the code before Swish+; Swish+ 300 a month (30 an hour), Coach 5,000. Coach also gets the stronger model. `ask_swish_questions` exists since 2026-11-05, so all three windows are counted.
-- **Pages:** `/plus` (prices, checkout, status), a "Your plan" line in the account centre, and Coach access listing Swish+ as included.
+- **Ask limits:** free stays at 80 a month (5 an hour, 30 a week), as in the code before Swish+; Swish+ 300 a month (30 an hour), Swish+ Pro 5,000. Pro also gets the stronger model. `ask_swish_questions` exists since 2026-11-05, so all three windows are counted.
+- **Pages:** `/plus` (both tiers side by side with one Annual / Monthly switch, Swish+ checkout, a Free / Swish+ / Pro table, status), `/coach-access` (Swish+ Pro: pick a team, monthly or annual), and a "Your plan" line in the account centre.
 - **Gates:** `PlusGate` (blurred preview, lock and a Get Swish+ link) and `usePlusAccess()` wrap the new features only. Nothing on the site today is gated. The first version gated profiles, game On/Off, comparison and the landscape, and that was removed on 2026-11-05. The server checks too: Swish+ routes answer 404 before launch (admins excepted), 402 to non-members after, and `Cache-Control: private, no-store`.
 - **Every lineup + On/off:** `GET /api/league/:slug/lineups/explore?team_name&size=1|2|3|5&minMinutes` (`server/lineupCombos.ts`, `server/lineupsService.ts`), shown as "Every lineup" under the free panel on the team page's Lineups tab (`LineupExplorer.tsx`). Same trusted games as the free panel (lineup tracking matches the box score). A pair or three is every minute they shared, whoever else was on. On/off: off is the team in the same games while the player sat, shown with 4+ minutes and 12+ possessions off.
 - **Clutch:** `GET /api/league/:slug/clutch?team_name` (`server/clutch.ts`, `server/clutchService.ts`), a Clutch tab on both team views (`TeamClutchPanel.tsx`). Clutch = the last 5:00 of the fourth quarter and any overtime with the score within 5 before the play. Only games whose play-by-play adds up to the final score for both teams count, so a player's clutch line always sits inside their team's. On-floor minutes and +/- also need the game's lineups trusted; a player's own points and shooting need every basket credited to the same player as in the box score. Free throws belong to the lineup on the floor at the foul. Overtime is found from the period starts, since some feeds restart overtime at period 1 with no type.
@@ -91,7 +110,11 @@ Coach includes Swish+ automatically (`plus` row with `source = 'coach_bundle'`).
 - [x] Which Swish+ feature to build first: lineups, then clutch, then on/off four factors (built 2026-11-05)
 - [ ] Free alert level (final scores only?)
 - [x] Swish+ price: £4.99 / £39.99, with 20% off for accounts made before launch
-- [ ] Whether Coach stays £10 / £75
+- [x] Two tiers: Swish+ for fans and players, Swish+ Pro for coaches (and players later), £9.99 / £79.99, annual replacing the season pass (2026-11-12)
+- [ ] Whether Swish+ Pro gets a founding price too (it doesn't yet)
+- [ ] Moving up from Swish+: credit the unused Swish+ time, or keep stopping its renewal with no refund (today)
+- [ ] Player prep scouts on Pro: how a player buys it (their claimed profile's team) and what they see
+- [ ] Club price for several teams
 - [ ] RevenueCat or DIY for Apple
 - [ ] League billing: flat per season or per team per season
 - [ ] Whether league players get Swish+ during the season

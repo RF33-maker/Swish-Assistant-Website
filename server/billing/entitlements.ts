@@ -3,11 +3,11 @@ import { accessIsLive } from "./plans";
 import type { AccessRow } from "./store";
 
 /**
- * What a person has: Swish+ ("plus") and/or Coach ("coach"), read from
+ * What a person has: Swish+ ("plus") and/or Swish+ Pro ("coach"), read from
  * public.user_entitlements. The site and the app ask this, never where the
  * person paid (Stripe now, Apple later).
  *
- * Coach includes Swish+: every coach grant writes a matching plus row with
+ * Swish+ Pro includes Swish+: every Pro grant writes a matching plus row with
  * source "coach_bundle" and the same end date, and they end together.
  * Admins, and coaches set up by hand before billing existed (the coach role
  * in auth metadata with no paid row), count as having both.

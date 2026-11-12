@@ -2,13 +2,13 @@ import { Link } from "wouter";
 import { BadgeCheck } from "lucide-react";
 import { isNativeShell, useMyPlan } from "@/lib/plus";
 
-/** The account centre's "Your plan" line: Free, Swish+, or Swish+ included with Coach. */
+/** The account centre's "Your plan" line: Free, Swish+, or Swish+ Pro. */
 export function PlanSummaryRow() {
   const plan = useMyPlan();
   const p = plan.data;
   if (plan.isLoading || !p) return null;
   const native = isNativeShell();
-  const label = p.coach ? "Coach, with Swish+ included" : p.plus ? "Swish+" : "Free";
+  const label = p.coach ? "Swish+ Pro" : p.plus ? "Swish+" : "Free";
   const detail = p.plus && p.expiresAt && p.plusSource !== "role"
     ? `${p.cancelsAtPeriodEnd ? "Ends" : "Renews"} ${new Date(p.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}${p.founding ? " · founding price" : ""}`
     : null;
