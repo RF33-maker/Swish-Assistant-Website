@@ -9,14 +9,14 @@ Fills in section 2 of `swish-pricing-spec.md` (the pricing and entitlements spec
 | Tier | Who it's for | What it adds | Price |
 |---|---|---|---|
 | **Swish+** | Fans and players | Lineups, clutch, deeper numbers, live alerts, 300 Ask Swish questions a month | £4.99 a month or £39.99 a year (20% founding price) |
-| **Swish+ Pro** | Coaches; players later | Everything in Swish+, plus one team's Coaches Hub, an AI scouting report on every opponent and printable reports. Later: prep scouts for players with a claimed profile | £9.99 a month or £79.99 a year |
+| **Swish+ Pro** | Coaches and players | Everything in Swish+. Coaches get one team's Coaches Hub, an AI scouting report on every opponent and printable reports. Players with a claimed profile get a report on their next opponent before every game | £9.99 a month or £79.99 a year |
 
 - **Names.** People see "Swish+ Pro". Inside it keeps its first name: the `coach_access` table, the `coach` entitlement and the coach role. Nothing was renamed in the database.
 - **Pro is a subscription, monthly or annual.** The annual plan replaced the £75 season pass (a one-off payment to 31 May). Payments were never switched on in production and `coach_access` had no rows, so nothing moved. Migration `20261112_swish_plus_pro_annual.sql` makes `coach_access.plan` monthly or annual. Apply it before this ships, or an annual purchase can't be recorded.
-- **How Pro is bought.** `/plus` shows both tiers. "Get Swish+ Pro" goes to `/coach-access`, where the coach picks their team, then on to Stripe. One Stripe customer per person: Pro reuses the customer from an earlier Swish+ purchase.
-- **Moving up from Swish+.** Pro includes Swish+, so when Pro starts, the person's own Swish+ subscription is set to stop at the end of its paid period. Nothing is refunded for the overlap. The Pro page says so before they pay, and the admin email says it was done. If that step fails, Pro is still granted and the email says to stop Swish+ in Stripe by hand.
+- **How Pro is bought.** `/plus` shows both tiers. "Get Swish+ Pro for your team" goes to `/coach-access`, where the coach picks their team, then on to Stripe. "Playing, not coaching?" goes to `/plus/pro-player`, where the team comes from the player's claimed profile. One Stripe customer per person: Pro reuses the customer from an earlier Swish+ purchase.
+- **Moving up from Swish+.** Pro includes Swish+, so when Pro starts (for a coach or a player), the person's own Swish+ subscription is set to stop at the end of its paid period. Nothing is refunded for the overlap. The Pro page says so before they pay, and the admin email says it was done. If that step fails, Pro is still granted and the email says to stop Swish+ in Stripe by hand.
 - **Refunds.** Both Pro plans are subscriptions, so a refund alone changes nothing. Cancelling the subscription in Stripe ends access, and the admin page's Revoke does both.
-- **Players.** Pro for players (a prep scout on their next opponent, for players with a claimed profile) is not built. `/plus` lists it as "Soon" in the Pro column, and Pro can only be bought by picking a team as a coach today.
+- **Players.** Built 2026-11-12 on `feature/swish-plus-pro-players`. A player with a claimed profile buys Pro for themselves, at the same prices, and gets a numbers-only report on their next opponent at `/prep`, plus everything in Swish+. There's no team search, no coach role, no Coaches Hub, no coach notes, no playbook and no editing. See "Swish+ Pro for players" below.
 
 ## The rule behind the split
 
@@ -45,7 +45,7 @@ Each Swish+ feature is new work. Gates go on as each one is built, and Swish+ go
 | Ask Swish | 80 a month | 300 a month | 5,000 a month | 80 a month | `plus` / `coach` |
 | **Only on Swish+ Pro (sold on the web)** | | | | | |
 | Coaches Hub, advanced insights (own team, last 3/5 games), scouting, reports, playbook | ❌ | ❌ | ✅ | ❌ | `coach` |
-| Players: a prep scout on the next opponent, for a claimed profile (not built) | ❌ | ❌ | Soon | ❌ | `coach` |
+| Players with a claimed profile: a report on the next opponent before every game (built) | ❌ | ❌ | ✅ | ❌ | `coach` |
 | **League (web only, organiser pays)** | | | | | |
 | League hosted on Swish, uploads, scorer's table, live publishing, invite codes | — | — | — | ✅ by role | league paid |
 
@@ -102,7 +102,32 @@ Swish+ Pro includes Swish+ automatically (`plus` row with `source = 'coach_bundl
 - **Speed:** a cold clutch request for a full Super League season takes about 4s (reads by game, a few games at a time), then about 0.2s from a 10-minute cache. The explorer takes about 4s cold. The free "Best lineups" panel now reads the same way: about 4s cold for NBL D1 2025-26, down from about 30s on the live site, which was close to the 60s hosting limit. Its numbers match the live site's, apart from the shared-name fix above. Live also shows nothing for teams in past seasons (London Lions in Super League 2025-26), which this branch fixes.
 - **Errors:** if the server turns down a Swish+ request (signed out, or no Swish+), the explorer and Clutch tab show the Swish+ lock, not "Couldn't load".
 - **Switching on:** Swish+ features stay admin-only until `VITE_SWISH_PLUS_LIVE=true` (the server also reads `SWISH_PLUS_LIVE`). Add `?plus=locked` to any page to see the locked view, `?plus=member` on a dev server for the member layout (the server still checks, so its data needs a member or admin), and `?plus=off` to stop.
-- **Tests:** `npx tsx --test scripts/billing.test.ts scripts/plus-billing.test.ts scripts/lineup-combos.test.ts scripts/clutch.test.ts`.
+- **Tests:** `npx tsx --test scripts/billing.test.ts scripts/plus-billing.test.ts scripts/pro-player.test.ts scripts/lineup-combos.test.ts scripts/clutch.test.ts`.
+
+## Swish+ Pro for players (branch feature/swish-plus-pro-players)
+
+*Built 2026-11-12. The user asked for a quick, numbers-only report players can read, with no write-up and nothing to edit.*
+
+- **Recording it.** No migration. The webhook writes two `user_entitlements` rows keyed by the Stripe subscription id (`sub_…`): `coach` (source `stripe`) and its `plus` (source `coach_bundle`). There is no `coach_access` row and no coach role, so the Coaches Hub stays closed. A coach's Pro rows carry their `coach_access` id instead, which is how `/api/billing/plan` tells them apart (`proFor: "team" | "player"`). Renewals, cancel at period end, refunds and cancelling move both rows together. The daily re-check of missed renewals covers player Pro and leaves the coach mirror rows to `coach_access`.
+- **Buying.** `POST /api/billing/pro/player/checkout { plan }` needs a signed-in account with an approved claim on its own profile and a team found from that player's games. It turns away anyone who already has Pro, and the coach checkout turns away a player who has Pro ("cancel it in Manage billing first"). The checkout carries `product: "pro_player"`, the player and the team name but no `team_id`, so the coach handler leaves it alone. Starting player Pro stops the person's own Swish+ renewal, as for coaches. The admin email says it's a player and that it gives prep reports, not the Coaches Hub.
+- **The next game.** The team is the one in the player's latest game. The next game is the soonest unfinished `game_schedule` row from 3 hours ago to 21 days ahead, in any competition, cups included. Sides are matched as everywhere else, so women's, age-group and reserve teams stay apart. Times are UK wall-clock.
+- **The report** (`GET /api/prep`, `server/prep/`). It comes from the scouting agent's fact pack (the `facts` action, preview tier, no team named), so there is no AI text, no coach notes and no matchup, and the server copies over only the fields the page shows. It covers:
+  - record, average margin, close games, turnovers forced and the last 5;
+  - what to expect (pace, threes, where the points come from);
+  - what they're good at and where they struggle: their best and worst league ranks, top or bottom third, only when 4 or more teams are ranked;
+  - shot profile and what they give up;
+  - who to watch: the top 5 scorers on the current roster, with shooting, favourite zone, which side they shoot from and foul trouble;
+  - the usual starting five and the margin by quarter.
+
+  Each report is cached for an hour per opponent and takes about 2 to 3s cold.
+- **Split names.** The fact pack sometimes has one player under two spellings, for example "Fortune Iguma" and "Osarumwense Fortune Iguma", or "Vic Osifo-Henry" and "Victoria Osifo Henry". The report joins two cards when they have the same shirt, the same surname, and games that can't overlap. It weights the numbers by games and attempts. Coaches' scouting reports still show both cards.
+- **Where it shows.**
+  - `/plus` lists it in the Pro column.
+  - The profile owner sees "Your next game" on their own profile. With Pro it links to the report, and without Pro to the buy page.
+  - "Your plan" links to `/prep`.
+  - Before launch the offer and links show to admins only, behind the same switch as Swish+.
+  - The iOS app shows no prices or buy links, but someone who has Pro sees their report there.
+- **Checked:** the report against live data for a men's NBL Division One player and a women's WEABL U19 player, at desktop and phone width. The signed-in buy page and a test-mode purchase from start to finish have not been tried.
 
 ## Open decisions
 
@@ -110,10 +135,10 @@ Swish+ Pro includes Swish+ automatically (`plus` row with `source = 'coach_bundl
 - [x] Which Swish+ feature to build first: lineups, then clutch, then on/off four factors (built 2026-11-05)
 - [ ] Free alert level (final scores only?)
 - [x] Swish+ price: £4.99 / £39.99, with 20% off for accounts made before launch
-- [x] Two tiers: Swish+ for fans and players, Swish+ Pro for coaches (and players later), £9.99 / £79.99, annual replacing the season pass (2026-11-12)
+- [x] Two tiers: Swish+ for fans and players, Swish+ Pro for coaches and players, £9.99 / £79.99, annual replacing the season pass (2026-11-12)
 - [ ] Whether Swish+ Pro gets a founding price too (it doesn't yet)
 - [ ] Moving up from Swish+: credit the unused Swish+ time, or keep stopping its renewal with no refund (today)
-- [ ] Player prep scouts on Pro: how a player buys it (their claimed profile's team) and what they see
+- [x] Player prep scouts on Pro: bought from their claimed profile (team from their latest game), recorded as entitlements only; a numbers-only report on the next opponent, nothing to edit (2026-11-12)
 - [ ] Club price for several teams
 - [ ] RevenueCat or DIY for Apple
 - [ ] League billing: flat per season or per team per season

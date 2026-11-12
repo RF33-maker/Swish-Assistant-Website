@@ -111,6 +111,24 @@ async function dispatch(body: Record<string, unknown>) {
   return { ok: true, status: 202, error: null };
 }
 
+/**
+ * The agent's fact pack on one opponent, with no model call. Asked for as the free look's
+ * kind (no team of ours), so no coach's notes are read and nothing is written. Used by the
+ * players' prep report (server/prep), which keeps only the numbers it shows.
+ */
+export async function fetchScoutFacts(leagueId: string, opponentName: string): Promise<any | null> {
+  const secret = await agentSecret();
+  if (!secret) throw new Error("Scouting agent is not configured");
+  const r = await fetch(FUNCTION_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-scout-secret": secret },
+    body: JSON.stringify({ action: "facts", tier: "preview", leagueId, opponentName }),
+  });
+  if (!r.ok) throw new Error(`scouting facts returned ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const json = await r.json();
+  return json?.facts ?? null;
+}
+
 const MAX_NOTES = 60;
 
 function currentEdits(row: any): PlanEdits | null {

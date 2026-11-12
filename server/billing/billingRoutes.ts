@@ -7,7 +7,8 @@ import { expireAccess, handleStripeEvent, type BillingDeps } from "./handlers";
 import { supabaseBillingStore, type AccessRow } from "./store";
 import { supabaseCoachRoles } from "./roles";
 import { FOUNDING_COUPON_ID, FOUNDING_PERCENT_OFF, foundingEligible, isLive, planFor, supabaseEntitlementStore } from "./entitlements";
-import { PLUS_PLANS, handlePlusEvent, isPlusPlan, resyncLapsedPlus, type PlusDeps, type PlusPlan } from "./plusHandlers";
+import { PLUS_PLANS, PRO_PLAYER_PRODUCT, handlePlusEvent, isPlusPlan, resyncLapsedPlus, type PlusDeps, type PlusPlan } from "./plusHandlers";
+import { claimForUser, teamForClaim } from "../prep/prepRoutes";
 
 /**
  * Swish+ Pro (shown to people as that; "coach" inside): pick a plan and a team,
@@ -25,6 +26,11 @@ import { PLUS_PLANS, handlePlusEvent, isPlusPlan, resyncLapsedPlus, type PlusDep
  *
  *   GET  /api/billing/plan            what the signed-in user has, and Swish+ prices for them
  *   POST /api/billing/plus/checkout   start a Stripe Checkout for Swish+ monthly or annual
+ *
+ * Swish+ Pro for players (plusHandlers.ts; the report itself is server/prep):
+ *
+ *   POST /api/billing/pro/player/checkout   Pro monthly or annual for the signed-in person's
+ *                                           claimed player profile; no team search, no coach role
  */
 
 /** Parses the webhook's body as raw bytes: Stripe's signature is over exactly those bytes. Mount before express.json(). */
@@ -51,21 +57,24 @@ async function notifyAdmin(subject: string, text: string): Promise<void> {
   }
 }
 
+/** Pro includes Swish+, so a Swish+ subscription the person already pays for stops at the end of its period. */
+async function endOwnPlusRenewal(userId: string): Promise<string | null> {
+  const own = (await supabaseEntitlementStore.forUser(userId)).find(
+    (r) => r.entitlement === "plus" && r.source === "stripe" && r.external_ref && isLive(r) && !r.cancel_at_period_end,
+  );
+  if (!own?.external_ref) return null;
+  // Stripe's subscription.updated event then marks the Swish+ row as ending (plusHandlers.ts).
+  await getStripe().subscriptions.update(own.external_ref, { cancel_at_period_end: true });
+  return `Their own Swish+ (${own.plan ?? "subscription"}) is set to stop at the end of its paid period, since ${PRO_NAME} includes it.`;
+}
+
 function realDeps(): BillingDeps {
   return {
     store: supabaseBillingStore,
     roles: supabaseCoachRoles,
     retrieveSubscription: (id) => getStripe().subscriptions.retrieve(id) as any,
     notify: notifyAdmin,
-    async endPlusRenewal(userId) {
-      const own = (await supabaseEntitlementStore.forUser(userId)).find(
-        (r) => r.entitlement === "plus" && r.source === "stripe" && r.external_ref && isLive(r) && !r.cancel_at_period_end,
-      );
-      if (!own?.external_ref) return null;
-      // Stripe's subscription.updated event then marks the Swish+ row as ending (plusHandlers.ts).
-      await getStripe().subscriptions.update(own.external_ref, { cancel_at_period_end: true });
-      return `Their own Swish+ (${own.plan ?? "subscription"}) is set to stop at the end of its paid period, since ${PRO_NAME} includes it.`;
-    },
+    endPlusRenewal: endOwnPlusRenewal,
   };
 }
 
@@ -142,6 +151,8 @@ function plusDeps(): PlusDeps {
   return {
     entitlements: supabaseEntitlementStore,
     retrieveSubscription: (id) => getStripe().subscriptions.retrieve(id) as any,
+    notify: notifyAdmin,
+    endPlusRenewal: endOwnPlusRenewal,
     async subscriptionForCharge(charge) {
       const invoiceId = typeof (charge as any).invoice === "string" ? (charge as any).invoice : (charge as any).invoice?.id;
       if (invoiceId) {
@@ -224,12 +235,16 @@ export function registerBillingRoutes(app: Express, depsOverride?: Partial<Billi
       if (existing && accessIsLive(existing)) {
         return res.status(409).json({ error: `You already have ${PRO_NAME} for ${existing.team_name}. Use Manage billing to change it.` });
       }
+      const summary = await planFor(caller.id, caller.role);
+      if (summary.proFor === "player") {
+        return res.status(409).json({ error: `You already have ${PRO_NAME} as a player. To coach a team as well, cancel it in Manage billing first.` });
+      }
 
       const offer = (await loadOffers()).find((o) => o.key === plan);
       if (!offer) return res.status(503).json({ error: "That plan isn't available right now" });
 
       // One person, one Stripe customer: reuse the one from an earlier Pro or Swish+ purchase.
-      const customer = existing?.stripe_customer_id ?? (await planFor(caller.id, caller.role)).stripeCustomerId;
+      const customer = existing?.stripe_customer_id ?? summary.stripeCustomerId;
       const metadata = { user_id: caller.id, team_id: team.team_id, team_name: team.name, plan };
       const base = siteBase(req);
       const params: Stripe.Checkout.SessionCreateParams = {
@@ -263,7 +278,7 @@ export function registerBillingRoutes(app: Express, depsOverride?: Partial<Billi
         configured = offers.length === Object.keys(PLUS_PLANS).length;
         prices = offers.map(({ priceId: _p, ...o }) => ({ ...o, yourAmount: founding && coupon ? o.foundingAmount : o.amount }));
       }
-      const { stripeCustomerId, ...plan } = summary ?? { plus: false, coach: false, plusSource: null, plan: null, expiresAt: null, cancelsAtPeriodEnd: false, founding: false, stripeCustomerId: null };
+      const { stripeCustomerId, ...plan } = summary ?? { plus: false, coach: false, proFor: null, plusSource: null, plan: null, expiresAt: null, cancelsAtPeriodEnd: false, founding: false, stripeCustomerId: null };
       return res.json({
         signedIn: !!caller,
         ...plan,
@@ -318,6 +333,56 @@ export function registerBillingRoutes(app: Express, depsOverride?: Partial<Billi
       return res.json({ url: session.url });
     } catch (err: any) {
       console.error("[billing] Swish+ checkout failed:", err?.message);
+      return res.status(500).json({ error: "Could not start checkout" });
+    }
+  });
+
+  // Swish+ Pro for a player: the team comes from their claimed profile, and no coach role is
+  // granted (the webhook writes the coach entitlement and its Swish+; see plusHandlers.ts).
+  app.post("/api/billing/pro/player/checkout", async (req: Request, res: Response) => {
+    try {
+      if (!stripeConfigured()) return res.status(503).json({ error: "Payments are not switched on yet" });
+      const caller = await callerOf(req);
+      if (!caller) return res.status(401).json({ error: "Sign in to continue" });
+      const plan = req.body?.plan;
+      if (!isPlanKey(plan)) return res.status(400).json({ error: "Choose monthly or annual" });
+
+      const summary = await planFor(caller.id, caller.role);
+      if (summary.coach) {
+        return res.status(409).json({ error: summary.plusSource === "role" ? `${PRO_NAME} is already included with your account.` : `You already have ${PRO_NAME}.` });
+      }
+      const claim = await claimForUser(caller.id);
+      if (!claim) return res.status(409).json({ error: "Claim your player profile first: the report follows the team on your profile." });
+      const team = await teamForClaim(claim);
+      if (!team) return res.status(409).json({ error: "We can't see a team on your profile yet." });
+
+      const offer = (await loadOffers()).find((o) => o.key === plan);
+      if (!offer) return res.status(503).json({ error: "That plan isn't available right now" });
+
+      // Stripe metadata values are capped at 500 characters.
+      const metadata = {
+        product: PRO_PLAYER_PRODUCT,
+        user_id: caller.id,
+        plan,
+        player_id: claim.primaryPlayerId,
+        player_name: claim.playerName.slice(0, 200),
+        team_name: team.teamName.slice(0, 200),
+      };
+      const base = siteBase(req);
+      const session = await getStripe().checkout.sessions.create({
+        mode: "subscription",
+        line_items: [{ price: offer.priceId, quantity: 1 }],
+        client_reference_id: caller.id,
+        metadata,
+        allow_promotion_codes: true,
+        subscription_data: { metadata, description: `${PRO_NAME} (${plan}): ${claim.playerName}` },
+        success_url: `${base}/prep?welcome=1`,
+        cancel_url: `${base}/plus/pro-player?cancelled=1`,
+        ...(summary.stripeCustomerId ? { customer: summary.stripeCustomerId } : caller.email ? { customer_email: caller.email } : {}),
+      });
+      return res.json({ url: session.url });
+    } catch (err: any) {
+      console.error("[billing] Pro player checkout failed:", err?.message);
       return res.status(500).json({ error: "Could not start checkout" });
     }
   });

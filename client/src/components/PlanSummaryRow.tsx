@@ -23,7 +23,11 @@ export function PlanSummaryRow() {
           <span className="font-semibold text-[color:var(--ch-text)]">{label}</span>
           {detail && <span className="text-[color:var(--ch-muted)]"> · {detail}</span>}
         </p>
-        {!native && (
+        {p.proFor === "player" ? (
+          <Link href="/prep" className="text-sm font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-2">
+            Your next game
+          </Link>
+        ) : !native && (
           <Link href={p.coach ? "/coaches-hub" : "/plus"} className="text-sm font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-2">
             {p.coach ? "Coaches Hub" : p.plus ? "Manage" : "See Swish+"}
           </Link>

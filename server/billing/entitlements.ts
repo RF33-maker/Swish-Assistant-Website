@@ -43,7 +43,7 @@ export interface EntitlementStore {
   upsert(userId: string, entitlement: Entitlement, source: EntitlementSource, patch: GrantPatch): Promise<void>;
   /** Change rows matched by their external ref (a Stripe subscription id, say). */
   updateByRef(ref: string, source: EntitlementSource, patch: GrantPatch): Promise<number>;
-  /** Stripe-paid rows whose end date has passed recently: candidates for a missed renewal. */
+  /** Stripe-paid rows keyed by a subscription whose end date has passed recently: candidates for a missed renewal. */
   recentlyLapsed(since: Date, now: Date): Promise<EntitlementRow[]>;
 }
 
@@ -93,11 +93,14 @@ export const supabaseEntitlementStore: EntitlementStore = {
     return data?.length ?? 0;
   },
   async recentlyLapsed(since, now) {
+    // Swish+, and Pro bought as a player (keyed by its subscription). Coach Pro rows that
+    // mirror coach_access carry that row's uuid and are re-checked by expireAccess instead.
     const { data, error } = await supabaseAdmin
       .from("user_entitlements")
       .select("*")
       .eq("source", "stripe")
-      .eq("entitlement", "plus")
+      .in("entitlement", ["plus", "coach"])
+      .like("external_ref", "sub_%")
       .gte("expires_at", since.toISOString())
       .lte("expires_at", now.toISOString())
       .limit(2000);
@@ -133,7 +136,14 @@ export async function syncCoachBundle(row: AccessRow, store: EntitlementStore = 
 
 export interface PlanSummary {
   plus: boolean;
+  /** Swish+ Pro, whoever it is for. */
   coach: boolean;
+  /**
+   * Who the Pro is for. "team": a coach's Coaches Hub (bought on /coach-access, or the coach
+   * or admin role). "player": prep reports on a claimed player's next opponent (bought on
+   * /plus/pro-player, a "coach" row keyed by its own subscription with no coach_access row).
+   */
+  proFor: "team" | "player" | null;
   /** Where Swish+ comes from, when it does. "role" = an admin or a hand-set coach. */
   plusSource: EntitlementSource | "role" | null;
   plan: EntitlementRow["plan"];
@@ -153,9 +163,12 @@ export function summarise(rows: EntitlementRow[], role: string | null, now: Date
   const plusRow = live.filter((r) => r.entitlement === "plus").sort((a, b) => order.indexOf(a.source) - order.indexOf(b.source))[0] ?? null;
   const coachRow = live.find((r) => r.entitlement === "coach") ?? null;
   const billed = plusRow?.source === "coach_bundle" ? coachRow ?? plusRow : plusRow ?? coachRow;
+  // A coach_access mirror row carries that row's uuid; Pro bought as a player carries its subscription id.
+  const proFor: PlanSummary["proFor"] = byRole ? "team" : coachRow ? (coachRow.external_ref?.startsWith("sub_") ? "player" : "team") : null;
   return {
     plus: !!plusRow || byRole,
     coach: !!coachRow || byRole,
+    proFor,
     plusSource: plusRow?.source ?? (byRole ? "role" : null),
     plan: billed?.plan ?? null,
     expiresAt: billed?.expires_at ?? null,

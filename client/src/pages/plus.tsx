@@ -12,7 +12,8 @@ import { fetchBillingConfig } from "@/lib/billingApi";
  * /plus: the two paid plans side by side. Swish+ (fans and players) is
  * bought here, at the founding price for accounts made before launch; Swish+
  * Pro (coaches: the Coaches Hub and scouting, with Swish+ included) goes on
- * to /coach-access, where the coach picks their team. Payment switches a plan
+ * to /coach-access, where the coach picks their team, and a player with a
+ * claimed profile goes to /plus/pro-player instead. Payment switches a plan
  * on through the Stripe webhook (server/billing); this page never grants
  * anything itself, it only waits for the plan to show up after checkout.
  *
@@ -50,7 +51,7 @@ const ROWS: Array<{ group: string; rows: Row[] }> = [
       { label: "Your team's Coaches Hub: standings, lineups, trends and every game", free: false, plus: false, pro: true },
       { label: "An AI scouting report on every opponent, with the game plan and who to stop", free: false, plus: false, pro: true },
       { label: "Printable reports in your club's colours, with your own notes", free: false, plus: false, pro: true },
-      { label: "Prep for your next opponent, for players with a claimed profile", free: false, plus: false, pro: "Soon" },
+      { label: "Players with a claimed profile: a report on the next opponent before every game", free: false, plus: false, pro: true },
     ],
   },
 ];
@@ -70,6 +71,7 @@ function Status({ plan }: { plan: MyPlan }) {
   const [error, setError] = useState<string | null>(null);
   const native = isNativeShell();
   const pro = plan.coach;
+  const forPlayer = plan.proFor === "player";
   const manage = async () => {
     setBusy(true);
     setError(null);
@@ -83,10 +85,12 @@ function Status({ plan }: { plan: MyPlan }) {
       <BadgeCheck className="mx-auto h-8 w-8 text-[color:var(--ch-accent)]" />
       <p className="mt-2 text-lg font-semibold text-[color:var(--ch-text)]">{pro ? "You have Swish+ Pro" : "You have Swish+"}</p>
       <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">
-        {plan.plusSource === "role" ? "It comes with your coach or admin access." : pro ? `Your Coaches Hub, scouting and everything in Swish+. ${renews ?? ""}` : renews}
+        {plan.plusSource === "role" ? "It comes with your coach or admin access." : forPlayer ? `A report on your next opponent before every game, and everything in Swish+. ${renews ?? ""}` : pro ? `Your Coaches Hub, scouting and everything in Swish+. ${renews ?? ""}` : renews}
       </p>
       <div className="mt-4 flex flex-wrap justify-center gap-3">
-        {pro && <Link href="/coaches-hub" className="ch-btn ch-btn-primary h-10 px-5 inline-flex">Open your Coaches Hub</Link>}
+        {forPlayer ? (
+          <Link href="/prep" className="ch-btn ch-btn-primary h-10 px-5 inline-flex">Your next opponent</Link>
+        ) : pro && <Link href="/coaches-hub" className="ch-btn ch-btn-primary h-10 px-5 inline-flex">Open your Coaches Hub</Link>}
         {plan.canManageBilling && !native && plan.plusSource !== "role" && (
           <button type="button" onClick={manage} disabled={busy} className="ch-btn ch-btn-ghost h-10 px-5 inline-flex" data-testid="plus-manage">
             {busy ? "Opening…" : "Manage billing"}
@@ -97,6 +101,7 @@ function Status({ plan }: { plan: MyPlan }) {
       {!pro && !native && (
         <p className="mt-6 text-[13.5px] text-[color:var(--ch-text-2)]">
           Coaching a team? <Link href="/coach-access" className="font-semibold text-[color:var(--ch-accent)] underline-offset-2 hover:underline">Swish+ Pro</Link> adds your team's Coaches Hub and a scouting report on every opponent.
+          {" "}Playing? <Link href="/plus/pro-player" className="font-semibold text-[color:var(--ch-accent)] underline-offset-2 hover:underline">Swish+ Pro for players</Link> adds a report on your next opponent before every game.
         </p>
       )}
     </div>
@@ -253,8 +258,8 @@ export default function PlusPage() {
                 )}
               </Tier>
               <Tier
-                testId="tier-pro" name="Swish+ Pro" who="For coaches"
-                blurb="Everything in Swish+, plus your team's Coaches Hub and an AI scouting report on every opponent."
+                testId="tier-pro" name="Swish+ Pro" who="For coaches and players"
+                blurb="Everything in Swish+. Coaches get their team's Coaches Hub and an AI scouting report on every opponent; players get a report on their next opponent before every game."
                 price={proChosen ? (
                   <Price
                     amount={money(proChosen.amount, proChosen.currency)} per={per}
@@ -265,7 +270,12 @@ export default function PlusPage() {
                 )}
               >
                 {proChosen ? (
-                  <Link href={`/coach-access?plan=${interval}`} className="ch-btn ch-btn-primary w-full h-12 justify-center text-[15px]" data-testid="pro-choose">Get Swish+ Pro</Link>
+                  <div className="space-y-2">
+                    <Link href={`/coach-access?plan=${interval}`} className="ch-btn ch-btn-primary w-full h-12 justify-center text-[15px]" data-testid="pro-choose">Get Swish+ Pro for your team</Link>
+                    <p className="text-center text-[13px] text-[color:var(--ch-text-2)]">
+                      Playing, not coaching? <Link href={`/plus/pro-player?plan=${interval}`} className="font-semibold text-[color:var(--ch-accent)] underline-offset-2 hover:underline" data-testid="pro-player-choose">Get it for your player profile</Link>
+                    </p>
+                  </div>
                 ) : (
                   <Link href="/contact-sales?topic=coach" className="ch-btn ch-btn-ghost w-full h-12 justify-center text-[15px]">Talk to us</Link>
                 )}
