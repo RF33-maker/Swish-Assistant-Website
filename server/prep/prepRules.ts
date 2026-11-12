@@ -7,11 +7,17 @@
  *   - buildPrepReport: the numbers a player reads before the game, picked out of
  *     the scouting agent's fact pack (supabase/functions/scout-agent/facts.ts)
  *
+ * The report leads with the opponent's top five, each with strengths and
+ * weaknesses measured against the league's regulars (playerScout.ts).
+ *
  * The report is numbers only: no model writes any of it and nothing is edited.
  * The fact pack is asked for without the player's team, so a coach's private
  * notes on the opponent are never read, and only the fields below ever leave
  * the server.
  */
+
+import { scoutPlayer, type PlayerBaseline, type PrepNote } from "./playerScout";
+export type { PrepNote } from "./playerScout";
 
 export interface ClaimedRow {
   playerId: string;
@@ -143,6 +149,9 @@ export interface PrepPlayer {
   /** The side they shoot from more, when it is clearly one side (55%+ of side shots). */
   leans: { side: "left" | "right"; pct: number } | null;
   gamesWith4PlusFouls: number;
+  /** Up to three each, most clear-cut first, every one with its number (playerScout.ts). */
+  strengths: PrepNote[];
+  weaknesses: PrepNote[];
 }
 
 export interface PrepReport {
@@ -155,6 +164,8 @@ export interface PrepReport {
   sampleNote: string | null;
   /** What the ranks are measured against, when it isn't just this competition (early season). */
   rankNote: string | null;
+  /** What the players' strengths and weaknesses are measured against, when they are. */
+  comparedWith: string | null;
   lastGames: Array<{ date: string; opponent: string; score: string | null; result: string | null }>;
   /** How they play: pace, threes and where the points come from. */
   expect: PrepNumber[];
@@ -292,7 +303,11 @@ export function mergeSplitPlayers(raw: any[], gamesAnalysed: number): { players:
   return { players: out, renamed };
 }
 
-export function buildPrepReport(facts: any): PrepReport | null {
+/**
+ * `baseline` is the league's regulars (playerScout.leagueBaseline); without it the
+ * players still get the notes that need no comparison. `comparedWith` says what it is.
+ */
+export function buildPrepReport(facts: any, baseline: PlayerBaseline | null = null, comparedWith: string | null = null): PrepReport | null {
   const opp = facts?.opponent;
   if (!opp || !opp.gamesAnalysed) return null;
   const identity: Record<string, Metric | undefined> = facts.identity ?? {};
@@ -334,6 +349,7 @@ export function buildPrepReport(facts: any): PrepReport | null {
         topZone: top && top.share != null ? { label: top.label, share: top.share } : null,
         leans,
         gamesWith4PlusFouls: p.gamesWith4PlusFouls ?? 0,
+        ...scoutPlayer(p, baseline),
       };
     });
 
@@ -348,6 +364,7 @@ export function buildPrepReport(facts: any): PrepReport | null {
     dataThrough: opp.dataThrough ?? null,
     sampleNote: facts.sampleNote ?? null,
     rankNote: facts.identityBaseline ?? null,
+    comparedWith: baseline && baseline.regulars ? comparedWith : null,
     lastGames: (opp.recentGames ?? []).slice(0, 5).map((g: any) => ({ date: g.date, opponent: g.opponent, score: g.score ?? null, result: g.result ?? null })),
     expect,
     goodAt,

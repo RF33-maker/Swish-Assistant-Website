@@ -22,10 +22,10 @@ import { clubDisplayName } from "@shared/teamIdentity";
  */
 
 const INCLUDES = [
-  "A report on your next opponent before every game: their record, what to expect and their numbers against the rest of the league",
-  "What they're good at and where they struggle, ranked against the league",
+  "A report on your next opponent before every game, on your prep page and by email every Wednesday",
+  "Their top five players: each one's numbers, strengths and weaknesses, measured against the rest of the league",
+  "How the team plays: what it's good at and where it struggles, ranked against the league",
   "Their shot profile: where their shots come from, how well they make them, and what they give up",
-  "Who to watch: their top scorers' numbers, favourite spots and which side they shoot from",
   "Everything in Swish+: lineups, clutch numbers, deeper stats and more Ask Swish questions",
 ];
 
@@ -182,7 +182,7 @@ export default function ProPlayerPage() {
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <Helmet>
         <title>Swish+ Pro for players | Swish Assistant</title>
-        <meta name="description" content="Swish+ Pro for players: a quick report on your next opponent before every game, with their numbers, what they're good at and their shot profile. Swish+ included." />
+        <meta name="description" content="Swish+ Pro for players: a quick report on your next opponent before every game, with their top five players' strengths and weaknesses, how the team plays and their shot profile. Swish+ included." />
       </Helmet>
       <SiteHeader />
       <main className="max-w-2xl mx-auto px-4 md:px-6 pt-8 md:pt-14 pb-20">

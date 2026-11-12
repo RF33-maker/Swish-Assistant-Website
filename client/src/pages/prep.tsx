@@ -10,18 +10,22 @@ import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { useReadableTeamColor } from "@/hooks/useReadableColor";
 import { useScoutRoster } from "@/hooks/useScoutRoster";
 import { withAlpha } from "@/lib/colorContrast";
+import { supabase } from "@/lib/supabase";
 import { isNativeShell } from "@/lib/plus";
-import { fixtureWhen, ordinal, usePrep, type PrepNumber, type PrepPlayer, type PrepReport, type PrepResponse, type PrepZone } from "@/lib/prep";
+import { fixtureWhen, ordinal, usePrep, type PrepNote, type PrepNumber, type PrepPlayer, type PrepReport, type PrepResponse, type PrepZone } from "@/lib/prep";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { playerNameKey } from "@shared/playerNameKey";
 import type { RosterEntry } from "@shared/scoutRoster";
 
 /**
  * /prep: Swish+ Pro for players. A quick, numbers-only report on the player's
- * next opponent, for their claimed profile's team: what to expect, what they're
- * good at, where they struggle, their shot profile and who to watch. Nothing
- * here is written by a model or edited by anyone; it is the scouting agent's
- * fact pack, read without the player's team (server/prep).
+ * next opponent, for their claimed profile's team. It leads with the opponent's
+ * top five, each with strengths and weaknesses measured against the league's
+ * regulars, then how the team plays, what it's good at, where it struggles and
+ * its shot profile. Nothing here is written by a model or edited by anyone; it
+ * is the scouting agent's fact pack, read without the player's team, plus the
+ * league's box scores (server/prep). The same top five goes out by email on
+ * Wednesdays.
  *
  * Admins can add ?player=<profile slug> to see what a claimed player sees.
  */
@@ -109,28 +113,46 @@ function ShotProfile({ shots, color }: { shots: NonNullable<PrepReport["shots"]>
   );
 }
 
-function playerFacts(p: PrepPlayer): string[] {
+/** How they play, with no judgement attached: where they shoot from, which side, how much of the offence is theirs. */
+function tendencies(p: PrepPlayer): string[] {
   const out: string[] = [];
-  if (p.threePct != null) out.push(`3PT ${pct0(p.threePct)} on ${p.threePaPg.toFixed(1)} a game`);
-  else if (p.threePaPg < 1) out.push("Rarely shoots threes");
-  if (p.ftaPg >= 2 && p.ftPct != null) out.push(`FT ${pct0(p.ftPct)} on ${p.ftaPg.toFixed(1)} a game`);
-  if (p.usageSharePct != null) out.push(`Uses ${pct0(p.usageSharePct)} of possessions`);
-  if (p.assistedShareOfMakes != null) out.push(`${100 - p.assistedShareOfMakes}% of baskets unassisted`);
   if (p.topZone) out.push(`Most shots: ${p.topZone.label.toLowerCase()} (${pct0(p.topZone.share)})`);
   if (p.leans) out.push(`Shoots from the ${p.leans.side}: ${p.leans.pct}% of side shots`);
-  if (p.gamesWith4PlusFouls > 0) out.push(`4+ fouls in ${p.gamesWith4PlusFouls} of ${p.gp} games`);
+  if (p.usageSharePct != null) out.push(`Uses ${pct0(p.usageSharePct)} of possessions`);
   return out;
 }
 
-function WhoToWatch({ players, roster, color }: { players: PrepPlayer[]; roster: RosterEntry[]; color: string }) {
+function Notes({ notes, title, color, empty }: { notes: PrepNote[]; title: string; color: string; empty: string }) {
+  return (
+    <div>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color }}>{title}</p>
+      {notes.length ? (
+        <ul className="mt-1 space-y-1.5">
+          {notes.map((n) => (
+            <li key={n.key} className="text-[13.5px] leading-snug">
+              <span className="font-semibold text-[color:var(--ch-text)]">{n.label}</span>{" "}
+              <span className="tabular-nums text-[color:var(--ch-text)]">{n.value}</span>
+              {n.compare && <span className="block text-[12px] tabular-nums text-[color:var(--ch-text-2)]">{n.compare}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-1 text-[13px] text-[color:var(--ch-text-2)]">{empty}</p>
+      )}
+    </div>
+  );
+}
+
+function TopFive({ players, roster, color }: { players: PrepPlayer[]; roster: RosterEntry[]; color: string }) {
   const byKey = new Map(roster.map((r) => [playerNameKey(r.name), r]));
   return (
     <ol className="border-t border-[color:var(--ch-border-strong)]" data-testid="prep-players">
       {players.map((p) => {
         const r = byKey.get(playerNameKey(p.name));
         const shirt = p.shirt ?? (r?.shirt != null ? String(r.shirt) : null);
+        const tends = tendencies(p);
         return (
-          <li key={p.name} className="flex gap-3.5 border-b border-[color:var(--ch-border)] py-3.5">
+          <li key={p.name} className="flex gap-3.5 border-b border-[color:var(--ch-border)] py-4">
             <Avatar photo={r?.photo} shirt={shirt} name={p.name} color={color} size={52} />
             <div className="min-w-0 flex-1">
               <p className="text-[15px] font-semibold leading-snug text-[color:var(--ch-text)]">
@@ -140,14 +162,44 @@ function WhoToWatch({ players, roster, color }: { players: PrepPlayer[]; roster:
                 <strong>{p.ppg.toFixed(1)}</strong> pts · {p.rebPg.toFixed(1)} reb · {p.astPg.toFixed(1)} ast{p.mpg != null ? ` · ${p.mpg.toFixed(1)} min` : ""}
                 <span className="text-[color:var(--ch-text-2)]"> · {p.starts} of {p.gp} starts</span>
               </p>
-              <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-[color:var(--ch-text-2)]">
-                {playerFacts(p).map((f) => <li key={f} className="tabular-nums">{f}</li>)}
-              </ul>
+              <div className="mt-3 grid sm:grid-cols-2 gap-x-6 gap-y-3" data-testid="prep-player-notes">
+                <Notes notes={p.strengths} title="Strengths" color="var(--ch-win)" empty="Nothing well above the league's regulars." />
+                <Notes notes={p.weaknesses} title="Weaknesses" color="var(--ch-loss)" empty="Nothing well below the league's regulars." />
+              </div>
+              {tends.length > 0 && (
+                <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] text-[color:var(--ch-text-2)]">
+                  {tends.map((f) => <li key={f} className="tabular-nums">{f}</li>)}
+                </ul>
+              )}
             </div>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** The Wednesday email, on or off. Saved on the account (user metadata), so it holds on every device. */
+function EmailSwitch({ on }: { on: boolean }) {
+  const [value, setValue] = useState(on);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const change = async (next: boolean) => {
+    setSaving(true);
+    setError(false);
+    const { error: err } = await supabase.auth.updateUser({ data: { prep_email: next } });
+    setSaving(false);
+    if (err) setError(true);
+    else setValue(next);
+  };
+  return (
+    <div className="mt-4">
+      <label className="inline-flex items-center gap-2.5 text-[13.5px] text-[color:var(--ch-text-2)] cursor-pointer" data-testid="prep-email-switch">
+        <input type="checkbox" checked={value} disabled={saving} onChange={(e) => change(e.target.checked)} className="h-4 w-4 accent-[color:var(--ch-accent)]" />
+        Email me their top five every Wednesday before a game
+      </label>
+      {error && <p className="mt-1 text-[12.5px] text-[color:var(--ch-loss)]" role="alert">That didn't save. Try again.</p>}
+    </div>
   );
 }
 
@@ -177,15 +229,21 @@ function Report({ data, report, color, accent }: { data: PrepResponse; report: P
         </div>
       )}
 
-      <Section title="What to expect" aside="Rank in the league">
+      {report.players.length > 0 && (
+        <Section title="Their top five" aside="Top scorers on their current roster">
+          <TopFive players={report.players} roster={roster.data?.roster ?? []} color={color} />
+        </Section>
+      )}
+
+      <Section title="How they play" aside="Rank in the league">
         <NumberRows rows={report.expect} color={accent} testId="prep-expect" />
       </Section>
 
       <div className="grid md:grid-cols-2 gap-x-10">
-        <Section title="What they're good at">
+        <Section title="What the team's good at">
           <NumberRows rows={report.goodAt} color={accent} testId="prep-good" />
         </Section>
-        <Section title="Where they struggle">
+        <Section title="Where the team struggles">
           <NumberRows rows={report.struggle} color={accent} testId="prep-struggle" />
         </Section>
       </div>
@@ -193,12 +251,6 @@ function Report({ data, report, color, accent }: { data: PrepResponse; report: P
       {report.shots && (
         <Section title="Shot profile">
           <ShotProfile shots={report.shots} color={color} />
-        </Section>
-      )}
-
-      {report.players.length > 0 && (
-        <Section title="Who to watch" aside="Top scorers on their current roster">
-          <WhoToWatch players={report.players} roster={roster.data?.roster ?? []} color={color} />
         </Section>
       )}
 
@@ -222,6 +274,7 @@ function Report({ data, report, color, accent }: { data: PrepResponse; report: P
       <p className="mt-10 border-t border-[color:var(--ch-border)] pt-4 text-[12.5px] text-[color:var(--ch-text-2)]">
         From {report.gamesAnalysed} game{report.gamesAnalysed === 1 ? "" : "s"}{report.dataThrough ? ` through ${dateShort(report.dataThrough)}` : ""}. Ranks are against the other teams in {report.competition ?? "their competition"}.
         {report.rankNote ? ` ${report.rankNote}` : ""}
+        {report.comparedWith ? ` ${report.comparedWith}` : ""}
         {report.sampleNote ? ` ${report.sampleNote}` : ""}
       </p>
     </div>
@@ -287,7 +340,7 @@ export default function PrepPage() {
         ) : (
           <>
             <p className="text-[15px] font-semibold text-[color:var(--ch-text)]">The report on {clubDisplayName(d.fixture.opponent)} is part of Swish+ Pro</p>
-            <p className="mt-1 text-[14px] text-[color:var(--ch-text-2)]">Their numbers against the league, what they're good at, where they struggle, their shot profile and who to watch, before every game.</p>
+            <p className="mt-1 text-[14px] text-[color:var(--ch-text-2)]">Their top five players, with the numbers on what each does well and where they don't, plus how the team plays. Here before every game, and by email on Wednesdays.</p>
             {!native && (live || isAdmin) && <Link href="/plus/pro-player" className="ch-btn ch-btn-primary h-10 px-5 mt-4 inline-flex">See Swish+ Pro for players</Link>}
           </>
         )}
@@ -331,6 +384,7 @@ export default function PrepPage() {
             <h1 className="mt-1.5 ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2.1rem] md:text-[3rem] text-[color:var(--ch-text)]">Prep report</h1>
           )}
           {welcome && d?.pro && <p className="mt-3 text-[14px] font-semibold text-[color:var(--ch-text)]" role="status">Welcome to Swish+ Pro. Here's your next opponent.</p>}
+          {d?.pro && d.claim && !asPlayer && <EmailSwitch on={d.emailOn !== false} />}
         </header>
         {body}
       </main>

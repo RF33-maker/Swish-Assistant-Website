@@ -116,10 +116,16 @@ Swish+ Pro includes Swish+ automatically (`plus` row with `source = 'coach_bundl
   - what to expect (pace, threes, where the points come from);
   - what they're good at and where they struggle: their best and worst league ranks, top or bottom third, only when 4 or more teams are ranked;
   - shot profile and what they give up;
-  - who to watch: the top 5 scorers on the current roster, with shooting, favourite zone, which side they shoot from and foul trouble;
+  - first, their top five: the top 5 scorers on the current roster, each with up to three strengths and three weaknesses (below), plus where they shoot from, which side and their share of possessions;
   - the usual starting five and the margin by quarter.
 
   Each report is cached for an hour per opponent and takes about 2 to 3s cold.
+- **Strengths and weaknesses** (`server/prep/playerScout.ts`, added 2026-11-12). The user asked for "the top 5 players on Saturday's game, numbers, data to support their strengths and weaknesses". Every point is a fixed rule with the player's number, never model text.
+  - The league is the fixture's competition's regulars (2+ games and 10+ minutes a game, or 2+ games where box scores have no minutes) from `player_stats`. Under 40 regulars (a cup, early season), it adds the competition most of the opponent's analysed games came from. A metric needs 12 players to compare against; shooting needs 30 field goals, 20 twos, 15 threes or 12 free throws, for the league and the player.
+  - Strengths: scoring, three-point shooting or volume, finishing inside, getting to the line or free throws, rebounding (offensive first), playmaking, steals, blocks, looking after the ball (busy players only), and making their own shot (65%+ of baskets unassisted).
+  - Weaknesses: cold three-point shooting (or not shooting threes at all), finishing inside, overall shooting, free throws, turnovers (with their usual kind, e.g. bad passes), foul trouble (4+ fouls in a third of games) or fouls, and scoring mostly off others' passes.
+  - Each comparison reads "More than 90% of league regulars · league 1.7": rounded down to a multiple of 5, never past 95%, so it never flatters. Up to three of each, clearest first.
+- **The Wednesday email** (`server/prep/prepEmail.ts`, cron `/api/cron/prep-reports`, Wednesdays 08:00 and 09:00 UTC). Every approved self-claim with Pro whose team plays in the next 7 days gets the opponent's top five and a link to `/prep`. One email per person and game: the game key is stored as `prep_email_last` in the user's metadata and the Resend idempotency key is `prep-<user>-<game>`, so the second run only picks up people the first ran out of time for (it stops starting new people after 45s). Turning it off is a switch on `/prep` or the email's one-click link (`/api/prep/unsubscribe`, HMAC of the user id), both setting `prep_email: false` in user metadata. No migration. Admins: `/api/admin/prep-email?player=<slug>` shows the email, `/api/admin/prep-email/run` is a dry run of who would get what, `POST /api/admin/prep-email/test?player=<slug>` sends that player's email to the admin.
 - **Split names.** The fact pack sometimes has one player under two spellings, for example "Fortune Iguma" and "Osarumwense Fortune Iguma", or "Vic Osifo-Henry" and "Victoria Osifo Henry". The report joins two cards when they have the same shirt, the same surname, and games that can't overlap. It weights the numbers by games and attempts. Coaches' scouting reports still show both cards.
 - **Where it shows.**
   - `/plus` lists it in the Pro column.

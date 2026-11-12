@@ -24,6 +24,14 @@ export interface PrepZone {
   attempts: number;
 }
 
+/** One strength or weakness: what, the player's number, and how it compares with the league's regulars. */
+export interface PrepNote {
+  key: string;
+  label: string;
+  value: string;
+  compare: string | null;
+}
+
 export interface PrepPlayer {
   name: string;
   shirt: string | null;
@@ -43,6 +51,8 @@ export interface PrepPlayer {
   topZone: { label: string; share: number } | null;
   leans: { side: "left" | "right"; pct: number } | null;
   gamesWith4PlusFouls: number;
+  strengths: PrepNote[];
+  weaknesses: PrepNote[];
 }
 
 export interface PrepReport {
@@ -54,6 +64,7 @@ export interface PrepReport {
   dataThrough: string | null;
   sampleNote: string | null;
   rankNote: string | null;
+  comparedWith: string | null;
   lastGames: Array<{ date: string; opponent: string; score: string | null; result: string | null }>;
   expect: PrepNumber[];
   goodAt: PrepNumber[];
@@ -71,6 +82,8 @@ export interface PrepResponse {
   signedIn: boolean;
   pro: boolean;
   proFor: "team" | "player" | null;
+  /** The Wednesday email: on unless the person turned it off. */
+  emailOn?: boolean;
   claim: { playerName: string; profileSlug: string | null } | null;
   team: { name: string; leagueId: string; competition: string | null } | null;
   fixture: { gameKey: string; leagueId: string; matchtime: string; home: boolean; opponent: string; teamName: string; competition: string | null } | null;
