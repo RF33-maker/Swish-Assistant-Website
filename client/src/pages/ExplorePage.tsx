@@ -106,8 +106,8 @@ function Count({ n, label }: { n: number; label: string }) {
   );
 }
 
-const SOON = (
-  <span className="whitespace-nowrap rounded-full border border-[color:var(--ch-border)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[color:var(--ch-muted)]">Soon</span>
+const NEW = (
+  <span className="whitespace-nowrap rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-700 dark:bg-orange-900/40 dark:text-orange-300">New</span>
 );
 
 export default function ExplorePage() {
@@ -132,7 +132,7 @@ export default function ExplorePage() {
             <Tile href="/players" icon={<Users className="h-7 w-7" aria-hidden="true" />} label="Players" />
             <Tile href="/feed?view=news" icon={<Newspaper className="h-7 w-7" aria-hidden="true" />} label="News" />
             <Tile href="/media" icon={<Camera className="h-7 w-7" aria-hidden="true" />} label="Media Spotlight" />
-            <Tile href="/british-basketball-history" icon={<Landmark className="h-7 w-7" aria-hidden="true" />} label="History" badge={SOON} />
+            <Tile href="/british-basketball-history" icon={<Landmark className="h-7 w-7" aria-hidden="true" />} label="History" badge={NEW} />
           </div>
         </Section>
 
