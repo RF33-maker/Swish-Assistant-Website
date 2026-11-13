@@ -14,6 +14,16 @@
 import type { PrepNote } from "./playerScout";
 import type { PrepNumber, PrepPlayer, PrepReport } from "./prepRules";
 
+/**
+ * One cue and what it answers: "s:threePct" (a strength), "w:tovPg" (a weakness),
+ * "topZone" or "leans" (where they shoot from), "team:orebPct" (a team rank).
+ * The key is what players' votes and the after-game check are recorded against.
+ */
+export interface PrepTip {
+  key: string;
+  text: string;
+}
+
 /** Against a player's strength: how to take it away. */
 const AGAINST_STRENGTH: Record<string, string> = {
   ppg: "Deny them the ball; make someone else beat you",
@@ -56,7 +66,7 @@ const TURNOVER_CUES: Record<string, string> = {
  * Up to three cues for one player: the clearest strength to take away, then the
  * clearest weakness to use, and so on, never the same cue twice.
  */
-export function playerTips(strengths: PrepNote[], weaknesses: PrepNote[], commonTurnovers: Array<{ type?: string }> = []): string[] {
+export function playerTips(strengths: PrepNote[], weaknesses: PrepNote[], commonTurnovers: Array<{ type?: string }> = []): PrepTip[] {
   const cue = (n: PrepNote, side: "s" | "w") => {
     if (side === "w" && n.key === "tovPg") {
       const kind = commonTurnovers.map((t) => t?.type).find((t) => t && TURNOVER_CUES[t]);
@@ -64,11 +74,11 @@ export function playerTips(strengths: PrepNote[], weaknesses: PrepNote[], common
     }
     return (side === "s" ? AGAINST_STRENGTH : AGAINST_WEAKNESS)[n.key] ?? null;
   };
-  const out: string[] = [];
+  const out: PrepTip[] = [];
   for (let i = 0; i < Math.max(strengths.length, weaknesses.length) && out.length < 3; i++) {
     for (const [n, side] of [[strengths[i], "s"], [weaknesses[i], "w"]] as const) {
       const t = n ? cue(n, side) : null;
-      if (t && !out.includes(t) && out.length < 3) out.push(t);
+      if (t && !out.some((o) => o.text === t) && out.length < 3) out.push({ key: `${side}:${n!.key}`, text: t });
     }
   }
   return out;
@@ -127,12 +137,12 @@ const band = (of: number) => Math.max(2, Math.round(of / 3));
  * (already picked out as goodAt and struggle) and any style near either end of
  * the league. One cue per theme.
  */
-export function teamTips(report: { goodAt: Ranked[]; struggle: Ranked[]; expect: Ranked[] }): string[] {
-  type C = { cue: string; group: string; edge: number };
+export function teamTips(report: { goodAt: Ranked[]; struggle: Ranked[]; expect: Ranked[] }): PrepTip[] {
+  type C = { cue: string; group: string; edge: number; key: string };
   const out: C[] = [];
   const push = (map: Record<string, { cue: string; group: string }>, n: Ranked, edge: number) => {
     const hit = map[n.key];
-    if (hit) out.push({ ...hit, edge });
+    if (hit) out.push({ ...hit, edge, key: `team:${n.key}` });
   };
   // edge: 0 = first or last in the league, rising towards the middle.
   for (const n of report.goodAt) if (n.rank != null && n.of) push(TEAM_GOOD, n, (n.rank - 1) / n.of);
@@ -147,7 +157,7 @@ export function teamTips(report: { goodAt: Ranked[]; struggle: Ranked[]; expect:
     .sort((a, b) => a.edge - b.edge)
     .filter((c) => !seen.has(c.group) && !!seen.add(c.group))
     .slice(0, 4)
-    .map((c) => c.cue);
+    .map((c) => ({ key: c.key, text: c.cue }));
 }
 
 // ---------------------------------------------------------------------------
@@ -245,14 +255,14 @@ export function applyAiTips(report: PrepReport, ai: AiTips): PrepReport {
   const names = nameParts(report);
   const used = new Set<string>();
   const take = (cues: Array<{ basis: string; text: string }> | undefined, allowed: Set<string>, max: number) => {
-    const out: string[] = [];
+    const out: PrepTip[] = [];
     const bases = new Set<string>();
     for (const c of cues ?? []) {
       if (out.length >= max) break;
       if (!c || !allowed.has(c.basis) || bases.has(c.basis)) continue;
       const t = cleanTip(c.text, names);
       if (!t || used.has(t.toLowerCase())) continue;
-      out.push(t);
+      out.push({ key: c.basis, text: t });
       bases.add(c.basis);
       used.add(t.toLowerCase());
     }

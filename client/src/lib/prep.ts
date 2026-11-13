@@ -30,6 +30,8 @@ export interface PrepNote {
   label: string;
   value: string;
   compare: string | null;
+  /** The season number itself, for checking it against a game. */
+  n?: number | null;
 }
 
 export interface PrepPlayer {
@@ -53,8 +55,8 @@ export interface PrepPlayer {
   gamesWith4PlusFouls: number;
   strengths: PrepNote[];
   weaknesses: PrepNote[];
-  /** "What you can do": short cues against them. Missing on inbox items sent before cues existed. */
-  tips?: string[];
+  /** "What you can do": short cues against them, each with the key of the note it answers. Plain strings on early test items. */
+  tips?: Array<PrepTip | string>;
 }
 
 export interface PrepReport {
@@ -79,10 +81,20 @@ export interface PrepReport {
   turnoversForcedPerGame: number | null;
   fastBreakPointsPerGame: number | null;
   /** "What you can do" against the team. */
-  teamTips?: string[];
+  teamTips?: Array<PrepTip | string>;
   /** Who wrote the cues: the fixed phrasebook or AI, from these numbers either way. */
   tipsBy?: "phrasebook" | "ai";
 }
+
+/** One cue and what it answers ("s:threePct", "w:tovPg", "topZone", "team:orebPct"). */
+export interface PrepTip {
+  key: string;
+  text: string;
+}
+
+/** Cues as objects, whatever shape they were stored in (early test items kept plain strings, with no key to vote on). */
+export const tipList = (tips: Array<PrepTip | string> | undefined): PrepTip[] =>
+  (tips ?? []).map((t) => (typeof t === "string" ? { key: "", text: t } : t)).filter((t) => !!t?.text);
 
 /** Said under a report whose cues AI wrote. */
 export const AI_TIPS_NOTE = "AI writes the “What you can do” cues from these numbers.";

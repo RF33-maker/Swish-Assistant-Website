@@ -58,11 +58,14 @@ function report(): PrepReport {
 test("every report has the phrasebook's cues, each answering a number in it", () => {
   const r = report();
   assert.equal(r.tipsBy, "phrasebook");
-  assert.ok(r.players[0].tips.includes("Close out high and hard; no open threes"), "a hot shooter");
-  assert.ok(r.players[1].tips.includes("Get your hands in the passing lanes: they throw bad passes"), "turnovers, with their usual kind");
+  assert.ok(r.players[0].tips.some((t) => t.key === "s:threePct" && t.text === "Close out high and hard; no open threes"), "a hot shooter");
+  assert.deepEqual(r.players[1].tips.find((t) => t.key === "w:tovPg"), { key: "w:tovPg", text: "Get your hands in the passing lanes: they throw bad passes" }, "turnovers, with their usual kind");
   assert.ok(r.players.every((p) => p.tips.length <= 3));
-  assert.deepEqual(r.teamTips.slice(0, 2), ["Box out on every shot: they crash the glass", "Pressure the ball: they turn it over"]);
-  assert.ok(r.teamTips.includes("Sprint back in transition: they play fast"));
+  assert.deepEqual(r.teamTips.slice(0, 2), [
+    { key: "team:orebPct", text: "Box out on every shot: they crash the glass" },
+    { key: "team:tovPct", text: "Pressure the ball: they turn it over" },
+  ]);
+  assert.ok(r.teamTips.some((t) => t.key === "team:pace" && t.text === "Sprint back in transition: they play fast"));
   assert.ok(r.teamTips.length <= 4);
 });
 
@@ -116,9 +119,12 @@ test("the model's cues replace the phrasebook only where they pass", () => {
     ],
   });
   assert.equal(out.tipsBy, "ai");
-  assert.deepEqual(out.players[0].tips, ["Run them off the line, make them put it on the floor", "Deny the catch and make others score"]);
+  assert.deepEqual(out.players[0].tips, [
+    { key: "s:threePct", text: "Run them off the line, make them put it on the floor" },
+    { key: "s:ppg", text: "Deny the catch and make others score" },
+  ]);
   assert.deepEqual(out.players[1].tips, r.players[1].tips, "no cue passed, so the phrasebook stays");
-  assert.deepEqual(out.teamTips, ["Find a body and box out every shot"]);
+  assert.deepEqual(out.teamTips, [{ key: "team:orebPct", text: "Find a body and box out every shot" }]);
   assert.notEqual(out, r, "the cached report is left as it was");
   assert.equal(r.tipsBy, "phrasebook");
 });
@@ -132,7 +138,7 @@ test("one cue never appears twice in a report; nothing that passes means the phr
     ],
     team: [],
   });
-  assert.deepEqual(twice.players[0].tips, ["Make them work for every catch"]);
+  assert.deepEqual(twice.players[0].tips, [{ key: "s:ppg", text: "Make them work for every catch" }]);
   assert.deepEqual(twice.players[1].tips, r.players[1].tips);
   assert.deepEqual(twice.teamTips, r.teamTips, "no team cue passed");
 
@@ -150,8 +156,8 @@ test("the inbox item keeps the cues, and the full report says what Wednesday sai
     report: r,
   });
   const body = item.body as any;
-  assert.deepEqual(body.players[0].tips, ["No open looks from three"]);
-  assert.deepEqual(body.teamTips, ["Get back on defence every time"]);
+  assert.deepEqual(body.players[0].tips, [{ key: "s:threePct", text: "No open looks from three" }]);
+  assert.deepEqual(body.teamTips, [{ key: "team:pace", text: "Get back on defence every time" }]);
   assert.equal(body.tipsBy, "ai");
 
   // Later, the cache has new wording: the player sees Wednesday's again.
@@ -160,8 +166,8 @@ test("the inbox item keeps the cues, and the full report says what Wednesday sai
     team: [{ basis: "team:pace", text: "Sprint back" }],
   });
   const shown = withSavedTips(fresh, body);
-  assert.deepEqual(shown.players[0].tips, ["No open looks from three"]);
-  assert.deepEqual(shown.teamTips, ["Get back on defence every time"]);
+  assert.deepEqual(shown.players[0].tips, [{ key: "s:threePct", text: "No open looks from three" }]);
+  assert.deepEqual(shown.teamTips, [{ key: "team:pace", text: "Get back on defence every time" }]);
   // New games since Wednesday: the report has moved on, so its own cues stand.
   assert.equal(withSavedTips(fresh, { ...body, dataThrough: "2026-11-01" }), fresh);
   assert.equal(withSavedTips(fresh, null), fresh);

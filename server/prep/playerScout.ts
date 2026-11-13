@@ -149,6 +149,8 @@ export interface PrepNote {
   value: string;
   /** How it compares: "More than 85% of league regulars · league 32%". Null for a tendency with no league figure. */
   compare: string | null;
+  /** The season number itself (a percentage for shooting), for checking it against a game. Null when there's no one number. */
+  n?: number | null;
 }
 
 export interface PlayerScout {
@@ -181,6 +183,7 @@ const one = (v: number) => v.toFixed(1);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 type Candidate = PrepNote & { score: number; side: "strength" | "weakness"; group?: string };
+const NO_NUMBER = new Set(["selfCreated", "assisted"]);
 
 /**
  * Up to three strengths and three weaknesses for one fact-pack player card,
@@ -202,11 +205,11 @@ export function scoutPlayer(card: any, baseline: PlayerBaseline | null): PlayerS
 
   /** Percentile of the player's value for a metric, or null when it can't be compared. */
   const at = (key: ScoutMetric, v: number | null | undefined) => (m[key] && v != null ? percentile(m[key]!.values, v) : null);
-  const add = (side: Candidate["side"], key: ScoutMetric | string, label: string, value: string, score: number, compare: string | null, group?: string) =>
-    out.push({ side, key, label, value, compare, score, group });
+  const add = (side: Candidate["side"], key: ScoutMetric | string, label: string, value: string, score: number, compare: string | null, group?: string, n: number | null = null) =>
+    out.push({ side, key, label, value, compare, score, group, n });
   const ranked = (side: Candidate["side"], key: ScoutMetric, v: number, label: string, value: string, group?: string) => {
     const p = at(key, v)!;
-    add(side, key, label, value, Math.abs(p - 50), compareText(key, p, m[key]!.avg), group);
+    add(side, key, label, value, Math.abs(p - 50), compareText(key, p, m[key]!.avg), group, v);
   };
 
   // Scoring
@@ -221,7 +224,7 @@ export function scoutPlayer(card: any, baseline: PlayerBaseline | null): PlayerS
   if (p3 != null && p3 <= 25 && threePaPg >= 1) ranked("weakness", "threePct", card.threePct, "Three-point shooting", `${pct(card.threePct)} on ${one(threePaPg)} a game`, "shooting");
   else if (threePaPg < 0.5 && (card.mpg ?? 20) >= 15 && gp >= 3) {
     add("weakness", "noThrees", "Not a three-point shooter", `${plural(threeAtt, "three")} in ${plural(gp, "game")}`, 18,
-      m.threePaPg ? `League regulars take ${one(m.threePaPg.avg)} a game` : null);
+      m.threePaPg ? `League regulars take ${one(m.threePaPg.avg)} a game` : null, undefined, threePaPg);
   }
 
   // Inside and overall
@@ -267,7 +270,7 @@ export function scoutPlayer(card: any, baseline: PlayerBaseline | null): PlayerS
   if (gp >= 3 && fourFoul / gp >= 1 / 3) {
     const outs: number = card.fouledOut ?? 0;
     add("weakness", "foulTrouble", "Foul trouble", `4+ fouls in ${fourFoul} of ${gp} games${outs ? `, fouled out of ${outs}` : ""}`,
-      20 + (fourFoul / gp) * 20, m.foulsPg && card.foulsPg != null ? `${one(card.foulsPg)} fouls a game · league ${one(m.foulsPg.avg)}` : null);
+      20 + (fourFoul / gp) * 20, m.foulsPg && card.foulsPg != null ? `${one(card.foulsPg)} fouls a game · league ${one(m.foulsPg.avg)}` : null, undefined, card.foulsPg ?? null);
   } else if (pPf != null && pPf >= 85) {
     ranked("weakness", "foulsPg", card.foulsPg, "Fouls", `${one(card.foulsPg)} fouls a game`);
   }
@@ -280,6 +283,7 @@ export function scoutPlayer(card: any, baseline: PlayerBaseline | null): PlayerS
   }
 
   const pick = (side: Candidate["side"]) =>
-    out.filter((c) => c.side === side).sort((a, b) => b.score - a.score).slice(0, 3).map(({ key, label, value, compare }) => ({ key, label, value, compare }));
+    out.filter((c) => c.side === side).sort((a, b) => b.score - a.score).slice(0, 3)
+      .map(({ key, label, value, compare, n }) => ({ key, label, value, compare, n: NO_NUMBER.has(key) || n == null ? null : Math.round(n * 10) / 10 }));
   return { strengths: pick("strength"), weaknesses: pick("weakness") };
 }

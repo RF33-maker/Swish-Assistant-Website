@@ -9,8 +9,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { useReadableTeamColor } from "@/hooks/useReadableColor";
 import { useScoutRoster } from "@/hooks/useScoutRoster";
-import { useInbox, useInboxItem, type InboxItem, type InboxListItem } from "@/lib/inbox";
-import { AI_TIPS_NOTE, fixtureWhen } from "@/lib/prep";
+import { useAfterGame, useInbox, useInboxItem, useTipVotes, useVoteTip, type InboxItem, type InboxListItem } from "@/lib/inbox";
+import { AI_TIPS_NOTE, fixtureWhen, tipList } from "@/lib/prep";
 import { clubDisplayName } from "@shared/teamIdentity";
 
 /**
@@ -103,6 +103,18 @@ function PrepItem({ item }: { item: InboxItem }) {
   const accent = b.teamName ? readable.body : "var(--ch-accent)";
   const played = new Date(b.matchtime).getTime() < Date.now() - 3 * 3_600_000;
   const day = new Date(b.matchtime).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+
+  // Votes on the cues (Useful / Not for me), once the votes table exists.
+  const votes = useTipVotes(item.id);
+  const vote = useVoteTip(item.id);
+  const canVote = !!votes.data?.enabled && [...b.players.flatMap((p) => tipList(p.tips)), ...tipList(b.teamTips)].some((t) => t.key);
+  const voting = canVote
+    ? { votes: votes.data!.votes, onVote: (subject: string, tipKey: string, v: 1 | -1 | 0) => vote.mutate({ subject, tipKey, vote: v }) }
+    : undefined;
+
+  // After the game: each of the five in that game, against what the prep said.
+  const afterGame = useAfterGame(item.id, played);
+  const after = afterGame.data?.played ? new Map(afterGame.data.players.map((p) => [p.name, p])) : undefined;
   return (
     <article data-testid="inbox-prep">
       <header className="mt-5 ch-rise">
@@ -121,17 +133,23 @@ function PrepItem({ item }: { item: InboxItem }) {
       <section className="mt-8">
         <div className="flex items-baseline justify-between gap-3">
           <h2 className="ch-section-title">Their top five</h2>
-          <span className="text-[12px] text-[color:var(--ch-text-2)]">Top scorers on their roster that week</span>
+          <span className="text-[12px] text-[color:var(--ch-text-2)]">{after ? "With how each did in the game" : "Top scorers on their roster that week"}</span>
         </div>
         <div className="mt-3">
-          <TopFive players={b.players} roster={roster.data?.roster ?? []} color={color} />
+          <TopFive players={b.players} roster={roster.data?.roster ?? []} color={color} voting={voting} after={after} />
         </div>
+        {voting && (
+          <p className="mt-3 text-[12.5px] text-[color:var(--ch-text-2)]" data-testid="prep-vote-hint">
+            Mark each cue Useful or Not for me. We use your votes to make the cues better.
+          </p>
+        )}
+        {vote.isError && <p className="mt-2 text-[12.5px] text-[color:var(--ch-loss)]" role="alert">That vote didn't save. Try again.</p>}
       </section>
 
       {b.teamTips?.length ? (
         <section className="mt-8">
           <h2 className="ch-section-title">Playing the team</h2>
-          <div className="mt-3"><Tips tips={b.teamTips} testId="inbox-team-tips" /></div>
+          <div className="mt-3"><Tips tips={b.teamTips} subject="team" voting={voting} testId="inbox-team-tips" /></div>
         </section>
       ) : null}
 

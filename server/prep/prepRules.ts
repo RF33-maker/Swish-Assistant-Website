@@ -17,7 +17,7 @@
  */
 
 import { scoutPlayer, type PlayerBaseline, type PrepNote } from "./playerScout";
-import { playerTips, teamTips } from "./prepTips";
+import { playerTips, teamTips, type PrepTip } from "./prepTips";
 export type { PrepNote } from "./playerScout";
 
 export interface ClaimedRow {
@@ -153,8 +153,8 @@ export interface PrepPlayer {
   /** Up to three each, most clear-cut first, every one with its number (playerScout.ts). */
   strengths: PrepNote[];
   weaknesses: PrepNote[];
-  /** "What you can do": up to three short cues against them, each answering one of the notes above. */
-  tips: string[];
+  /** "What you can do": up to three short cues against them, each with the key of the note it answers. */
+  tips: PrepTip[];
 }
 
 export interface PrepReport {
@@ -183,8 +183,8 @@ export interface PrepReport {
   quarters: Array<{ quarter: number; net: number | null }>;
   turnoversForcedPerGame: number | null;
   fastBreakPointsPerGame: number | null;
-  /** "What you can do" against the team: up to four cues, each answering one of its ranks. */
-  teamTips: string[];
+  /** "What you can do" against the team: up to four cues, each with the key of the rank it answers. */
+  teamTips: PrepTip[];
   /** Who wrote the cues: the phrasebook (prepTips.ts) or the model (prepTipsAi.ts), from these numbers either way. */
   tipsBy: "phrasebook" | "ai";
 }

@@ -30,7 +30,7 @@ export interface PrepInboxBody {
   comparedWith: string | null;
   players: PrepPlayer[];
   /** "What you can do" against the team; each player's are in players[].tips. */
-  teamTips: string[];
+  teamTips: PrepReport["teamTips"];
   tipsBy: PrepReport["tipsBy"];
 }
 

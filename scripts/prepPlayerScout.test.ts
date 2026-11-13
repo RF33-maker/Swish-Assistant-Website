@@ -76,7 +76,7 @@ test("strengths: a number, and how it compares with the league's regulars", () =
   const b = leagueBaseline(league());
   const s = scoutPlayer(card({ ppg: 19.5, threePct: 85, ftaPg: 4 }), b);
   assert.deepEqual(s.strengths.map((n) => n.key), ["ppg", "threePct"]);
-  assert.deepEqual(s.strengths[0], { key: "ppg", label: "Scoring", value: "19.5 points a game", compare: "More than 95% of league regulars · league 9.5" });
+  assert.deepEqual(s.strengths[0], { key: "ppg", label: "Scoring", value: "19.5 points a game", compare: "More than 95% of league regulars · league 9.5", n: 19.5 });
   assert.equal(s.strengths[1].value, "85% on 5.0 a game");
   assert.match(s.strengths[1].compare!, /^More than \d+% of league regulars · league \d+%$/);
 });
@@ -104,8 +104,8 @@ test("too few attempts never makes a shooting strength or weakness", () => {
 
 test("rules that need no league: shot creation, no threes", () => {
   const s = scoutPlayer(card({ ppg: 14, assistedShareOfMakes: 20, threePaPg: 0.1, threeAttempts: 1, mpg: 25 }), null);
-  assert.deepEqual(s.strengths, [{ key: "selfCreated", label: "Makes their own shot", value: "80% of their baskets unassisted", compare: null }]);
-  assert.deepEqual(s.weaknesses, [{ key: "noThrees", label: "Not a three-point shooter", value: "1 three in 9 games", compare: null }]);
+  assert.deepEqual(s.strengths, [{ key: "selfCreated", label: "Makes their own shot", value: "80% of their baskets unassisted", compare: null, n: null }], "no one number to check against a game");
+  assert.deepEqual(s.weaknesses, [{ key: "noThrees", label: "Not a three-point shooter", value: "1 three in 9 games", compare: null, n: 0.1 }], "checked against the threes they take");
 });
 
 test("at most three each, the clearest first; one game is too few to say anything", () => {
