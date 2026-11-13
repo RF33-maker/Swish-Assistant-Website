@@ -78,6 +78,7 @@ import FeedPage from "@/pages/FeedPage";
 import ExplorePage from "@/pages/ExplorePage";
 import StatsPage from "@/pages/StatsPage";
 import PreferencesPage from "@/pages/PreferencesPage";
+import NotificationsPage from "@/pages/NotificationsPage";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
 
@@ -140,6 +141,7 @@ function Router() {
       <Route path="/feed" component={FeedPage} />
       <Route path="/explore" component={ExplorePage} />
       <Route path="/preferences" component={PreferencesPage} />
+      <Route path="/notifications" component={NotificationsPage} />
       <Route path="/news" component={NewsIndexPage} />
       <Route path="/british-basketball-history" component={BritishBasketballHistoryPage} />
       <Route path="/media" component={MediaSpotlightPage} />

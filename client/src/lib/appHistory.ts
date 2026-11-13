@@ -10,6 +10,7 @@ export const EXPLORE_PATHS = [
   "/media",
   "/british-basketball-history",
   "/preferences",
+  "/notifications",
   "/dashboard",
   "/my-profile",
   "/claim",

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
-  BadgeCheck, Camera, ChevronRight, Clock3, Cookie, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Mail,
+  BadgeCheck, Bell, Camera, ChevronRight, Clock3, Cookie, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Mail,
   MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
 } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
@@ -173,6 +173,7 @@ export default function ExplorePage() {
           {user ? (
             <>
               <Row href="/preferences" icon={icon(SlidersHorizontal)} label="Your preferences" detail="The players, teams and leagues you follow." />
+              <Row href="/notifications" icon={icon(Bell)} label="Notifications" detail="How much you hear about who you follow." />
               <Row href={profile.href} icon={icon(BadgeCheck)} label={profile.label} detail="Your own player page, linked to your account." />
               <Row href="/dashboard" icon={icon(LayoutDashboard)} label="Dashboard" detail="Your account, plans and tools." />
             </>
