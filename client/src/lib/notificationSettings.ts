@@ -1,36 +1,35 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
+import { DEFAULT_FOLLOWING_ALERTS, DEFAULT_LEAGUE_ALERTS, type AlertScope } from "@shared/notificationAlerts";
 
 /**
- * How much a signed-in user wants to be notified about the teams and players
- * they follow (public.notification_settings,
- * supabase/migrations/20261116_notification_settings.sql). Chosen on
- * /notifications and stored per account, so it follows them across devices.
+ * What a signed-in user wants to be notified about
+ * (public.notification_settings, supabase/migrations/20261116_notification_settings.sql).
+ * Chosen on /notifications and stored per account, so it follows them across
+ * devices. The alert keys are in shared/notificationAlerts.ts.
  *
  * This only records the choice. Whatever sends notifications reads it with
- * user_follows, and checks Swish+ at send time: 'in_depth' from someone
- * without Swish+ is sent as 'scores'.
+ * user_follows, and checks Swish+ at send time (alertsToSend).
  */
 
-export type NotificationLevel = "off" | "scores" | "in_depth";
-
 export interface NotificationSettings {
-  level: NotificationLevel;
-  /** Also when a followed team's game starts. Free. */
-  tip_off: boolean;
-  /** Also every final score in the leagues they follow, not just their teams and players. Free. */
-  leagues: boolean;
-  /** The Swish+ extras they want, by key (IN_DEPTH_OPTIONS). */
-  in_depth: string[];
+  /** False pauses everything without losing the picks. */
+  enabled: boolean;
+  /** Alerts for the teams and players they follow. */
+  following: string[];
+  /** Alerts for every game in the leagues in league_keys. */
+  leagues: string[];
+  /** Leagues with whole-league coverage, by league follow key (lib/leagueKeys.ts). */
+  league_keys: string[];
 }
 
 /** What someone who has never opened the screen gets. Matches the table's defaults. */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
-  level: "scores",
-  tip_off: false,
-  leagues: false,
-  in_depth: [],
+  enabled: true,
+  following: DEFAULT_FOLLOWING_ALERTS,
+  leagues: DEFAULT_LEAGUE_ALERTS,
+  league_keys: [],
 };
 
 const settingsKey = (userId: string | undefined) => ["notification-settings", userId] as const;
@@ -48,7 +47,7 @@ export function useNotificationSettings() {
     queryFn: async (): Promise<NotificationSettings> => {
       const { data, error } = await supabase
         .from("notification_settings")
-        .select("level, tip_off, leagues, in_depth")
+        .select("enabled, following, leagues, league_keys")
         .eq("user_id", user!.id)
         .maybeSingle();
       if (tableMissing(error)) return DEFAULT_NOTIFICATION_SETTINGS;
@@ -57,6 +56,9 @@ export function useNotificationSettings() {
     },
   });
 }
+
+const withOrWithout = (list: string[], item: string, on: boolean) =>
+  on ? Array.from(new Set([...list, item])) : list.filter((x) => x !== item);
 
 /**
  * Saves a change straight away, showing it before the save lands and undoing
@@ -87,11 +89,20 @@ export function useSaveNotificationSettings() {
     },
   });
 
+  const current = () => queryClient.getQueryData<NotificationSettings>(key) ?? DEFAULT_NOTIFICATION_SETTINGS;
+
   /** Change some fields; the rest stay as they are. */
   const save = (patch: Partial<NotificationSettings>, options?: { onError?: () => void }) => {
-    const current = queryClient.getQueryData<NotificationSettings>(key) ?? DEFAULT_NOTIFICATION_SETTINGS;
-    mutation.mutate({ ...current, ...patch }, { onError: options?.onError });
+    mutation.mutate({ ...current(), ...patch }, { onError: options?.onError });
   };
 
-  return { save, isPending: mutation.isPending };
+  /** One alert on or off for one scope. */
+  const setAlert = (scope: AlertScope, alert: string, on: boolean, options?: { onError?: () => void }) =>
+    save({ [scope]: withOrWithout(current()[scope], alert, on) }, options);
+
+  /** One league in or out of whole-league coverage. */
+  const setLeague = (leagueKey: string, on: boolean, options?: { onError?: () => void }) =>
+    save({ league_keys: withOrWithout(current().league_keys, leagueKey, on) }, options);
+
+  return { save, setAlert, setLeague };
 }

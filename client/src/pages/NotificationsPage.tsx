@@ -1,101 +1,49 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Lock } from "lucide-react";
+import { Check, Lock } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows } from "@/lib/follows";
 import { usePlusAccess } from "@/lib/plus";
-import {
-  DEFAULT_NOTIFICATION_SETTINGS,
-  useNotificationSettings,
-  useSaveNotificationSettings,
-  type NotificationLevel,
-} from "@/lib/notificationSettings";
+import { useLeagueDirectory } from "@/lib/leagueDirectory";
+import type { LeagueOption } from "@/lib/leagueKeys";
+import { DEFAULT_NOTIFICATION_SETTINGS, useNotificationSettings, useSaveNotificationSettings } from "@/lib/notificationSettings";
+import { ALERT_GROUPS, NOTIFICATION_ALERTS, type AlertScope, type AlertType } from "@shared/notificationAlerts";
 
 /**
- * /notifications — how much a signed-in user hears about the teams and
- * players they follow: Off, Scores (free) or In-depth (Swish+). Reached from
- * the app's Explore tab, under You.
+ * /notifications — which alerts a signed-in user gets, each switched on
+ * separately for who they follow and for whole leagues they pick. Reached
+ * from the app's Explore tab, under You. The alerts are listed in
+ * shared/notificationAlerts.ts.
  *
- * Without Swish+, In-depth shows but is locked. It names Swish+ and nothing
- * more: no price, no buy link, no web link (App Store rules).
+ * Scores (full time, half time, top performer, double-doubles) are free. The
+ * rest are Swish+: without it they show, switched off and locked, naming
+ * Swish+ and nothing more: no price, no buy link, no web link (App Store rules).
  */
 
-function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+const onError = () => toast({ title: "Couldn't save that", description: "Try again in a moment." });
+
+function Section({ title, tag, right, children }: { title: string; tag?: ReactNode; right?: ReactNode; children: ReactNode }) {
   return (
     <section className="mt-8">
-      <h2 className="ch-section-title pb-2 border-b border-[color:var(--ch-border)]">{title}</h2>
-      {hint && <p className="mt-2 text-[13px] leading-snug text-[color:var(--ch-text-2)]">{hint}</p>}
+      <div className="flex items-end gap-2 pb-2 border-b border-[color:var(--ch-border)]">
+        <h2 className="ch-section-title flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          {title}
+          {tag}
+        </h2>
+        {right}
+      </div>
       {children}
     </section>
   );
 }
 
-/** A radio dot, or a lock when the option needs Swish+. */
-function Dot({ on, locked }: { on: boolean; locked?: boolean }) {
-  if (locked) {
-    return (
-      <span className="h-6 w-6 shrink-0 rounded-full grid place-items-center bg-[color:var(--ch-accent-soft)] text-[color:var(--ch-accent)]">
-        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-      </span>
-    );
-  }
-  return (
-    <span
-      className={`h-6 w-6 shrink-0 rounded-full grid place-items-center border-2 transition-colors ${
-        on ? "border-[color:var(--ch-accent)]" : "border-[color:var(--ch-border-strong)]"
-      }`}
-      aria-hidden="true"
-    >
-      {on && <span className="h-3 w-3 rounded-full bg-[color:var(--ch-accent)]" />}
-    </span>
-  );
-}
-
 const PLUS_TAG = (
-  <span className="whitespace-nowrap rounded-full bg-[color:var(--ch-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[color:var(--ch-accent)]">Swish+</span>
+  <span className="whitespace-nowrap rounded-full bg-[color:var(--ch-accent-soft)] px-2 py-0.5 font-sans normal-case tracking-normal text-[11px] font-semibold text-[color:var(--ch-accent)]">
+    Swish+
+  </span>
 );
-
-function LevelOption({
-  label,
-  detail,
-  on,
-  locked,
-  disabled,
-  tag,
-  onPick,
-}: {
-  label: string;
-  detail: ReactNode;
-  on: boolean;
-  locked?: boolean;
-  disabled?: boolean;
-  tag?: ReactNode;
-  onPick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={on}
-      aria-disabled={locked || disabled}
-      onClick={() => !locked && !disabled && onPick()}
-      className="w-full flex items-start gap-3 py-3.5 text-left border-b border-[color:var(--ch-border)] last:border-b-0"
-    >
-      <span className="flex-1 min-w-0">
-        <span className="flex flex-wrap items-center gap-2 text-[16px] font-semibold text-[color:var(--ch-text)]">
-          {label}
-          {tag}
-        </span>
-        <span className="mt-0.5 block text-[13.5px] leading-snug text-[color:var(--ch-text-2)]">{detail}</span>
-      </span>
-      <span className="pt-0.5">
-        <Dot on={on} locked={locked} />
-      </span>
-    </button>
-  );
-}
 
 /** An on/off switch drawn with the site's colours, so it reads the same in light and dark. */
 function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
@@ -107,13 +55,13 @@ function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`relative h-[30px] w-[50px] shrink-0 rounded-full border-2 transition-colors disabled:opacity-50 ${
+      className={`relative h-7 w-[46px] shrink-0 rounded-full border-2 transition-colors disabled:opacity-40 ${
         on ? "bg-[color:var(--ch-accent)] border-[color:var(--ch-accent)]" : "bg-transparent border-[color:var(--ch-border-strong)]"
       }`}
     >
       <span
-        className={`absolute top-[3px] left-[3px] h-5 w-5 rounded-full shadow-sm transition-transform ${
-          on ? "translate-x-5 bg-white" : "translate-x-0 bg-[color:var(--ch-muted)]"
+        className={`absolute top-[2px] left-[2px] h-5 w-5 rounded-full shadow-sm transition-transform ${
+          on ? "translate-x-[18px] bg-white" : "translate-x-0 bg-[color:var(--ch-text-2)]"
         }`}
         aria-hidden="true"
       />
@@ -121,14 +69,53 @@ function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
   );
 }
 
-function ToggleRow({ label, detail, on, onChange, disabled }: { label: string; detail: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+/** The two switch columns: who you follow, and the leagues you picked. */
+const COL = "w-16 shrink-0 flex justify-center";
+
+function ColumnHeads({ leaguesOff }: { leaguesOff: boolean }) {
+  const head = "w-16 shrink-0 text-center text-[11px] font-semibold leading-tight text-[color:var(--ch-muted)]";
   return (
-    <div className="flex items-start gap-3 py-3.5 border-b border-[color:var(--ch-border)] last:border-b-0">
+    <div className="flex shrink-0 pb-0.5" aria-hidden="true">
+      <span className={head}>Following</span>
+      <span className={`${head} ${leaguesOff ? "opacity-50" : ""}`}>Leagues</span>
+    </div>
+  );
+}
+
+function AlertRow({
+  alert,
+  following,
+  leagues,
+  locked,
+  leaguesOff,
+  disabled,
+  onChange,
+}: {
+  alert: AlertType;
+  following: boolean;
+  leagues: boolean;
+  locked: boolean;
+  leaguesOff: boolean;
+  disabled: boolean;
+  onChange: (scope: AlertScope, on: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 py-3 border-b border-[color:var(--ch-border)] last:border-b-0">
       <div className="flex-1 min-w-0">
-        <div className="text-[16px] font-semibold text-[color:var(--ch-text)]">{label}</div>
-        <div className="mt-0.5 text-[13.5px] leading-snug text-[color:var(--ch-text-2)]">{detail}</div>
+        <div className="text-[15px] font-semibold leading-snug text-[color:var(--ch-text)]">{alert.label}</div>
+        {alert.detail && <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">{alert.detail}</div>}
       </div>
-      <Toggle on={on} onChange={onChange} label={label} disabled={disabled} />
+      <span className={COL}>
+        <Toggle on={!locked && following} disabled={locked || disabled} label={`${alert.label}, for who you follow`} onChange={(v) => onChange("following", v)} />
+      </span>
+      <span className={COL}>
+        <Toggle
+          on={!locked && !leaguesOff && leagues}
+          disabled={locked || disabled || leaguesOff}
+          label={`${alert.label}, for your leagues`}
+          onChange={(v) => onChange("leagues", v)}
+        />
+      </span>
     </div>
   );
 }
@@ -142,32 +129,82 @@ function whoLine(teams: number, players: number): string | null {
   return parts.length ? parts.join(" and ") : null;
 }
 
+/** "BCB", "BCB and NBL", "BCB, NBL and ENBL". */
+const listNames = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
+function WhoRow({ label, value, action }: { label: string; value: string; action: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 py-3 border-b border-[color:var(--ch-border)]">
+      <div className="flex-1 min-w-0">
+        <div className="text-[15px] font-semibold text-[color:var(--ch-text)]">{label}</div>
+        <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">{value}</div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+const pill = "shrink-0 rounded-full border border-[color:var(--ch-border-strong)] px-3.5 py-1.5 text-[13px] font-semibold text-[color:var(--ch-text)]";
+
+/** Leagues to cover game by game, as tiles like the ones on /preferences. */
+function LeagueGrid({ options, picked, onToggle }: { options: LeagueOption[]; picked: string[]; onToggle: (key: string, on: boolean) => void }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 py-3">
+      {options.map((o) => {
+        const on = picked.includes(o.key);
+        return (
+          <button
+            key={o.key}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onToggle(o.key, !on)}
+            className={`relative flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition-colors ${
+              on ? "border-[color:var(--ch-accent)] bg-[color:var(--ch-accent-soft)]" : "border-[color:var(--ch-border)]"
+            }`}
+          >
+            <span className="h-9 w-9 shrink-0 rounded-lg bg-white grid place-items-center overflow-hidden">
+              {o.logoUrl ? <img src={o.logoUrl} alt="" className="h-8 w-8 object-contain" /> : <span className="text-[11px] font-bold text-slate-500">{o.label.slice(0, 3)}</span>}
+            </span>
+            <span className="min-w-0 flex-1 text-[13px] font-semibold leading-tight text-[color:var(--ch-text)]">{o.label}</span>
+            {on && (
+              <span className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-[color:var(--ch-accent)] grid place-items-center">
+                <Check className="h-3 w-3 text-white" aria-hidden="true" />
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function NotificationsPage() {
   const { user, isLoading: authLoading } = useAuth();
   const { data: settings = DEFAULT_NOTIFICATION_SETTINGS, isLoading } = useNotificationSettings();
-  const { save } = useSaveNotificationSettings();
+  const { save, setAlert, setLeague } = useSaveNotificationSettings();
   const { data: follows = [] } = useFollows();
   const { hasPlus, pending } = usePlusAccess();
+  const [pickingLeagues, setPickingLeagues] = useState(false);
+  const { data: directory } = useLeagueDirectory();
 
-  // Swish+ is unknown for a moment while the plan loads; In-depth waits rather than flashing a lock.
-  const inDepthLocked = !hasPlus && !pending;
-  // A lapsed Swish+ plan is sent Scores, so show Scores; their In-depth pick comes back if they rejoin.
-  const level: NotificationLevel = settings.level === "in_depth" && !hasPlus ? "scores" : settings.level;
+  const who = whoLine(follows.filter((f) => f.kind === "team").length, follows.filter((f) => f.kind === "player").length);
 
-  const teams = follows.filter((f) => f.kind === "team").length;
-  const players = follows.filter((f) => f.kind === "player").length;
-  const leagues = follows.filter((f) => f.kind === "league").length;
-  const who = whoLine(teams, players);
-
-  const onError = () => toast({ title: "Couldn't save that", description: "Try again in a moment." });
-  const pick = (next: NotificationLevel) => save({ level: next }, { onError });
+  // Leagues by key, from the directory and from league follows, so a picked league that has
+  // stopped playing still shows by name (and can be taken off).
+  const leagueOptions: LeagueOption[] = directory?.options ?? [];
+  const labelOf = (key: string) =>
+    leagueOptions.find((o) => o.key === key)?.label ?? follows.find((f) => f.kind === "league" && f.key === key)?.label ?? key.split(":")[1] ?? key;
+  const extra = settings.league_keys
+    .filter((k) => !leagueOptions.some((o) => o.key === k))
+    .map((k): LeagueOption => ({ key: k, label: labelOf(k), logoUrl: null, leagueId: "", href: "" }));
+  const leaguesOff = settings.league_keys.length === 0;
 
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <SiteHeader hideSearch />
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">
         <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Notifications</h1>
-        <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">Choose how much you hear about the teams and players you follow.</p>
+        <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">Pick each alert for the teams and players you follow, for whole leagues, or both.</p>
 
         {!authLoading && !user ? (
           <div className="mt-6">
@@ -181,56 +218,71 @@ export default function NotificationsPage() {
           <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading…</p>
         ) : (
           <>
-            <Section title="How much">
-              <div role="radiogroup" aria-label="How much you're notified">
-                <LevelOption label="Off" detail="No notifications." on={level === "off"} onPick={() => pick("off")} />
-                <LevelOption
-                  label="Scores"
-                  detail="Final scores for the teams and players you follow."
-                  on={level === "scores"}
-                  onPick={() => pick("scores")}
-                />
-                <LevelOption
-                  label="In-depth"
-                  tag={PLUS_TAG}
-                  detail={inDepthLocked ? "More from every game you follow. Part of Swish+." : "Everything in Scores, plus more from every game you follow."}
-                  on={level === "in_depth"}
-                  locked={inDepthLocked}
-                  disabled={pending}
-                  onPick={() => pick("in_depth")}
-                />
+            <div className="mt-6 flex items-center gap-3 py-3 border-y border-[color:var(--ch-border)]">
+              <div className="flex-1 min-w-0">
+                <div className="text-[16px] font-semibold text-[color:var(--ch-text)]">Notifications</div>
+                <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">
+                  {settings.enabled ? "On. Turn off to pause everything; your picks stay." : "Paused. Your picks are kept for when you turn them back on."}
+                </div>
               </div>
+              <Toggle on={settings.enabled} label="Notifications" onChange={(v) => save({ enabled: v }, { onError })} />
+            </div>
+
+            <Section title="Who">
+              <WhoRow
+                label="Following"
+                value={who ? `The ${who} you follow, and everyone on your teams.` : "You don't follow any teams or players yet."}
+                action={<Link href="/preferences" className={pill}>{who ? "Change" : "Pick"}</Link>}
+              />
+              <WhoRow
+                label="Leagues"
+                value={leaguesOff ? "Every game in the leagues you pick. None picked yet." : `Every game in ${listNames(settings.league_keys.map(labelOf))}.`}
+                action={
+                  <button type="button" className={pill} aria-expanded={pickingLeagues} onClick={() => setPickingLeagues((v) => !v)}>
+                    {pickingLeagues ? "Done" : leaguesOff ? "Pick" : "Change"}
+                  </button>
+                }
+              />
+              {pickingLeagues &&
+                (directory ? (
+                  <LeagueGrid options={[...leagueOptions, ...extra]} picked={settings.league_keys} onToggle={(k, on) => setLeague(k, on, { onError })} />
+                ) : (
+                  <p className="py-4 text-sm text-[color:var(--ch-muted)]">Loading leagues…</p>
+                ))}
             </Section>
 
-            {level !== "off" && (
-              <Section title="With your scores">
-                <ToggleRow
-                  label="Tip-off"
-                  detail="When a game you follow starts."
-                  on={settings.tip_off}
-                  onChange={(v) => save({ tip_off: v }, { onError })}
-                />
-                <ToggleRow
-                  label="Whole leagues"
-                  detail={
-                    leagues
-                      ? "Every final score in the leagues you follow, not only your teams and players."
-                      : "Every final score in the leagues you follow. You don't follow a league yet."
-                  }
-                  on={settings.leagues}
-                  onChange={(v) => save({ leagues: v }, { onError })}
-                />
-              </Section>
-            )}
-
-            <Section title="Who you hear about">
-              <p className="mt-3 text-[15px] leading-snug text-[color:var(--ch-text)]">
-                {who ? `The ${who} you follow.` : "You don't follow any teams or players yet, so there's nothing to send."}
-              </p>
-              <Link href="/preferences" className="mt-3 inline-flex rounded-full border border-[color:var(--ch-border-strong)] px-4 py-2 text-sm font-semibold text-[color:var(--ch-text)]">
-                {who ? "Change who you follow" : "Pick who you follow"}
-              </Link>
-            </Section>
+            {ALERT_GROUPS.map(({ group, title }) => {
+              const alerts = NOTIFICATION_ALERTS.filter((a) => a.group === group);
+              const plus = alerts.some((a) => a.tier === "plus");
+              // While the plan loads Swish+ is unknown: hold the switches rather than flash a lock.
+              const locked = plus && !hasPlus && !pending;
+              return (
+                <Section key={group} title={title} tag={plus ? PLUS_TAG : undefined} right={<ColumnHeads leaguesOff={leaguesOff} />}>
+                  {locked && (
+                    <p className="mt-3 flex items-center gap-2 text-[13.5px] text-[color:var(--ch-text-2)]">
+                      <span className="h-6 w-6 shrink-0 rounded-full grid place-items-center bg-[color:var(--ch-accent-soft)] text-[color:var(--ch-accent)]">
+                        <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      These are part of Swish+.
+                    </p>
+                  )}
+                  <div className={settings.enabled ? "" : "opacity-50"}>
+                    {alerts.map((a) => (
+                      <AlertRow
+                        key={a.key}
+                        alert={a}
+                        following={settings.following.includes(a.key)}
+                        leagues={settings.leagues.includes(a.key)}
+                        locked={a.tier === "plus" && (locked || pending)}
+                        leaguesOff={leaguesOff}
+                        disabled={!settings.enabled}
+                        onChange={(scope, on) => setAlert(scope, a.key, on, { onError })}
+                      />
+                    ))}
+                  </div>
+                </Section>
+              );
+            })}
           </>
         )}
       </main>

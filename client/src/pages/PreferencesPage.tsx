@@ -10,7 +10,8 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { findFollow, followHref, useFollows, useToggleFollow, type Follow, type NewFollow } from "@/lib/follows";
-import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow, type LeagueOption } from "@/lib/leagueKeys";
+import { withoutSeason, type LeagueCompRow, type LeagueOption } from "@/lib/leagueKeys";
+import { useLeagueDirectory, type LeagueDirectory } from "@/lib/leagueDirectory";
 import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { foldName } from "@shared/playerNameKey";
@@ -23,48 +24,6 @@ import { isInitialOnlyName } from "@/lib/profileMatches";
  * the app's Home and Feed (and, later, decide your notifications). Youth
  * competitions aren't offered.
  */
-
-const day = 24 * 60 * 60 * 1000;
-
-/** Public competitions, brands, and which competitions are playing now (60 days back, 30 ahead). */
-function useLeagueDirectory() {
-  return useQuery({
-    queryKey: ["league-directory"],
-    staleTime: 10 * 60 * 1000,
-    queryFn: async () => {
-      const [{ data: comps }, { data: brands }] = await Promise.all([
-        supabase.from("competitions").select(COMP_COLUMNS).eq("is_public", true),
-        supabase.from("leagues").select(BRAND_COLUMNS),
-      ]);
-      const games: Array<{ league_id: string }> = [];
-      for (let page = 0; page < 5; page++) {
-        const { data } = await supabase
-          .from("game_schedule")
-          .select("league_id")
-          .gte("matchtime", new Date(Date.now() - 60 * day).toISOString())
-          .lte("matchtime", new Date(Date.now() + 30 * day).toISOString())
-          .order("game_key")
-          .range(page * 1000, page * 1000 + 999);
-        games.push(...(data ?? []));
-        if (!data || data.length < 1000) break;
-      }
-      const gamesByComp = new Map<string, number>();
-      for (const g of games) gamesByComp.set(g.league_id, (gamesByComp.get(g.league_id) ?? 0) + 1);
-
-      const all = (comps ?? []) as LeagueCompRow[];
-      const lk = leagueKeys(all, (brands ?? []) as LeagueBrandRow[]);
-      const active = all.filter((c) => gamesByComp.has(c.league_id) && !isYouthCompetition(c));
-      // Busiest leagues first.
-      const weight = new Map<string, number>();
-      for (const c of active) {
-        const k = lk.keyOf(c);
-        if (k) weight.set(k, (weight.get(k) ?? 0) + (gamesByComp.get(c.league_id) ?? 0));
-      }
-      const options = lk.options(active).sort((a, b) => (weight.get(b.key) ?? 0) - (weight.get(a.key) ?? 0));
-      return { lk, active, options, compById: lk.compById };
-    },
-  });
-}
 
 // ── Bits ──────────────────────────────────────────────────────────────────
 
@@ -272,7 +231,7 @@ function TeamRow({ team, follows }: { team: TeamChoice; follows: Follow[] }) {
   );
 }
 
-function TeamPicker({ follows, directory }: { follows: Follow[]; directory: NonNullable<ReturnType<typeof useLeagueDirectory>["data"]> }) {
+function TeamPicker({ follows, directory }: { follows: Follow[]; directory: LeagueDirectory }) {
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
   const leagueKeysFollowed = follows.filter((f) => f.kind === "league").map((f) => f.key);
@@ -377,7 +336,7 @@ const pageKey = (p: { slug: string | null; full_name: string; id: string }) => {
   return path ? decodeURIComponent(path.replace(/^\/player\//, "")) : p.id;
 };
 
-function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: NonNullable<ReturnType<typeof useLeagueDirectory>["data"]> }) {
+function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: LeagueDirectory }) {
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
   const toggle = useToggleFollow();

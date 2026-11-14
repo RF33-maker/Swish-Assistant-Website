@@ -173,7 +173,7 @@ export default function ExplorePage() {
           {user ? (
             <>
               <Row href="/preferences" icon={icon(SlidersHorizontal)} label="Your preferences" detail="The players, teams and leagues you follow." />
-              <Row href="/notifications" icon={icon(Bell)} label="Notifications" detail="How much you hear about who you follow." />
+              <Row href="/notifications" icon={icon(Bell)} label="Notifications" detail="Scores and alerts for who you follow, or whole leagues." />
               <Row href={profile.href} icon={icon(BadgeCheck)} label={profile.label} detail="Your own player page, linked to your account." />
               <Row href="/dashboard" icon={icon(LayoutDashboard)} label="Dashboard" detail="Your account, plans and tools." />
             </>
