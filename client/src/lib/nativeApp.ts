@@ -6,7 +6,10 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { toast } from "@/hooks/use-toast";
 import { saveFile, type SaveResult } from "@/lib/saveFile";
 
-export const SITE_ORIGIN = "https://swishassistant.com";
+// The live site, which the app's /api calls go to. VITE_NATIVE_SITE_ORIGIN
+// points a simulator build at a local server instead, to try server changes
+// before they're deployed (e.g. http://127.0.0.1:5050). Never set it for a release.
+export const SITE_ORIGIN = import.meta.env.VITE_NATIVE_SITE_ORIGIN || "https://swishassistant.com";
 
 export const isNativeApp = Capacitor.isNativePlatform();
 

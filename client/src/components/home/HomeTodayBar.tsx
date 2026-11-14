@@ -7,6 +7,7 @@ import { useNavLeagues } from "@/lib/navLeagues";
 import HomeSearch from "@/components/home/HomeSearch";
 import { isNativeApp } from "@/lib/nativeApp";
 import { useGreeting } from "@/lib/greeting";
+import { usePrep } from "@/lib/prep";
 import { formatTipOff, liveLabel } from "@/lib/scores";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 
@@ -28,6 +29,9 @@ export function HomeGreeting() {
   const game = isNativeApp ? greeting.gameday : null;
   const live = !!game && !!scores?.live.some((g) => g.game_key === game.game_key);
   const opponent = game && greeting.team ? (isSameTeam(game.home_team, greeting.team) ? game.away_team : game.home_team) : null;
+  // A Swish+ Pro player's scout on today's opponent, until tip-off.
+  const prep = usePrep({ lite: true, enabled: !!game });
+  const scout = !!game && !live && !!prep.data?.pro && prep.data.fixture?.gameKey === game.game_key;
 
   return (
     <>
@@ -70,6 +74,16 @@ export function HomeGreeting() {
         )}
         <span aria-hidden="true">·</span>
         <span>v {clubDisplayName(opponent)}</span>
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      </Link>
+    )}
+    {scout && opponent && (
+      <Link
+        href="/scout"
+        className="ch-rise mt-1.5 flex items-center justify-center gap-1.5 text-[14px] font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-2"
+        style={{ animationDelay: "180ms" }}
+      >
+        Your scouting report for {clubDisplayName(opponent)}
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
     )}
