@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
-  BadgeCheck, Camera, ChevronRight, Clock3, CreditCard, Landmark, LayoutDashboard, MessageSquareWarning,
-  Newspaper, Share2, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
+  BadgeCheck, Camera, ChevronRight, Clock3, Cookie, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Mail,
+  MessageSquareWarning, Newspaper, Share2, ShieldCheck, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
 } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -42,6 +42,20 @@ function Row({ href, icon, label, detail, badge }: { href: string; icon: ReactNo
       </span>
       <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--ch-muted)]" aria-hidden="true" />
     </Link>
+  );
+}
+
+/** A row that leaves the app, for Swish's own pages elsewhere (Instagram). iOS opens it in its own app or Safari. */
+function ExternalRow({ href, icon, label, detail }: { href: string; icon: ReactNode; label: string; detail?: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 py-3 border-b border-[color:var(--ch-border)] last:border-b-0">
+      <span className="h-9 w-9 shrink-0 rounded-full grid place-items-center bg-orange-500/10 text-[color:var(--ch-accent)]">{icon}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[15px] font-semibold text-[color:var(--ch-text)]">{label}</span>
+        {detail && <span className="block text-[13px] leading-snug text-[color:var(--ch-text-2)]">{detail}</span>}
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--ch-muted)]" aria-hidden="true" />
+    </a>
   );
 }
 
@@ -186,6 +200,16 @@ export default function ExplorePage() {
             <Row href="/admin/game-times" icon={icon(Clock3)} label="Game times" />
           </Section>
         )}
+
+        {/* What the website keeps in its footer. Apps don't have footers, so it lives here. */}
+        <Section title="More">
+          <Row href="/swish-score" icon={icon(Gauge)} label="How Swish Score works" />
+          <Row href="/contact-sales" icon={icon(Mail)} label="Contact us" />
+          <ExternalRow href="https://www.instagram.com/swishassistant" icon={icon(Instagram)} label="Instagram" detail="@swishassistant" />
+          <Row href="/privacy" icon={icon(ShieldCheck)} label="Privacy policy" />
+          <Row href="/terms" icon={icon(FileText)} label="Terms of service" />
+          <Row href="/cookies" icon={icon(Cookie)} label="Cookie policy" />
+        </Section>
       </main>
     </div>
   );
