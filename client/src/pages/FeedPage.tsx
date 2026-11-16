@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
-import { Heart, Newspaper } from "lucide-react";
+import { Newspaper } from "lucide-react";
+import { HeartIcon } from "@/components/ui/animated-state-icons";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
 import { useAuth } from "@/hooks/use-auth";
@@ -180,7 +181,7 @@ function LikeButton({ like, onToggle }: { like: { count: number; mine: boolean }
         mine ? "text-rose-500" : "text-[color:var(--ch-muted)]"
       }`}
     >
-      <Heart className="h-[18px] w-[18px]" fill={mine ? "currentColor" : "none"} aria-hidden="true" />
+      <HeartIcon active={mine} size={18} weight={3.4} fillColor="currentColor" />
       {like?.count ? like.count : ""}
     </button>
   );

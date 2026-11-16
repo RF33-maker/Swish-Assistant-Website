@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { AlertTriangle, Flag, MessageCircle, Trash2 } from "lucide-react";
+import { SendIcon } from "@/components/ui/animated-state-icons";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
 import { REPORT_REASONS, useBlockedUsers, useComments, usePostComment, useRemoveComment, useReportComment, useSetBlocked, type FeedComment } from "@/lib/feedComments";
@@ -258,8 +259,9 @@ export function CommentsSheet({ postKey, headline, onClose }: { postKey: string 
                     type="button"
                     onClick={() => submit()}
                     disabled={!text.trim() || post.isPending}
-                    className="h-10 shrink-0 rounded-full bg-orange-500 px-4 text-sm font-semibold text-white disabled:opacity-40"
+                    className="h-10 shrink-0 inline-flex items-center gap-1.5 rounded-full bg-orange-500 pl-3.5 pr-4 text-sm font-semibold text-white disabled:opacity-40"
                   >
+                    <SendIcon active={post.isPending} size={16} weight={3.4} />
                     {post.isPending ? "Checking…" : "Post"}
                   </button>
                 )}

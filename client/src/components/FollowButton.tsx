@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { Check, Plus } from "lucide-react";
+import { FollowIcon } from "@/components/ui/animated-state-icons";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { followersLabel, useExistingFollow, useFollowerCount, useToggleFollow, type NewFollow } from "@/lib/follows";
@@ -45,7 +45,7 @@ function Toggle({ follow, tone }: { follow: NewFollow; tone: Tone }) {
   if (!user) {
     return (
       <Link href="/auth?tab=register" className={buttonClass(false, tone)}>
-        <Plus className="h-4 w-4" aria-hidden="true" />
+        <FollowIcon active={false} size={16} weight={3.4} />
         Follow
       </Link>
     );
@@ -63,7 +63,7 @@ function Toggle({ follow, tone }: { follow: NewFollow; tone: Tone }) {
         )
       }
     >
-      {following ? <Check className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+      <FollowIcon active={following} size={16} weight={3.4} />
       {following ? "Following" : "Follow"}
     </button>
   );
