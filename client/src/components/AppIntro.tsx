@@ -7,7 +7,8 @@ import { isNativeApp } from "@/lib/nativeApp"
  * The app's opening: the hoop sits where the iOS launch screen left it, then
  * lifts as the "Swish Assistant" wordmark writes itself in beneath and a
  * glimmer of light runs across the hoop. Then the hoop flies into the
- * header's logo as the backdrop lifts and the home page settles in.
+ * header's logo as the backdrop lifts and the home page settles in, or into
+ * the sign-in screen's logo when nobody is signed in.
  *
  * Plays once per cold start of the app. On the website it only runs with
  * `?intro` in the URL, for previewing in a browser; `?intro=slow` plays it
@@ -56,7 +57,9 @@ export default function AppIntro() {
 
     const fly = () => {
       const mark = markRef.current
-      const target = document.querySelector<HTMLElement>('[data-testid="header-logo-home"] img')
+      const target =
+        document.querySelector<HTMLElement>("[data-intro-target]") ??
+        document.querySelector<HTMLElement>('[data-testid="header-logo-home"] img')
       if (mark && target && target.getBoundingClientRect().height > 0) {
         const a = mark.getBoundingClientRect()
         const b = target.getBoundingClientRect()

@@ -1389,6 +1389,27 @@ html.dark .app-intro-word-text {
 .app-intro--fly .app-intro-word-rule {
   width: 56px;
 }
+/* App tour (components/app/AppTour.tsx): each prompt rises in beside the
+   cut-out it points at. */
+@keyframes app-tour-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes app-tour-in-above {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+.app-tour-bubble {
+  animation: app-tour-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.app-tour-bubble--above {
+  animation-name: app-tour-in-above;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-tour-bubble {
+    animation: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .app-intro-mark, .app-intro-word, .app-intro-word-text, .app-intro-word-rule {
     transition: none !important;

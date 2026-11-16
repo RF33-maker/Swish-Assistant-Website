@@ -5,7 +5,7 @@ import { Share } from "@capacitor/share";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { toast } from "@/hooks/use-toast";
 
-const SITE_ORIGIN = "https://swishassistant.com";
+export const SITE_ORIGIN = "https://swishassistant.com";
 
 export const isNativeApp = Capacitor.isNativePlatform();
 

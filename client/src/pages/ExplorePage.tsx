@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
   BadgeCheck, Camera, ChevronRight, Clock3, Cookie, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Mail,
-  MessageSquareWarning, Newspaper, Share2, ShieldCheck, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
+  MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
 } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -203,6 +203,7 @@ export default function ExplorePage() {
 
         {/* What the website keeps in its footer. Apps don't have footers, so it lives here. */}
         <Section title="More">
+          {isNativeApp && <Row href="/?tour" icon={icon(Signpost)} label="App tour" detail="A quick look at where everything is." />}
           <Row href="/swish-score" icon={icon(Gauge)} label="How Swish Score works" />
           <Row href="/contact-sales" icon={icon(Mail)} label="Contact us" />
           <ExternalRow href="https://www.instagram.com/swishassistant" icon={icon(Instagram)} label="Instagram" detail="@swishassistant" />
