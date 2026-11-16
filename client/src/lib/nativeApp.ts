@@ -63,7 +63,9 @@ async function shareDownload(href: string, fileName: string) {
 }
 
 function syncStatusBar() {
-  const dark = document.documentElement.classList.contains("dark");
+  // A Following story is always dark, whatever the app's theme.
+  const root = document.documentElement;
+  const dark = root.classList.contains("dark") || root.classList.contains("story-open");
   void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
 }
 

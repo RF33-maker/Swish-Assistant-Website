@@ -1570,12 +1570,29 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
   .home-wake { display: none; }
 }
 
-/* The app Home's Following list: a row's quick look slides open. */
-.following-open { animation: following-open 0.22s ease-out both; }
-@keyframes following-open {
-  from { opacity: 0; transform: translateY(-4px); }
+/* The app Home's Following stories (components/home/FollowingStories.tsx):
+   the viewer grows in, a new face slides in from the side it came from, and
+   each card rises in. */
+.story-open-in { animation: story-open-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes story-open-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+.story-in-next { animation: story-in-next 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.story-in-prev { animation: story-in-prev 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes story-in-next {
+  from { opacity: 0.4; transform: translateX(28%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes story-in-prev {
+  from { opacity: 0.4; transform: translateX(-28%); }
+  to { opacity: 1; transform: none; }
+}
+.story-card-in { animation: story-card-in 0.3s ease-out both; }
+@keyframes story-card-in {
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .following-open { animation: none; }
+  .story-open-in, .story-in-next, .story-in-prev, .story-card-in { animation: none; }
 }
