@@ -264,6 +264,7 @@ function CardSlide({ v, photo }: { v: Extract<FeedVisual, { type: "performance" 
       {width > 0 && (
         <div style={{ width: 1080, height: 1350, transform: `scale(${scale})`, transformOrigin: "top left" }}>
           <PhotoOverlayPlayerPerformanceCardV1
+            fit="cover"
             data={{
               player_name: v.playerName,
               team_name: v.team,
@@ -275,10 +276,6 @@ function CardSlide({ v, photo }: { v: Extract<FeedVisual, { type: "performance" 
               home_score: l.teamScore ?? 0, away_score: l.oppScore ?? 0, didWin: (l.teamScore ?? 0) > (l.oppScore ?? 0),
               home_logo_url: photo.logo ?? undefined,
               background_photo_url: photo.photo, photo_url: photo.photo,
-              // The card fits the whole photo and treats position as a shift of up to
-              // 35% of the canvas. A player's saved focus is a crop point for profile
-              // frames (often 0 or 100), so passing it here slid photos off the card.
-              photo_zoom: 1, photo_position_x: 50, photo_position_y: 50,
             }}
           />
         </div>

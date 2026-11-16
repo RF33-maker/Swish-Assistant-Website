@@ -15,6 +15,12 @@ type Props = {
   reel?: boolean;
   /** Seasonal: faint white cobwebs in the stats panel's corners. */
   halloween?: boolean;
+  /**
+   * "contain" (the default) shows the whole photo over a blurred copy, and
+   * zoom/position adjust it. "cover" fills the canvas edge to edge, cropping
+   * a little above centre so heads stay in; zoom/position are ignored.
+   */
+  fit?: "contain" | "cover";
 };
 
 const ORANGE = "#f58220";
@@ -175,7 +181,7 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
  * Share-ready, photographic performance card. The fixed canvas is intentional:
  * social-tools captures each variant at its native export dimensions.
  */
-export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false }: Props) {
+export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, fit = "contain" }: Props) {
   const overlayData = data as PhotoOverlayData;
   const photo = overlayData.background_photo_url || overlayData.photo_url;
   const won = Boolean(data.didWin);
@@ -262,13 +268,17 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
             data-testid="photo-overlay-player-layer"
             style={{
               backgroundImage: `url("${photo}")`,
-              backgroundPosition: "center",
               backgroundRepeat: "no-repeat",
-              backgroundSize: "contain",
               inset: 0,
               position: "absolute",
-              transform: `translate(${translateX}%, ${translateY}%) scale(${photoZoom})`,
-              transformOrigin: "center",
+              ...(fit === "cover"
+                ? { backgroundPosition: "50% 40%", backgroundSize: "cover" }
+                : {
+                    backgroundPosition: "center",
+                    backgroundSize: "contain",
+                    transform: `translate(${translateX}%, ${translateY}%) scale(${photoZoom})`,
+                    transformOrigin: "center",
+                  }),
             }}
           />
         </>
