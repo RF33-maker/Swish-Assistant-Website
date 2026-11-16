@@ -1,6 +1,38 @@
 /* The Ask Swish basketball (AskBall.tsx). The stage writes its moving values
-   as custom properties (--d, --oBall, --gs, --oAura on the ball; --oHalo on
-   the stage; --sOp, --sTy on the line underneath); these rules only read them. */
+   as custom properties (--d, --oGlow on the ball; --sOp, --sTy on the line
+   underneath); these rules only read them. */
+
+/* ── the orange glow that pulses behind the ball, wherever it is ── */
+@keyframes ask-glow-pulse {
+  0%, 100% { transform: scale(0.84); opacity: 0.55; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+/* ── a dotted ball of any size (DotBall) ── */
+.dot-ball {
+  position: relative;
+  display: block;
+  isolation: isolate;
+}
+.dot-ball-canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.dot-ball-glow {
+  position: absolute;
+  inset: -45%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.45), rgba(249, 115, 22, 0.12) 60%, transparent);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.dot-ball[data-glow="on"] .dot-ball-glow {
+  opacity: 1;
+  animation: ask-glow-pulse 2.2s ease-in-out infinite;
+}
 
 /* ── floating on the welcome ── */
 .ask-float {
@@ -12,21 +44,30 @@
   -webkit-tap-highlight-color: transparent;
 }
 .ask-float-ball {
+  position: relative;
   display: block;
   width: 64px;
   height: 64px;
-  filter: drop-shadow(0 10px 16px rgba(249, 115, 22, 0.32));
   animation: ask-float-bob 3.2s ease-in-out infinite;
   transition: scale 0.15s ease;
 }
-.ask-float-ball svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  animation: ask-float-sway 6.4s ease-in-out infinite;
-}
 .ask-float:active .ask-float-ball {
   scale: 0.92;
+}
+.ask-float-glow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 190px;
+  height: 190px;
+  margin: -95px 0 0 -95px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.32), rgba(249, 115, 22, 0.1) 55%, transparent);
+  animation: ask-glow-pulse 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.dark .ask-float-glow {
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.42), rgba(249, 115, 22, 0.13) 55%, transparent);
 }
 .ask-float-shadow {
   position: absolute;
@@ -43,11 +84,6 @@
   background: radial-gradient(closest-side, rgba(249, 115, 22, 0.32), transparent);
 }
 
-/* ── the answer's picture in the conversation, turning while it writes ── */
-.ask-avatar-live svg {
-  animation: ab-roll 1.6s linear infinite;
-}
-
 /* ── the stage ── */
 .ab-stage {
   position: fixed;
@@ -55,17 +91,6 @@
   z-index: 80;
   overflow: hidden;
   pointer-events: none;
-}
-.ab-halo {
-  position: absolute;
-  left: var(--cx);
-  top: var(--cy);
-  width: 440px;
-  height: 440px;
-  margin: -220px 0 0 -220px;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.28), rgba(249, 115, 22, 0.08) 55%, transparent);
-  opacity: var(--oHalo, 0);
 }
 .ab-mover {
   position: absolute;
@@ -94,12 +119,25 @@
   height: var(--d, 64px);
   transform: translate(-50%, -50%);
 }
-.ab-aura {
+.ab-glow {
   position: absolute;
-  inset: -45%;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--d, 64px) * 3);
+  height: calc(var(--d, 64px) * 3);
+  transform: translate(-50%, -50%);
+  opacity: var(--oGlow, 0);
+}
+.ab-glow i {
+  display: block;
+  width: 100%;
+  height: 100%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.5), transparent 70%);
-  opacity: var(--oAura, 0);
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.36), rgba(249, 115, 22, 0.11) 55%, transparent);
+  animation: ask-glow-pulse 2.2s ease-in-out infinite;
+}
+.dark .ab-glow i {
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.46), rgba(249, 115, 22, 0.14) 55%, transparent);
 }
 .ab-orb {
   position: absolute;
@@ -119,21 +157,6 @@
   border-radius: 50%;
   border: 2px solid #f97316;
   opacity: 0;
-}
-.ab-solid {
-  position: absolute;
-  inset: 0;
-  opacity: var(--oBall, 0);
-  transform: scale(var(--gs, 1));
-}
-.ab-solid svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.ab-stage[data-phase="launch"] .ab-solid svg,
-.ab-stage[data-phase="land"] .ab-solid svg {
-  animation: ab-roll 0.9s linear infinite;
 }
 
 /* ── what it's doing, under the ball ── */
@@ -203,16 +226,9 @@
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-10px); }
 }
-@keyframes ask-float-sway {
-  0%, 100% { transform: rotate(-8deg); }
-  50% { transform: rotate(8deg); }
-}
 @keyframes ask-float-shadow {
   0%, 100% { transform: scale(1); opacity: 1; }
   50% { transform: scale(0.74); opacity: 0.6; }
-}
-@keyframes ab-roll {
-  to { transform: rotate(360deg); }
 }
 @keyframes ab-shimmer {
   from { background-position: 150% 0; }
@@ -233,9 +249,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ask-float-ball,
-  .ask-float-ball svg,
+  .ask-float-glow,
   .ask-float-shadow,
-  .ask-avatar-live svg {
+  .dot-ball[data-glow="on"] .dot-ball-glow {
     animation: none;
   }
 }

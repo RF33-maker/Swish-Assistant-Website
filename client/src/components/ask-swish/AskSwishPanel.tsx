@@ -14,7 +14,7 @@ import AskBar from "./AskBar";
 import MetaballField from "./MetaballField";
 import AuroraField from "./AuroraField";
 import AuroraWords from "./AuroraWords";
-import { AskBallStage, Basketball, FloatingBall, type BallStart } from "./AskBall";
+import { AskBallStage, DotBall, FloatingBall, floatingBallTurn, type BallMode, type BallStart } from "./AskBall";
 import { isNativeApp } from "@/lib/nativeApp";
 
 // How many full Ask panels are on screen in the app. While any is, the html
@@ -22,10 +22,11 @@ import { isNativeApp } from "@/lib/nativeApp";
 // see-through, so the background runs to the top of the screen under the logo.
 let backdrops = 0;
 
-/** The full page's living background: "aurora" (orange light curtains) or
+/** The full page's living background: "none" (a plain page, with the orange
+ *  glow pulsing behind the basketball), "aurora" (orange light curtains) or
  *  "ball" (the earlier orange metaball, MetaballField). Kept switchable so
- *  the ball can come back by changing this one word. */
-const ASK_BACKGROUND: "aurora" | "ball" = "aurora";
+ *  either can come back by changing this one word. */
+const ASK_BACKGROUND = "none" as "none" | "aurora" | "ball";
 
 /**
  * The conversation itself: used inside the side drawer and mobile sheet, on
@@ -37,10 +38,11 @@ const ASK_BACKGROUND: "aurora" | "ball" = "aurora";
  * questions to try; once you ask, the greeting steps aside and the answers
  * stream in above the bar.
  *
- * On the full page a basketball floats on the welcome. The first question
- * sends it to the middle of the screen to work (AskBall.tsx), and when the
- * answer starts arriving it drops into the conversation as Swish's picture
- * beside it. Questions after that are answered in the chat as usual.
+ * On the full page a dotted basketball floats on the welcome, an orange
+ * glow pulsing behind it. The first question sends it to the middle of the
+ * screen to work (AskBall.tsx), and when the answer starts arriving it drops
+ * into the conversation as Swish's picture beside it, still dotted. Questions
+ * after that are answered in the chat, the small ball working beside them.
  */
 
 const BRAND = "#f97316";
@@ -92,8 +94,9 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
     if (!big || started || flight) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const r = panelRef.current?.querySelector("[data-ask-ball]")?.getBoundingClientRect();
+    const turned = floatingBallTurn();
     const from = r && r.width > 0
-      ? { x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width }
+      ? { x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width, rot: turned?.rot, prog: turned?.prog }
       : { x: window.innerWidth / 2, y: window.innerHeight - 140, d: 56 };
     // The ball needs the whole screen: the keyboard goes.
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -191,17 +194,19 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       {/* The full page gets the living background (aurora, or the earlier metaball); the drawer and embeds keep the plain glow. Both dim once a conversation is under way. */}
       {big ? (
         // In the app it fills the whole screen (fixed), behind the clock, the logo and the tab bar.
-        <div aria-hidden="true" className={backdrop ? "pointer-events-none fixed inset-0" : "contents"}>
-          {ASK_BACKGROUND === "aurora" ? (
-            <>
-              <AuroraField busy={busy} dim={started} />
-              {/* Words only until the answer starts arriving, and only in the open space under the conversation. */}
-              <AuroraWords active={!flight && busy && !!last && !last.answer && last.cards.length === 0} question={last?.question} status={last?.status} room={openSpace} />
-            </>
-          ) : (
-            <MetaballField busy={busy} dim={started} />
-          )}
-        </div>
+        ASK_BACKGROUND !== "none" && (
+          <div aria-hidden="true" className={backdrop ? "pointer-events-none fixed inset-0" : "contents"}>
+            {ASK_BACKGROUND === "aurora" ? (
+              <>
+                <AuroraField busy={busy} dim={started} />
+                {/* Words only until the answer starts arriving, and only in the open space under the conversation. */}
+                <AuroraWords active={!flight && busy && !!last && !last.answer && last.cards.length === 0} question={last?.question} status={last?.status} room={openSpace} />
+              </>
+            ) : (
+              <MetaballField busy={busy} dim={started} />
+            )}
+          </div>
+        )
       ) : (
         <div
           aria-hidden="true"
@@ -254,7 +259,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
                   // Tall enough to sit at the top: the thread less the top gap and the log's bottom padding.
                   style={newest && measured ? { minHeight: Math.max(0, threadHeight - THREAD_TOP_GAP - 24) } : undefined}
                 >
-                  <Turn turn={t} big={big} onPick={submit} busy={busy} avatarHidden={newest && !!flight} />
+                  <Turn turn={t} big={big} onPick={submit} busy={busy} newest={newest} avatarHidden={newest && !!flight} />
                 </div>
               );
             })}
@@ -421,10 +426,14 @@ function Thinking({ status, writing }: { status: string | null; writing: boolean
   );
 }
 
-function Turn({ turn, big, onPick, busy, avatarHidden = false }: { turn: AskTurn; big: boolean; onPick: (q: string) => boolean; busy: boolean; avatarHidden?: boolean }) {
+function Turn({ turn, big, onPick, busy, newest = false, avatarHidden = false }: { turn: AskTurn; big: boolean; onPick: (q: string) => boolean; busy: boolean; newest?: boolean; avatarHidden?: boolean }) {
   const { quota } = useAskSwish();
   const prose = useMemo(() => `prose prose-slate dark:prose-invert max-w-none ${big ? "prose-base" : "prose-sm"} [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-slate-900 dark:[&_strong]:text-white [&_a]:text-orange-600 dark:[&_a]:text-orange-400`, [big]);
   const live = !turn.done;
+  // Swish's picture: thinking (pebbles flickering) until words arrive, lit
+  // and turning while it writes, then slowing to a gentle turn. Older answers'
+  // pictures hold still.
+  const ballMode: BallMode = live && !turn.error ? (turn.answer || turn.cards.length > 0 ? "writing" : "thinking") : newest ? "rest" : "still";
   return (
     <div className="ask-turn">
       <div className="flex justify-end">
@@ -433,10 +442,10 @@ function Turn({ turn, big, onPick, busy, avatarHidden = false }: { turn: AskTurn
         </div>
       </div>
       <div className="mt-4 flex gap-3">
-        {/* Swish's picture: the basketball, turning while the answer is written.
+        {/* Swish's picture: the dotted basketball, with the glow pulsing while it works.
             Hidden while the big ball is on its way down to take its place. */}
-        <span data-ask-avatar className={`block h-7 w-7 shrink-0 mt-0.5 ${avatarHidden ? "opacity-0" : ""} ${live && !avatarHidden ? "ask-avatar-live" : ""}`}>
-          <Basketball className="block h-full w-full" />
+        <span data-ask-avatar className={`block h-7 w-7 shrink-0 mt-0.5 ${avatarHidden ? "opacity-0" : ""}`}>
+          <DotBall size={28} mode={ballMode} hidden={avatarHidden} glow={live && !turn.error && !avatarHidden} />
         </span>
         <div className="min-w-0 flex-1 space-y-3">
           {/* The words come first; the tables and lists they're drawn from
