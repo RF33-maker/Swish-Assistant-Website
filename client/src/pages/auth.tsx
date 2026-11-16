@@ -2,6 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import {
   Form,
   FormControl,
@@ -280,9 +281,8 @@ export default function AuthPage() {
                         <FormItem>
                           <FormLabel className={LABEL}>Password</FormLabel>
                           <FormControl>
-                            <Input
+                            <PasswordInput
                               {...field}
-                              type="password"
                               autoComplete="current-password"
                               placeholder="••••••••"
                               className={INPUT}
@@ -404,9 +404,8 @@ export default function AuthPage() {
                           <FormItem>
                             <FormLabel className={LABEL}>Password</FormLabel>
                             <FormControl>
-                              <Input
+                              <PasswordInput
                                 {...field}
-                                type="password"
                                 autoComplete="new-password"
                                 placeholder="At least 8 characters"
                                 className={INPUT}
@@ -439,9 +438,8 @@ export default function AuthPage() {
                           <FormItem>
                             <FormLabel className={LABEL}>Confirm password</FormLabel>
                             <FormControl>
-                              <Input
+                              <PasswordInput
                                 {...field}
-                                type="password"
                                 autoComplete="new-password"
                                 placeholder="••••••••"
                                 className={INPUT}

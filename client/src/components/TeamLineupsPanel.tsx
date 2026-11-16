@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, ImagePlus, Loader2 } from "lucide-react";
+import { ImagePlus, Loader2 } from "lucide-react";
+import { DownloadDoneIcon, useFlash } from "@/components/ui/animated-state-icons";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/lib/supabase";
@@ -157,6 +158,7 @@ export function TeamLineupsPanel({ slug, teamName, accentColor, teamRgb }: Props
       .finally(() => token === renderToken.current && setRendering(false));
   }, [unit, displayTeam, leagueName, leagueLogoUrl, cardHex, teamLogoUrl, rankedBy, note, heads, fileName]);
 
+  const [saved, flashSaved] = useFlash();
   const download = async () => {
     const canvas = cardRef.current;
     if (!canvas) return;
@@ -170,6 +172,7 @@ export function TeamLineupsPanel({ slug, teamName, accentColor, teamRgb }: Props
       a.download = fileName;
       a.click();
       URL.revokeObjectURL(url);
+      flashSaved();
     } catch (err: any) {
       setError(err?.message || "Download failed");
     } finally {
@@ -320,13 +323,13 @@ export function TeamLineupsPanel({ slug, teamName, accentColor, teamRgb }: Props
                 Save to Photos
               </Button>
               <Button onClick={download} disabled={!hasCard || rendering || downloading} variant="outline" className="w-full">
-                {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+                {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <DownloadDoneIcon active={saved} size={16} weight={3.4} className="mr-2" />}
                 Download file
               </Button>
             </>
           ) : (
             <Button onClick={download} disabled={!hasCard || rendering || downloading} className="w-full text-white" style={{ backgroundColor: accentColor }} data-testid="button-lineup-download">
-              {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
+              {downloading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <DownloadDoneIcon active={saved} size={16} weight={3.4} className="mr-2" />}
               Download card
             </Button>
           )}

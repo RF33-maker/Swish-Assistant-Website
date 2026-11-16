@@ -4,9 +4,10 @@ import SwishMark from "@/assets/swish-mark-512.png"
 import { isNativeApp } from "@/lib/nativeApp"
 
 /**
- * The app's opening: the hoop sits where the iOS launch screen left it, the
- * "Swish Assistant" wordmark writes itself in beneath, then the hoop flies
- * into the header's logo as the backdrop lifts and the home page settles in.
+ * The app's opening: the hoop sits where the iOS launch screen left it, then
+ * lifts as the "Swish Assistant" wordmark writes itself in beneath and a
+ * glimmer of light runs across the hoop. Then the hoop flies into the
+ * header's logo as the backdrop lifts and the home page settles in.
  *
  * Plays once per cold start of the app. On the website it only runs with
  * `?intro` in the URL, for previewing in a browser; `?intro=slow` plays it
@@ -114,6 +115,15 @@ export default function AppIntro() {
         }}
       >
         <img src={SwishMark} alt="" width={size} height={size} draggable={false} />
+        {/* A band of light sweeps across the hoop, cut to its shape by the
+            logo itself, and a glint catches the end of the rim as it leaves. */}
+        <span
+          className="app-intro-shine"
+          style={{ WebkitMaskImage: `url("${SwishMark}")`, maskImage: `url("${SwishMark}")` }}
+        />
+        <svg className="app-intro-glint" viewBox="0 0 24 24">
+          <path d="M12 0C12.9 7.6 16.4 11.1 24 12 16.4 12.9 12.9 16.4 12 24 11.1 16.4 7.6 12.9 0 12 7.6 11.1 11.1 7.6 12 0Z" />
+        </svg>
       </div>
       <div className="app-intro-word" style={{ top: `calc(50% + ${size / 2 - LIFT + 10}px)` }}>
         <span className="app-intro-word-text">Swish Assistant</span>

@@ -4,6 +4,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { Link, useLocation } from "wouter";
 import { Helmet } from "react-helmet-async";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
+import { NotificationIcon } from "@/components/ui/animated-state-icons";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -30,8 +32,6 @@ import {
   AlertCircle,
   ArrowLeft,
   RefreshCw,
-  Bell,
-  BellOff,
   Shield,
 } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
@@ -425,11 +425,13 @@ export default function AccountCentre() {
             {/* Marketing consent */}
             <div>
               <h3 className="text-sm font-semibold text-[color:var(--ch-text)] mb-2 flex items-center gap-2">
-                {marketingConsent ? (
-                  <Bell className="h-4 w-4 text-[color:var(--ch-accent)]" />
-                ) : (
-                  <BellOff className="h-4 w-4 text-[color:var(--ch-muted)]" />
-                )}
+                <NotificationIcon
+                  active={marketingConsent}
+                  size={16}
+                  weight={3.2}
+                  dotColor="currentColor"
+                  className={marketingConsent ? "text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}
+                />
                 Email preferences
               </h3>
               <div className="flex items-start space-x-2">
@@ -482,8 +484,7 @@ export default function AccountCentre() {
               <label className="block text-[13px] font-medium text-[color:var(--ch-text)] mb-1.5">
                 Current password
               </label>
-              <Input
-                type="password"
+              <PasswordInput
                 autoComplete="current-password"
                 className="ch-input h-11 px-3.5 text-[15px]"
                 placeholder="••••••••"
@@ -495,8 +496,7 @@ export default function AccountCentre() {
               <label className="block text-[13px] font-medium text-[color:var(--ch-text)] mb-1.5">
                 New password
               </label>
-              <Input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 className="ch-input h-11 px-3.5 text-[15px]"
                 placeholder="At least 8 characters"
@@ -522,8 +522,7 @@ export default function AccountCentre() {
               <label className="block text-[13px] font-medium text-[color:var(--ch-text)] mb-1.5">
                 Confirm new password
               </label>
-              <Input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 className="ch-input h-11 px-3.5 text-[15px]"
                 placeholder="••••••••"

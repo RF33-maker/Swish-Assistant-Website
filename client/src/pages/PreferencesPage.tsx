@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Plus, Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
+import { FollowIcon } from "@/components/ui/animated-state-icons";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
 import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar";
@@ -95,7 +96,7 @@ function FollowPill({ on, onClick, busy }: { on: boolean; onClick: () => void; b
           : "border-[color:var(--ch-border-strong)] text-[color:var(--ch-text)]"
       }`}
     >
-      {on ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+      <FollowIcon active={on} size={14} weight={3.6} />
       {on ? "Following" : "Follow"}
     </button>
   );

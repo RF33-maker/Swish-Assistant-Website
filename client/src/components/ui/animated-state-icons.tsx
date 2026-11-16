@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * Icons that animate between two states: like → liked, follow → following,
@@ -38,6 +38,22 @@ function useIconState(active: boolean | undefined, interval: number) {
     return () => clearInterval(id);
   }, [active, interval]);
   return active ?? on;
+}
+
+/**
+ * A state that turns on, then back off after `ms`: drives the tick after a
+ * copy or a download. Calling `flash` again restarts the clock.
+ */
+export function useFlash(ms = 1800): [boolean, () => void] {
+  const [on, setOn] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const flash = useCallback(() => {
+    setOn(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOn(false), ms);
+  }, [ms]);
+  return [on, flash];
 }
 
 const EASE = [0.32, 0.72, 0, 1] as const;

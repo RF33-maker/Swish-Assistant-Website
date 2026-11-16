@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Link2, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
+import { CopiedIcon } from "@/components/ui/animated-state-icons";
 
 /**
  * The pieces the league page's player and team comparisons are both built from,
@@ -68,7 +69,7 @@ export function CopyLinkButton({ testId }: { testId?: string }) {
       data-testid={testId}
       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[color:var(--ch-border-strong)] px-2.5 text-xs font-medium text-[color:var(--ch-text-2)] transition hover:bg-[color:var(--ch-surface-3)] hover:text-[color:var(--ch-text)]"
     >
-      {copied ? <Check className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+      <CopiedIcon active={copied} size={14} weight={3.3} />
       {copied ? "Link copied" : "Copy link"}
     </button>
   );

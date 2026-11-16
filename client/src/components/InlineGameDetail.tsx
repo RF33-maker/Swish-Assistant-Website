@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { ArrowLeft, Calendar, Clock, Trophy, Link as LinkIcon, Check } from "lucide-react";
+import { ArrowLeft, Calendar, Clock, Trophy } from "lucide-react";
+import { CopiedIcon } from "@/components/ui/animated-state-icons";
 import { supabase } from "@/lib/supabase";
 import { LiveFeedPanel, LiveFeedStrip } from "@/components/game/LiveFeed";
 import OnCourt, { type OnCourtBoxPlayer } from "@/components/game/OnCourt";
@@ -760,7 +761,7 @@ export function InlineGameDetail({
           Back
         </button>
         <button onClick={handleCopyLink} className="ch-btn ch-btn-ghost h-9 px-3 text-xs" title="Copy shareable link">
-          {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--ch-win)]" /> : <LinkIcon className="h-3.5 w-3.5" />}
+          <CopiedIcon active={copied} size={14} weight={3.3} className={copied ? "text-[color:var(--ch-win)]" : undefined} />
           {copied ? "Copied!" : "Copy link"}
         </button>
       </div>

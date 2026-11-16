@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { CheckCircle, AlertCircle } from "lucide-react";
 import AuthShell, { ERROR, INPUT, LABEL, LINK, SUBMIT, SUCCESS } from "@/components/layout/AuthShell";
@@ -105,8 +105,7 @@ export default function ResetPassword() {
             <>
               <label className="block">
                 <span className={`block mb-1.5 ${LABEL}`}>New password</span>
-                <Input
-                  type="password"
+                <PasswordInput
                   autoComplete="new-password"
                   placeholder="At least 8 characters"
                   value={newPassword}
@@ -117,8 +116,7 @@ export default function ResetPassword() {
               </label>
               <label className="block">
                 <span className={`block mb-1.5 ${LABEL}`}>Confirm password</span>
-                <Input
-                  type="password"
+                <PasswordInput
                   autoComplete="new-password"
                   placeholder="••••••••"
                   value={confirmPassword}

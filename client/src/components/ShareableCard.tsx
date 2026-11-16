@@ -9,6 +9,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DownloadDoneIcon, useFlash } from "@/components/ui/animated-state-icons";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
@@ -488,6 +489,7 @@ export default function ShareableCard({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const [saved, flashSaved] = useFlash();
   const handleDownload = async () => {
     setWorking(true);
     try {
@@ -502,6 +504,7 @@ export default function ShareableCard({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       toast({ title: "Downloaded", description: `Saved ${fileName}` });
+      flashSaved();
     } catch (e) {
       console.error("[ShareableCard] download error", e);
       toast({
@@ -1180,7 +1183,7 @@ export default function ShareableCard({
                         {working ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
-                          <Download className="h-4 w-4" />
+                          <DownloadDoneIcon active={saved} size={16} weight={3.4} />
                         )}
                         {canNativeShare ? "Files" : "Download"}
                       </Button>
