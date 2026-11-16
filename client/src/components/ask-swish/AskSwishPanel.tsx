@@ -14,6 +14,7 @@ import AskBar from "./AskBar";
 import MetaballField from "./MetaballField";
 import AuroraField from "./AuroraField";
 import AuroraWords from "./AuroraWords";
+import { AskBallStage, Basketball, FloatingBall, type BallStart } from "./AskBall";
 import { isNativeApp } from "@/lib/nativeApp";
 
 // How many full Ask panels are on screen in the app. While any is, the html
@@ -35,6 +36,11 @@ const ASK_BACKGROUND: "aurora" | "ball" = "aurora";
  * metaball field on the full page), with
  * questions to try; once you ask, the greeting steps aside and the answers
  * stream in above the bar.
+ *
+ * On the full page a basketball floats on the welcome. The first question
+ * sends it to the middle of the screen to work (AskBall.tsx), and when the
+ * answer starts arriving it drops into the conversation as Swish's picture
+ * beside it. Questions after that are answered in the chat as usual.
  */
 
 const BRAND = "#f97316";
@@ -74,6 +80,30 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   const big = size === "page";
   const started = turns.length > 0;
   const backdrop = big && isNativeApp;
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // The basketball's trip for the first question: the conversation stays
+  // hidden under it until it's on its way down into it.
+  const [flight, setFlight] = useState<{ key: number; from: BallStart } | null>(null);
+  const [veiled, setVeiled] = useState(false);
+  useEffect(() => { if (!started) setFlight(null); }, [started]);
+  useEffect(() => { if (!flight) setVeiled(false); }, [flight]);
+  const launchBall = () => {
+    if (!big || started || flight) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const r = panelRef.current?.querySelector("[data-ask-ball]")?.getBoundingClientRect();
+    const from = r && r.width > 0
+      ? { x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width }
+      : { x: window.innerWidth / 2, y: window.innerHeight - 140, d: 56 };
+    // The ball needs the whole screen: the keyboard goes.
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    setFlight({ key: Date.now(), from });
+    setVeiled(true);
+  };
+  // On a phone the box doesn't take focus again once you've asked: the
+  // keyboard would cover the answer (and the ball, on its way to it).
+  const [finePointer] = useState(() => window.matchMedia?.("(pointer: fine)").matches ?? true);
+  const focusBar = () => panelRef.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
 
   useEffect(() => {
     if (!backdrop) return;
@@ -139,7 +169,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
 
   const bar = (
     <>
-      <AskBar onSubmit={(t) => submit(t)} groups={groups} autoFocus={autoFocus} big={big} dropDown={!started} leading={barLeading} beam={barBeam} />
+      <AskBar onSubmit={(t) => submit(t)} groups={groups} autoFocus={autoFocus && (!started || (finePointer && !flight))} big={big} dropDown={!started} leading={barLeading} beam={barBeam} />
       <p className={`mt-1.5 px-2 flex items-center justify-between gap-2 text-[10.5px] leading-tight ${big ? "ask-fineprint text-slate-500 dark:text-neutral-400" : "text-slate-400 dark:text-neutral-500"}`}>
         <span>Answers come from the site's own data. Check anything that matters against the page.</span>
         {allowance && <span className="shrink-0 tabular-nums">{allowance}</span>}
@@ -151,12 +181,13 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
     const q = text.trim();
     if (!q || busy) return false;
     if (!user) { setWantsSignIn(true); return false; }
+    launchBall();
     ask(q);
     return true;
   };
 
   return (
-    <div className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
+    <div ref={panelRef} className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
       {/* The full page gets the living background (aurora, or the earlier metaball); the drawer and embeds keep the plain glow. Both dim once a conversation is under way. */}
       {big ? (
         // In the app it fills the whole screen (fixed), behind the clock, the logo and the tab bar.
@@ -165,7 +196,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
             <>
               <AuroraField busy={busy} dim={started} />
               {/* Words only until the answer starts arriving, and only in the open space under the conversation. */}
-              <AuroraWords active={busy && !!last && !last.answer && last.cards.length === 0} question={last?.question} status={last?.status} room={openSpace} />
+              <AuroraWords active={!flight && busy && !!last && !last.answer && last.cards.length === 0} question={last?.question} status={last?.status} room={openSpace} />
             </>
           ) : (
             <MetaballField busy={busy} dim={started} />
@@ -211,7 +242,7 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       )}
 
       {/* Thread */}
-      <div ref={threadRef} className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain ${welcomeHeader && !started ? "[mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)]" : "[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-20px),transparent)]"}`}>
+      <div ref={threadRef} className={`relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain ${veiled ? "opacity-0" : "transition-opacity duration-500"} ${welcomeHeader && !started ? "[mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)]" : "[mask-image:linear-gradient(to_bottom,transparent,black_16px,black_calc(100%-20px),transparent)]"}`}>
         {started ? (
           <div className={`px-4 pt-2 pb-6 space-y-7 ${big ? "max-w-2xl mx-auto" : ""}`} role="log" aria-live="polite" aria-label="Conversation">
             {turns.map((t, i) => {
@@ -223,13 +254,13 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
                   // Tall enough to sit at the top: the thread less the top gap and the log's bottom padding.
                   style={newest && measured ? { minHeight: Math.max(0, threadHeight - THREAD_TOP_GAP - 24) } : undefined}
                 >
-                  <Turn turn={t} big={big} onPick={submit} busy={busy} />
+                  <Turn turn={t} big={big} onPick={submit} busy={busy} avatarHidden={newest && !!flight} />
                 </div>
               );
             })}
           </div>
         ) : (
-          <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} header={welcomeHeader} />
+          <Welcome groups={groups} label={label} big={big} onPick={submit} bar={bar} header={welcomeHeader} ball={big ? <FloatingBall onTap={focusBar} /> : null} />
         )}
         {wantsSignIn && !user && (
           <div className={`mx-4 mb-4 rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3.5 text-sm ${big ? "max-w-2xl md:mx-auto" : ""}`}>
@@ -250,12 +281,23 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
           <div className={big ? "max-w-2xl mx-auto" : ""}>{bar}</div>
         </div>
       )}
+
+      {flight && (
+        <AskBallStage
+          key={flight.key}
+          from={flight.from}
+          turn={last}
+          landing={() => lastTurnRef.current?.querySelector("[data-ask-avatar]")?.getBoundingClientRect() ?? null}
+          onReveal={() => setVeiled(false)}
+          onDone={() => setFlight(null)}
+        />
+      )}
     </div>
   );
 }
 
 /** The greeting, word by word, and questions to try. */
-function Welcome({ groups, label, big, onPick, bar, header }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void; bar: ReactNode; header?: ReactNode }) {
+function Welcome({ groups, label, big, onPick, bar, header, ball }: { groups: { label: string; questions: string[] }[]; label: string | null; big: boolean; onPick: (q: string) => void; bar: ReactNode; header?: ReactNode; ball?: ReactNode }) {
   const { name, part } = useGreeting();
   const hello = `Good ${part}${name ? `, ${name}` : ""}.`;
   const ask = label ? "What do you want to know?" : "What shall we look into?";
@@ -287,7 +329,7 @@ function Welcome({ groups, label, big, onPick, bar, header }: { groups: { label:
   // search), and the line and questions underneath flow in.
   if (header) {
     return (
-      <div className={big ? "max-w-2xl mx-auto" : ""}>
+      <div className={`flex min-h-full flex-col ${big ? "max-w-2xl mx-auto" : ""}`}>
         <div className="px-5 pt-1">
           {header}
           <div className="relative z-20 mt-10">{bar}</div>
@@ -296,6 +338,12 @@ function Welcome({ groups, label, big, onPick, bar, header }: { groups: { label:
           </p>
         </div>
         <div className="mt-6">{suggestions(260)}</div>
+        {/* The ball waits in the open space under the questions. */}
+        {ball && (
+          <div className="flex flex-1 items-center justify-center pt-2 pb-8">
+            <div className="ask-word" style={{ animationDelay: "420ms" }}>{ball}</div>
+          </div>
+        )}
       </div>
     );
   }
@@ -303,6 +351,7 @@ function Welcome({ groups, label, big, onPick, bar, header }: { groups: { label:
   return (
     <div className={`flex min-h-full flex-col justify-center ${big ? "max-w-2xl mx-auto" : ""}`}>
       <div className="px-5 pt-6 pb-5">
+        {ball && <div className="ask-word -ml-3 mb-2" style={{ animationDelay: "60ms" }}>{ball}</div>}
         <h2 className={`ch-display font-bold tracking-tight leading-[1.05] ${big ? "text-[2.25rem] md:text-[2.75rem]" : "text-[2rem]"}`}>
           <span className="text-slate-500 dark:text-neutral-400">{words(hello)}</span>
           <br />
@@ -372,7 +421,7 @@ function Thinking({ status, writing }: { status: string | null; writing: boolean
   );
 }
 
-function Turn({ turn, big, onPick, busy }: { turn: AskTurn; big: boolean; onPick: (q: string) => boolean; busy: boolean }) {
+function Turn({ turn, big, onPick, busy, avatarHidden = false }: { turn: AskTurn; big: boolean; onPick: (q: string) => boolean; busy: boolean; avatarHidden?: boolean }) {
   const { quota } = useAskSwish();
   const prose = useMemo(() => `prose prose-slate dark:prose-invert max-w-none ${big ? "prose-base" : "prose-sm"} [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-slate-900 dark:[&_strong]:text-white [&_a]:text-orange-600 dark:[&_a]:text-orange-400`, [big]);
   const live = !turn.done;
@@ -384,9 +433,11 @@ function Turn({ turn, big, onPick, busy }: { turn: AskTurn; big: boolean; onPick
         </div>
       </div>
       <div className="mt-4 flex gap-3">
-        <div className={`h-7 w-7 shrink-0 rounded-xl bg-gradient-to-br from-orange-500 to-amber-400 grid place-items-center mt-0.5 ${live ? "animate-pulse" : ""}`}>
-          <Sparkles className="w-3.5 h-3.5 text-white" aria-hidden="true" />
-        </div>
+        {/* Swish's picture: the basketball, turning while the answer is written.
+            Hidden while the big ball is on its way down to take its place. */}
+        <span data-ask-avatar className={`block h-7 w-7 shrink-0 mt-0.5 ${avatarHidden ? "opacity-0" : ""} ${live && !avatarHidden ? "ask-avatar-live" : ""}`}>
+          <Basketball className="block h-full w-full" />
+        </span>
         <div className="min-w-0 flex-1 space-y-3">
           {/* The words come first; the tables and lists they're drawn from
               follow once the answer is written, one after another. */}

@@ -1,0 +1,241 @@
+/* The Ask Swish basketball (AskBall.tsx). The stage writes its moving values
+   as custom properties (--d, --oBall, --gs, --oAura on the ball; --oHalo on
+   the stage; --sOp, --sTy on the line underneath); these rules only read them. */
+
+/* ── floating on the welcome ── */
+.ask-float {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 88px;
+  height: 100px;
+  -webkit-tap-highlight-color: transparent;
+}
+.ask-float-ball {
+  display: block;
+  width: 64px;
+  height: 64px;
+  filter: drop-shadow(0 10px 16px rgba(249, 115, 22, 0.32));
+  animation: ask-float-bob 3.2s ease-in-out infinite;
+  transition: scale 0.15s ease;
+}
+.ask-float-ball svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: ask-float-sway 6.4s ease-in-out infinite;
+}
+.ask-float:active .ask-float-ball {
+  scale: 0.92;
+}
+.ask-float-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 46px;
+  height: 9px;
+  margin-left: -23px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(15, 23, 42, 0.2), transparent);
+  animation: ask-float-shadow 3.2s ease-in-out infinite;
+}
+.dark .ask-float-shadow {
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.32), transparent);
+}
+
+/* ── the answer's picture in the conversation, turning while it writes ── */
+.ask-avatar-live svg {
+  animation: ab-roll 1.6s linear infinite;
+}
+
+/* ── the stage ── */
+.ab-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ab-halo {
+  position: absolute;
+  left: var(--cx);
+  top: var(--cy);
+  width: 440px;
+  height: 440px;
+  margin: -220px 0 0 -220px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.28), rgba(249, 115, 22, 0.08) 55%, transparent);
+  opacity: var(--oHalo, 0);
+}
+.ab-mover {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  will-change: transform;
+}
+.ab-trail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(249, 115, 22, 0.95), rgba(249, 115, 22, 0.35) 58%, transparent 70%);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.ab-actor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--d, 64px);
+  height: var(--d, 64px);
+  transform: translate(-50%, -50%);
+}
+.ab-aura {
+  position: absolute;
+  inset: -45%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(249, 115, 22, 0.5), transparent 70%);
+  opacity: var(--oAura, 0);
+}
+.ab-orb {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 220px;
+  height: 220px;
+  margin: -110px 0 0 -110px;
+}
+.ab-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 132px;
+  height: 132px;
+  margin: -66px 0 0 -66px;
+  border-radius: 50%;
+  border: 2px solid #f97316;
+  opacity: 0;
+}
+.ab-solid {
+  position: absolute;
+  inset: 0;
+  opacity: var(--oBall, 0);
+  transform: scale(var(--gs, 1));
+}
+.ab-solid svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ab-stage[data-phase="launch"] .ab-solid svg,
+.ab-stage[data-phase="land"] .ab-solid svg {
+  animation: ab-roll 0.9s linear infinite;
+}
+
+/* ── what it's doing, under the ball ── */
+.ab-status {
+  --ab-text: #0b1220;
+  --ab-text-2: #475467;
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: calc(var(--cy) + 92px);
+  height: 48px;
+  transform: translateY(calc(var(--sTy, 6) * 1px));
+  opacity: var(--sOp, 0);
+}
+.dark .ab-status {
+  --ab-text: #f3f4f6;
+  --ab-text-2: #a3abb8;
+}
+.ab-lab {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--ab-text-2);
+}
+.ab-in {
+  animation: ab-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.ab-out {
+  animation: ab-out 220ms ease both;
+}
+.ab-lab-t {
+  background: linear-gradient(90deg, var(--ab-text-2) 0 38%, var(--ab-text) 50%, var(--ab-text-2) 62% 100%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ab-shimmer 1.9s linear infinite;
+}
+.ab-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 4px;
+}
+.ab-dots i {
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ab-dot 1.2s ease-in-out infinite;
+}
+.ab-dots i:nth-child(2) { animation-delay: 0.15s; }
+.ab-dots i:nth-child(3) { animation-delay: 0.3s; }
+.ab-lab-done {
+  color: #f97316;
+  font-weight: 600;
+}
+
+@keyframes ask-float-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes ask-float-sway {
+  0%, 100% { transform: rotate(-8deg); }
+  50% { transform: rotate(8deg); }
+}
+@keyframes ask-float-shadow {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.74); opacity: 0.6; }
+}
+@keyframes ab-roll {
+  to { transform: rotate(360deg); }
+}
+@keyframes ab-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -100% 0; }
+}
+@keyframes ab-dot {
+  0%, 80%, 100% { opacity: 0.25; }
+  40% { opacity: 1; }
+}
+@keyframes ab-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ab-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(-6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-float-ball,
+  .ask-float-ball svg,
+  .ask-float-shadow,
+  .ask-avatar-live svg {
+    animation: none;
+  }
+}
