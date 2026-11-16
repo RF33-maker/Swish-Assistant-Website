@@ -8,6 +8,8 @@ import { followHref } from "@/lib/follows";
 import { formatTipOff, liveLabel, type ScoreGame, type ScoresPayload } from "@/lib/scores";
 import { withoutSeason } from "@/lib/leagueKeys";
 import { prefersReducedMotion } from "@/components/home/motion";
+import { PlayPauseIcon, SendIcon } from "@/components/ui/animated-state-icons";
+import { shareLink } from "@/lib/nativeApp";
 import {
   isOurs, scoresGame, useFollowStory, useItemPlayerIds, usePlayerPhoto,
   type FollowItem, type PlayerGameLine, type PlayerStory, type StoryPhoto, type TeamGame, type TeamStory,
@@ -18,7 +20,8 @@ import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 /**
  * Following as stories: tap a face on the app Home and its latest news plays
  * full screen, a few seconds a card, then runs on to the next face. Tap the
- * right side for the next card, the left for the one before, hold to pause,
+ * right side for the next card, the left for the one before, hold (or the
+ * header's pause button) to pause, share a face's page from the plane button,
  * swipe sideways to skip a face and down to close.
  */
 
@@ -667,6 +670,9 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
   const [slideIdx, setSlideIdx] = useState(0);
   const [pressing, setPressing] = useState(false);
   const [held, setHeld] = useState(false);
+  // Paused from the header button (a hold pauses too, only while held).
+  const [paused, setPaused] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [dir, setDir] = useState<1 | -1 | 0>(0);
   const [drag, setDrag] = useState(0);
   const [loaded, setLoaded] = useState<Set<string>>(() => new Set());
@@ -737,15 +743,16 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
     else elapsed.current = 0;
   };
 
-  // A new card starts its timer from nothing.
+  // A new card starts its timer from nothing, and moving on plays again.
   useEffect(() => {
     elapsed.current = 0;
     if (bar.current) bar.current.style.transform = "scaleX(0)";
+    setPaused(false);
   }, [itemIdx, at]);
 
   const waiting = !!slide?.image && !loaded.has(slide.image);
   useEffect(() => {
-    if (!slide || pressing || waiting || drag) return;
+    if (!slide || pressing || paused || sharing || waiting || drag) return;
     let frame = 0;
     let last = performance.now();
     const tick = (now: number) => {
@@ -758,7 +765,7 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [slide, pressing, waiting, drag]);
+  }, [slide, pressing, paused, sharing, waiting, drag]);
 
   // The page underneath stays still, the clock turns white, and Escape or the arrow keys work on a keyboard.
   useEffect(() => {
@@ -770,6 +777,7 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
       if (e.key === "Escape") onClose();
       else if (e.key === "ArrowRight") nav.current.next();
       else if (e.key === "ArrowLeft") nav.current.prev();
+      else if (e.key === " ") { e.preventDefault(); setPaused((p) => !p); }
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -908,6 +916,9 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
                   <div className="truncate text-[15px] font-bold leading-tight text-white">{name}</div>
                   {sub && <div className="truncate text-[13px] leading-tight text-white/70">{sub}</div>}
                 </div>
+                <button type="button" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Play" : "Pause"} className="h-11 w-11 shrink-0 flex items-center justify-center text-white">
+                  <PlayPauseIcon active={!paused} size={24} />
+                </button>
                 <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 h-11 w-11 shrink-0 flex items-center justify-center text-white">
                   <X className="h-6 w-6" aria-hidden="true" />
                 </button>
@@ -937,6 +948,20 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
                   {slide.cta.label}
                 </Link>
               )}
+              {/* The plane flies off while the share sheet is open, and the story waits. */}
+              <button
+                type="button"
+                onClick={async () => {
+                  if (sharing) return;
+                  setSharing(true);
+                  await shareLink(itemHref(item), name);
+                  setSharing(false);
+                }}
+                aria-label={`Share ${name}`}
+                className="h-12 w-12 shrink-0 rounded-full border border-white/40 bg-black/30 text-white flex items-center justify-center backdrop-blur"
+              >
+                <SendIcon active={sharing} size={22} weight={2.8} />
+              </button>
             </div>
           </div>
         </div>

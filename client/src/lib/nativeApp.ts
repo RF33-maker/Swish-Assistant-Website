@@ -62,6 +62,29 @@ async function shareDownload(href: string, fileName: string) {
   }
 }
 
+/**
+ * Opens the share sheet for one of the site's pages (a path like
+ * "/player/…"). The app links to the live site; a browser without a share
+ * sheet copies the link instead. Resolves once the sheet has closed.
+ */
+export async function shareLink(path: string, title: string): Promise<"shared" | "copied" | "cancelled"> {
+  const url = `${isNativeApp ? SITE_ORIGIN : window.location.origin}${path}`;
+  try {
+    if (isNativeApp) {
+      await Share.share({ title, url });
+      return "shared";
+    }
+    if (typeof navigator.share === "function") {
+      await navigator.share({ title, url });
+      return "shared";
+    }
+    await navigator.clipboard.writeText(url);
+    return "copied";
+  } catch {
+    return "cancelled";
+  }
+}
+
 function syncStatusBar() {
   // A Following story is always dark, whatever the app's theme.
   const root = document.documentElement;

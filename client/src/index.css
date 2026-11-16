@@ -1294,10 +1294,9 @@ html.dark .app-intro-bg {
 .app-intro--fly .app-intro-mark {
   transition: transform calc(680ms * var(--intro-speed, 1)) cubic-bezier(0.3, 0.9, 0.25, 1);
 }
-/* The glimmer: while the wordmark writes in, a soft band of light crosses
-   the hoop left to right (masked to the logo, so it only lights the orange),
-   the hoop swells a touch as it passes, and a four-point glint flashes at the
-   rim's right end. All of it is over before the hoop flies. */
+/* The glimmer: while the wordmark writes in, a streak of light crosses the
+   hoop left to right (masked to the logo, so it only lights the orange) and
+   the hoop swells a touch as it passes. Both are over before the hoop flies. */
 .app-intro-shine {
   position: absolute;
   inset: 0;
@@ -1321,22 +1320,6 @@ html.dark .app-intro-bg {
   background-position: 100% 0;
   opacity: 0;
 }
-.app-intro-glint {
-  position: absolute;
-  left: 79%;
-  top: 19%;
-  width: 15%;
-  height: 15%;
-  margin: -7.5% 0 0 -7.5%;
-  fill: #f59e0b;
-  opacity: 0;
-  transform: scale(0);
-  pointer-events: none;
-}
-html.dark .app-intro-glint {
-  fill: #fff7ed;
-  filter: drop-shadow(0 0 6px rgba(251, 146, 60, 0.9));
-}
 @keyframes app-intro-sweep {
   0% { background-position: 100% 0; opacity: 1; }
   100% { background-position: 0% 0; opacity: 1; }
@@ -1345,19 +1328,11 @@ html.dark .app-intro-glint {
   0%, 100% { transform: scale(1); }
   45% { transform: scale(1.035); }
 }
-@keyframes app-intro-twinkle {
-  0% { opacity: 0; transform: scale(0) rotate(-45deg); }
-  45% { opacity: 1; transform: scale(1) rotate(0deg); }
-  100% { opacity: 0; transform: scale(0.2) rotate(45deg); }
-}
 .app-intro--word .app-intro-shine {
   animation: app-intro-sweep calc(900ms * var(--intro-speed, 1)) cubic-bezier(0.45, 0, 0.25, 1) calc(160ms * var(--intro-speed, 1)) both;
 }
 .app-intro--word .app-intro-mark img {
   animation: app-intro-swell calc(900ms * var(--intro-speed, 1)) ease-in-out calc(160ms * var(--intro-speed, 1)) both;
-}
-.app-intro--word .app-intro-glint {
-  animation: app-intro-twinkle calc(560ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) calc(760ms * var(--intro-speed, 1)) both;
 }
 .app-intro-word {
   position: absolute;
@@ -1418,7 +1393,7 @@ html.dark .app-intro-word-text {
   .app-intro-mark, .app-intro-word, .app-intro-word-text, .app-intro-word-rule {
     transition: none !important;
   }
-  .app-intro-shine, .app-intro-glint {
+  .app-intro-shine {
     display: none;
   }
   .app-intro--word .app-intro-mark img {

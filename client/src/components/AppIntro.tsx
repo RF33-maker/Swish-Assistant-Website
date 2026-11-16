@@ -115,15 +115,12 @@ export default function AppIntro() {
         }}
       >
         <img src={SwishMark} alt="" width={size} height={size} draggable={false} />
-        {/* A band of light sweeps across the hoop, cut to its shape by the
-            logo itself, and a glint catches the end of the rim as it leaves. */}
+        {/* A streak of light sweeps across the hoop, cut to its shape by
+            the logo itself. */}
         <span
           className="app-intro-shine"
           style={{ WebkitMaskImage: `url("${SwishMark}")`, maskImage: `url("${SwishMark}")` }}
         />
-        <svg className="app-intro-glint" viewBox="0 0 24 24">
-          <path d="M12 0C12.9 7.6 16.4 11.1 24 12 16.4 12.9 12.9 16.4 12 24 11.1 16.4 7.6 12.9 0 12 7.6 11.1 11.1 7.6 12 0Z" />
-        </svg>
       </div>
       <div className="app-intro-word" style={{ top: `calc(50% + ${size / 2 - LIFT + 10}px)` }}>
         <span className="app-intro-word-text">Swish Assistant</span>
