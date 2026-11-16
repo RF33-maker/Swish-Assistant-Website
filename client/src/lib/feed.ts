@@ -101,10 +101,24 @@ export interface FeedStatLine {
   opponent: string;
 }
 
+/** Where a big game sits on its league's all-time single-game list (every season we hold). */
+export interface RecordLadder {
+  stat: "pts" | "reb" | "ast";
+  /** "WNBL Division One". */
+  league: string;
+  /** The first season on record, "2017-18". */
+  since: string | null;
+  rank: number;
+  /** Other games level with this one. */
+  tied: number;
+  /** Everyone above, then this game, then the games level with it (a player's ties folded into one row). */
+  rows: Array<{ rank: number; name: string; value: number; season: string | null; times: number; current: boolean }>;
+}
+
 /** What the post draws under its text. Shots, on/off and photos load when the post is shown. */
 export type FeedVisual =
   | { type: "final"; gameKey: string; leagueId: string; home: string; away: string; homeScore: number; awayScore: number; quarters: Array<{ home: number; away: number }>; topHome: { name: string; pts: number } | null; topAway: { name: string; pts: number } | null }
-  | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine }
+  | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine; records?: RecordLadder }
   | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string; leagueId: string }> }
   | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> }
   | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null }
@@ -151,6 +165,26 @@ const fullName = (p: { firstName?: string; familyName?: string; name?: string })
   [p.firstName?.trim(), p.familyName?.trim()].filter(Boolean).join(" ") || p.name || "";
 
 /** "a, b and c" */
+/** "1st", "2nd", "23rd". */
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+/** "WNBL Division One 2019-20" → "2019-20"; "Cup 26-27" → "2026-27". */
+const seasonLabel = (name: string): string | null => {
+  const long = name.match(/(\d{4})\s*[-/–]\s*(\d{2,4})/);
+  if (long) return `${long[1]}-${long[2].slice(-2)}`;
+  const short = name.match(/\b(\d{2})\s*[-/–]\s*(\d{2})\s*$/);
+  return short ? `20${short[1]}-${short[2]}` : null;
+};
+const KNOCKOUT_NAME = /\b(cup|trophy|shield|play-?offs?|finals?)\b/i;
+/** A big night is checked against the record books from these numbers up. */
+const RECORD_BARS = { pts: 30, reb: 16, ast: 12 } as const;
+const STAT_COLUMN = { pts: "spoints", reb: "sreboundstotal", ast: "sassists" } as const;
+const STAT_WORD = { pts: "points", reb: "rebounds", ast: "assists" } as const;
+const STAT_MORE = { pts: "scored more", reb: "had more rebounds", ast: "had more assists" } as const;
+/** All-time places worth a mention, rows drawn on the list, and games fetched to find them. */
+const RECORD_LIST_MAX = 10;
+const RECORD_ROWS = 7;
+const RECORD_FETCH = 40;
+
 const listJoin = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
 
 const topScorer = (row: TeamRow | undefined) => {
@@ -327,6 +361,85 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     });
   }
 
+  type BigNight = { post: FeedPost; playerId: string; name: string; gameKey: string; leagueId: string; pts: number; reb: number; ast: number; seasonHigh: boolean; label: string | null };
+  const bigNights: BigNight[] = [];
+
+  /**
+   * One big night against the record books: every game in the same followable
+   * league (all its seasons and cups, the way the History boards count), the
+   * player's own games anywhere, and this competition this season.
+   */
+  const rankBigNight = async (n: BigNight) => {
+    const stat: RecordLadder["stat"] | null = n.pts >= RECORD_BARS.pts ? "pts" : n.reb >= RECORD_BARS.reb ? "reb" : n.ast >= RECORD_BARS.ast ? "ast" : null;
+    if (!stat) return null;
+    const value = n[stat];
+    const column = STAT_COLUMN[stat];
+    const comp = compById.get(n.leagueId);
+    const key = leagueKeyOf(comp);
+    if (!comp || !key) return null;
+    const family = (comps ?? []).filter((c) => !isYouthCompetition(c) && leagueKeyOf(c as LeagueCompRow) === key) as LeagueCompRow[];
+    const familyIds = family.map((c) => c.league_id);
+    const seasonOf = (c: LeagueCompRow | undefined) => (c ? seasonLabel(c.name) : null);
+    // The league's name without its season, from a league competition rather than a cup.
+    const league = withoutSeason((family.find((c) => !KNOCKOUT_NAME.test(c.name) && c.league_id === comp.league_id) ?? family.find((c) => !KNOCKOUT_NAME.test(c.name)) ?? comp).name);
+
+    const [{ data: top }, { data: mineById }, { data: mineByName }, { count: careerGames }] = await Promise.all([
+      supabase.from("player_stats").select(`player_id, full_name, game_key, league_id, ${column}`)
+        .in("league_id", familyIds).gte(column, value).order(column, { ascending: false }).limit(RECORD_FETCH),
+      supabase.from("player_stats").select("game_key").eq("player_id", n.playerId).gte(column, value).neq("game_key", n.gameKey).limit(1),
+      supabase.from("player_stats").select("game_key").eq("full_name", n.name).gte(column, value).neq("game_key", n.gameKey).limit(1),
+      supabase.from("player_stats").select("game_key", { count: "exact", head: true }).eq("full_name", n.name),
+    ]);
+
+    // A game can carry the same player twice (an initial-only stub beside the full name); count it once.
+    const seen = new Set<string>();
+    type TopRow = { player_id: string | null; full_name: string | null; game_key: string; league_id: string } & Record<string, any>;
+    const rows = ((top ?? []) as unknown as TopRow[]).filter((r) => {
+      const surname = String(r.full_name ?? "").trim().split(/\s+/).pop()!.replace(/\W/g, "").toLowerCase();
+      const k = `${r.game_key}|${r[column]}|${surname}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    const above = rows.filter((r) => Number(r[column]) > value);
+    const level = rows.filter((r) => Number(r[column]) === value && r.game_key !== n.gameKey);
+    // Sorted high to low, so once a game level with this one is in, everything above it is too.
+    const complete = (top ?? []).length < RECORD_FETCH || rows.some((r) => Number(r[column]) === value);
+
+    const thisSeasonGames = seasonGames.filter((sg) => sg.league_id === n.leagueId).length;
+    const seasonAbove = rows.filter((r) => r.league_id === n.leagueId && Number(r[column]) > value).length;
+    const seasonLevel = level.filter((r) => r.league_id === n.leagueId).length;
+    const seasonBest = complete && thisSeasonGames >= 10 && seasonAbove === 0 ? { tied: seasonLevel } : null;
+    const careerHigh = !(mineById ?? []).length && !(mineByName ?? []).length && (careerGames ?? 0) >= 8;
+
+    let ladder: RecordLadder | null = null;
+    // Only a list worth the name: several seasons on record.
+    const seasons = Array.from(new Set(family.map(seasonOf).filter(Boolean))).sort() as string[];
+    if (complete && seasons.length >= 3) {
+      const rank = above.length + 1;
+      const fold = (list: typeof rows, at: number) => {
+        const out: RecordLadder["rows"] = [];
+        for (const r of list) {
+          const name = String(r.full_name);
+          const prev = out.find((o) => o.name === name && o.value === Number(r[column]));
+          if (prev) { prev.times += 1; prev.season = null; continue; }
+          out.push({ rank: at, name, value: Number(r[column]), season: seasonOf(compById.get(r.league_id)), times: 1, current: false });
+        }
+        return out;
+      };
+      const aboveRows = above.map((r): TopRow & { _rank: number } => ({ ...r, _rank: 1 + above.filter((x) => Number(x[column]) > Number(r[column])).length }));
+      ladder = {
+        stat, league, since: seasons[0] ?? null, rank, tied: level.length,
+        rows: [
+          ...aboveRows.map((r) => ({ rank: r._rank, name: String(r.full_name), value: Number(r[column]), season: seasonOf(compById.get(r.league_id)), times: 1, current: false })),
+          { rank, name: n.name, value, season: seasonOf(comp), times: 1, current: true },
+          ...fold(level, rank),
+        ].slice(0, RECORD_ROWS),
+      };
+    }
+    return { stat, league, careerHigh, seasonBest, ladder };
+  };
+
   for (const p of big ?? []) {
     const g = gameByKey.get(p.game_key);
     if (!g || !p.player_id) continue;
@@ -375,9 +488,41 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         },
       },
     });
-    if (seasonHigh && label) posts[posts.length - 1].body += ` ${pts} points is a season high.`;
-    else if (seasonHigh) posts[posts.length - 1].body += " It's a season high.";
+    bigNights.push({ post: posts[posts.length - 1], playerId: p.player_id, name: p.full_name, gameKey: p.game_key, leagueId: g.league_id, pts, reb, ast, seasonHigh, label });
   }
+
+  // Where the biggest nights rank: the league this season, the player's career and the league's history.
+  const ranked = await Promise.all(bigNights.map((n) => rankBigNight(n).catch(() => null)));
+  bigNights.forEach((n, i) => {
+    const r = ranked[i];
+    const post = n.post;
+    const facts: string[] = [];
+    if (r?.careerHigh) facts.push("a career high");
+    if (r?.seasonBest) facts.push(`${r.seasonBest.tied ? "the joint most" : "the most"} in a ${r.league} game this season`);
+    const ladder = r?.ladder && r.ladder.rank <= RECORD_LIST_MAX ? r.ladder : null;
+    if (ladder) facts.push(`${ladder.tied ? "joint " : ""}${ordinal(ladder.rank)} on the ${r!.league} all-time list${ladder.since ? ` (records back to ${ladder.since})` : ""}`);
+    if (r && facts.length) {
+      const value = n[r.stat];
+      post.body += ` ${value} ${STAT_WORD[r.stat]} is ${listJoin(facts)}.`;
+      const above = ladder ? ladder.rows.filter((x) => x.value > value) : [];
+      if (ladder && above.length && above.length <= 3) {
+        post.body += ` Only ${listJoin(above.map((x) => `${x.name} (${x.value}${x.season ? ` in ${x.season}` : ""})`))} ${above.length === 1 ? "has" : "have"} ${STAT_MORE[r.stat]}.`;
+      } else if (ladder && ladder.rank === 1) {
+        post.body += ladder.tied ? ` Nobody has ${STAT_MORE[r.stat]}.` : " It's the record.";
+      }
+      if (ladder) {
+        post.badge = ladder.rank === 1 ? (ladder.tied ? "Joint record" : "League record") : `${ladder.tied ? "Joint " : ""}${ordinal(ladder.rank)} all-time`;
+        post.weight = Math.max(post.weight, ladder.rank <= 3 ? 7 : 5);
+        if (post.visual?.type === "performance") post.visual.records = ladder;
+      } else if (r.careerHigh && !n.label) {
+        post.badge = "Career high";
+        post.weight = Math.max(post.weight, 4);
+      }
+      return;
+    }
+    if (n.seasonHigh && n.label) post.body += ` ${n.pts} points is a season high.`;
+    else if (n.seasonHigh) post.body += " It's a season high.";
+  });
 
   // Win streaks: four or more in a row, still alive after a game in the window.
   const windowStart = since;
@@ -551,7 +696,6 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       while (n < rows.length && rows[n].won) n++;
       return n;
     };
-    const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
     const record = (s: PreviewSide) => `${s.wins}–${s.losses}`;
 
     const previews = coming.map((g) => {

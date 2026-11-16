@@ -603,6 +603,43 @@ function FinalVisual({ v }: { v: Extract<FeedVisual, { type: "final" }> }) {
   );
 }
 
+const RECORD_STAT_LABEL = { pts: "points", reb: "rebounds", ast: "assists" } as const;
+
+/** The league's all-time single-game list around this game: everyone above it, then it, then those level. */
+function RecordSlide({ v }: { v: NonNullable<Extract<FeedVisual, { type: "performance" }>["records"]> }) {
+  const shared = (rank: number) => v.rows.filter((r) => r.rank === rank).length > 1 || (rank === v.rank && v.tied > 0);
+  const hidden = v.rows.length < v.rank + v.tied ? v.rank + v.tied - (v.rows.reduce((s, r) => s + r.times, 0)) : 0;
+  return (
+    <Panel className="h-full flex flex-col gap-3">
+      <div>
+        <Kicker>All-time list · most {RECORD_STAT_LABEL[v.stat]} in a game</Kicker>
+        <div className="mt-1 text-[13px] text-[color:var(--ch-text-2)]">{v.league}{v.since ? `, every season since ${v.since}` : ""}</div>
+      </div>
+      <div className="space-y-1">
+        {v.rows.map((r, i) => (
+          <div
+            key={`${r.name}-${r.value}-${i}`}
+            className="grid grid-cols-[2rem_1fr_auto] items-baseline gap-2 rounded-lg px-2 py-1.5"
+            style={r.current ? { background: "color-mix(in srgb, var(--ch-accent) 10%, transparent)", boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--ch-accent) 40%, transparent)" } : undefined}
+          >
+            <span className={`text-[12px] tabular-nums ${r.current ? "font-bold text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}`}>
+              {r.rank}{shared(r.rank) ? "=" : ""}
+            </span>
+            <div className="min-w-0">
+              <span className={`text-[14px] ${r.current ? "font-bold" : ""} text-[color:var(--ch-text)]`}>{r.name}</span>
+              <span className="ml-1.5 text-[12px] text-[color:var(--ch-muted)]">
+                {r.current ? "this game" : r.times > 1 ? `${r.times} times` : r.season ?? ""}
+              </span>
+            </div>
+            <span className={`ch-display text-[20px] leading-none tabular-nums ${r.current ? "text-[color:var(--ch-accent)]" : "text-[color:var(--ch-text)]"}`}>{r.value}</span>
+          </div>
+        ))}
+        {hidden > 0 && <div className="px-2 text-[12px] text-[color:var(--ch-muted)]">and {hidden} more level</div>}
+      </div>
+    </Panel>
+  );
+}
+
 function PerformanceVisual({ v }: { v: Extract<FeedVisual, { type: "performance" }> }) {
   const [ref, seen] = useInView<HTMLDivElement>();
   const { data: shots, isFetched: shotsDone } = useShots(v, seen);
@@ -610,7 +647,11 @@ function PerformanceVisual({ v }: { v: Extract<FeedVisual, { type: "performance"
   const hasShots = !!shots && shots.length >= 5;
   return (
     <div ref={ref} className={!seen || !shotsDone || !photoDone ? "min-h-[200px]" : undefined}>
-      <Slides>{[photo ? <CardSlide key="c" v={v} photo={photo} /> : null, hasShots ? <ShotSlide key="s" v={v} shots={shots!} /> : null]}</Slides>
+      <Slides>{[
+        photo ? <CardSlide key="c" v={v} photo={photo} /> : null,
+        v.records ? <RecordSlide key="r" v={v.records} /> : null,
+        hasShots ? <ShotSlide key="s" v={v} shots={shots!} /> : null,
+      ]}</Slides>
     </div>
   );
 }
