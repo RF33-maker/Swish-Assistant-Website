@@ -108,7 +108,8 @@ export interface StoryPhoto {
   photographerSlug: string;
 }
 
-const STORY_PHOTOS = 3;
+/** A player's photos get slides of their own; a team's also sit behind its stat cards. */
+const STORY_PHOTOS = { player: 3, team: 10 } as const;
 
 /**
  * Creators' photos of this player or team, newest first. Only photos their
@@ -146,11 +147,12 @@ async function loadStoryPhotos(kind: "player" | "team", name: string): Promise<S
     const others = teamTags.get(p.id);
     return tagged.has(p.id) || !others?.length || others.some((t) => isSameTeam(t, name));
   });
-  const when = (p: Photo) => p.taken_at ?? p.created_at;
-  photos.sort((a, b) => when(b).localeCompare(when(a)));
+  // Newest taken first. A photo with no capture date can't say how recent it
+  // is (its upload date can be months after the game), so it goes after.
+  photos.sort((a, b) => (b.taken_at ? 1 : 0) - (a.taken_at ? 1 : 0) || (b.taken_at ?? b.created_at).localeCompare(a.taken_at ?? a.created_at));
 
   const byId = new Map((creators ?? []).map((c) => [c.id as string, c]));
-  return photos.slice(0, STORY_PHOTOS).flatMap((p) => {
+  return photos.slice(0, STORY_PHOTOS[kind]).flatMap((p) => {
     const c = byId.get(p.photographer_id);
     if (!c) return [];
     return [{
@@ -285,6 +287,7 @@ export interface TeamStory {
   /** Shots from the latest game. */
   shots: ShotData[];
   next: { gameKey: string; date: string; opponent: string; home: boolean } | null;
+  /** Newest first: tagged with the team, or by a creator who lists it as their team. */
   photos: StoryPhoto[];
 }
 

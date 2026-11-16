@@ -1589,10 +1589,15 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
   to { opacity: 1; transform: none; }
 }
 .story-card-in { animation: story-card-in 0.3s ease-out both; }
+.story-photo-in { animation: story-photo-in 0.4s ease-out both; }
+@keyframes story-photo-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 @keyframes story-card-in {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .story-open-in, .story-in-next, .story-in-prev, .story-card-in { animation: none; }
+  .story-open-in, .story-in-next, .story-in-prev, .story-card-in, .story-photo-in { animation: none; }
 }

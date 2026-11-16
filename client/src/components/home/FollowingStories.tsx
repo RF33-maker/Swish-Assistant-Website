@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "wouter";
 import { Loader2, X } from "lucide-react";
@@ -139,6 +139,9 @@ function BigStat({ n, unit, accent }: { n: number; unit: string; accent?: boolea
   );
 }
 
+/** A card with a photo behind it sits at the bottom, under the photo; otherwise it's centred. */
+const frame = (low?: boolean) => `flex h-full flex-col px-5 ${low ? "justify-end pb-3" : "justify-center"}`;
+
 /** An oval fade, so a cut-out and a photo with its own background both melt into the card. */
 const FADE = "radial-gradient(ellipse 62% 66% at 55% 42%, #000 46%, transparent 100%)";
 const fadeStyle: CSSProperties = { maskImage: FADE, WebkitMaskImage: FADE };
@@ -240,9 +243,9 @@ function PlayerTrendCard({ games }: { games: PlayerGameLine[] }) {
 
 /* ------------------------------------------------------------ team cards */
 
-function TeamResultCard({ team, g, leaders, leagueId }: { team: string; g: TeamGame; leaders: TeamStory["leaders"]; leagueId: string }) {
+function TeamResultCard({ team, g, leaders, leagueId, low }: { team: string; g: TeamGame; leaders: TeamStory["leaders"]; leagueId: string; low?: boolean }) {
   return (
-    <div className="flex h-full flex-col justify-center px-5">
+    <div className={frame(low)}>
       <Kicker>Final · {dayDate(g.date)}</Kicker>
       {/* Top-aligned so a name that wraps doesn't push its logo down; the score sits level with the 64px logos. */}
       <div className="mt-6 grid grid-cols-[1fr_auto_1fr] items-start gap-3">
@@ -265,7 +268,7 @@ function TeamResultCard({ team, g, leaders, leagueId }: { team: string; g: TeamG
         <span className="text-[color:var(--ch-text-2)]"> {g.home ? "at home" : "away"} · margin {Math.abs(g.result.ours - g.result.theirs)}</span>
       </p>
       {leaders.length > 0 && (
-        <div className="mt-9">
+        <div className={low ? "mt-6" : "mt-9"}>
           <Kicker>Top scorers</Kicker>
           <ol className="mt-2">
             {leaders.map((p) => (
@@ -305,13 +308,13 @@ function FormDots({ games }: { games: TeamGame[] }) {
   );
 }
 
-function TableCard({ story, title }: { story: TeamStory; title: string }) {
+function TableCard({ story, title, low }: { story: TeamStory; title: string; low?: boolean }) {
   const table = story.table!;
   const row = table.rows[table.at];
   const start = Math.max(0, Math.min(table.at - 2, table.rows.length - 5));
   const shown = table.rows.slice(start, start + 5);
   return (
-    <div className="flex h-full flex-col justify-center px-5">
+    <div className={frame(low)}>
       <Kicker>{title}{table.pool ? ` · ${table.pool}` : ""}</Kicker>
       <div className="mt-2 flex items-baseline gap-4">
         <span className="ch-score text-[72px] leading-[0.9] text-[color:var(--ch-text)]">{ordinal(table.at + 1)}</span>
@@ -322,7 +325,7 @@ function TableCard({ story, title }: { story: TeamStory; title: string }) {
       <div className="mt-5">
         <FormDots games={story.games} />
       </div>
-      <ol className="mt-8">
+      <ol className={low ? "mt-5" : "mt-8"}>
         {shown.map((r, i) => {
           const ours = start + i === table.at;
           return (
@@ -341,7 +344,7 @@ function TableCard({ story, title }: { story: TeamStory; title: string }) {
 }
 
 /** The run of results: one bar per game, up for a win and down for a defeat, by the margin. */
-function TeamTrendCard({ games }: { games: TeamGame[] }) {
+function TeamTrendCard({ games, low }: { games: TeamGame[]; low?: boolean }) {
   const recent = games.slice(0, 8).reverse();
   const margin = (g: TeamGame) => g.result.ours - g.result.theirs;
   const top = Math.max(1, ...recent.map((g) => Math.abs(margin(g))));
@@ -353,16 +356,16 @@ function TeamTrendCard({ games }: { games: TeamGame[] }) {
   const headline = streak >= 3
     ? games[0].result.won ? `${streak} wins in a row` : `${streak} defeats in a row`
     : `Won ${wins} of the last ${k}`;
-  const half = 92;
+  const half = low ? 76 : 92;
   return (
-    <div className="flex h-full flex-col justify-center px-5">
+    <div className={frame(low)}>
       <Kicker>Results, last {recent.length} games</Kicker>
       <div className="mt-2 ch-display text-[30px] font-bold leading-tight text-[color:var(--ch-text)]">{headline}</div>
       <p className="mt-2 text-[15px] text-[color:var(--ch-text-2)]">
         Scoring <span className="tabular-nums text-[color:var(--ch-text)]">{one(mean(lastK.map((g) => g.result.ours)))}</span> and allowing{" "}
         <span className="tabular-nums text-[color:var(--ch-text)]">{one(mean(lastK.map((g) => g.result.theirs)))}</span> a game over the last {k}
       </p>
-      <div className="relative mt-8" style={{ height: half * 2 + 36 }}>
+      <div className={`relative ${low ? "mt-6" : "mt-8"}`} style={{ height: half * 2 + 36 }}>
         <div className="absolute inset-x-0 border-t border-white/25" style={{ top: half + 18 }} />
         <div className="absolute inset-0 flex gap-2">
           {recent.map((g) => {
@@ -397,10 +400,10 @@ function TeamTrendCard({ games }: { games: TeamGame[] }) {
 
 /* ------------------------------------------------------------ shared cards */
 
-function NextCard({ team, opponent, home, date, leagueId, live }: { team: string; opponent: string; home: boolean; date: string; leagueId: string | null; live?: ScoreGame }) {
+function NextCard({ team, opponent, home, date, leagueId, live, low }: { team: string; opponent: string; home: boolean; date: string; leagueId: string | null; live?: ScoreGame; low?: boolean }) {
   const liveHome = live ? isSameTeam(live.home_team, team) || live.home_team === team : home;
   return (
-    <div className="flex h-full flex-col justify-center px-5">
+    <div className={frame(low)}>
       <Kicker live={!!live}>{live ? `Live · ${liveLabel(live.status)}` : "Next game"}</Kicker>
       {live ? (
         <div className="mt-3 ch-score text-[72px] leading-[0.9] text-[color:var(--ch-text)] tabular-nums">
@@ -412,7 +415,7 @@ function NextCard({ team, opponent, home, date, leagueId, live }: { team: string
           <div className="mt-1 tabular-nums text-[color:var(--ch-accent)]">{formatTipOff(date)}</div>
         </div>
       )}
-      <div className="mt-10 flex items-center gap-4">
+      <div className={`${low ? "mt-7" : "mt-10"} flex items-center gap-4`}>
         <Logo name={team} leagueId={leagueId} size={64} />
         <span className="text-[16px] font-semibold uppercase tracking-[0.12em] text-[color:var(--ch-text-2)]">{vsOrAt(home)}</span>
         <Logo name={opponent} leagueId={leagueId} size={64} />
@@ -447,6 +450,36 @@ function PhotoCard({ photo, onLoaded }: { photo: StoryPhoto; onLoaded: (src: str
   );
 }
 
+/**
+ * A creator's photo across the top of a stat card. It fills the room above
+ * the card's first line and fades into the page just before it, so the
+ * numbers always sit on plain background. `textTop` is where that first line
+ * starts; its credit is drawn by the viewer, under the header.
+ */
+function Backdrop({ photo, textTop, onLoaded }: { photo: StoryPhoto; textTop: number | null; onLoaded: (src: string) => void }) {
+  const end = (textTop ?? 380) - 6;
+  const fadeFrom = Math.max(0, end - 190);
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: end, background: photo.color ?? undefined }}>
+      <img
+        src={photo.src}
+        alt=""
+        aria-hidden
+        className="h-full w-full object-cover"
+        style={{ objectPosition: "50% 15%" }}
+        onLoad={() => onLoaded(photo.src)}
+        onError={() => onLoaded(photo.src)}
+      />
+      <div
+        className="absolute inset-0"
+        style={{
+          background: `linear-gradient(to bottom, transparent ${fadeFrom}px, color-mix(in srgb, var(--ch-bg) 55%, transparent) ${fadeFrom + 0.55 * (end - fadeFrom)}px, var(--ch-bg) ${end}px)`,
+        }}
+      />
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ slides */
 
 interface Slide {
@@ -456,6 +489,8 @@ interface Slide {
   bleed?: boolean;
   /** An image the timer waits for. */
   image?: string;
+  /** A creator's photo behind the card, with its credit. */
+  backdrop?: StoryPhoto;
   cta?: { href: string; label: string };
   body: ReactNode;
 }
@@ -520,35 +555,60 @@ function playerSlides(story: PlayerStory, photo: string | null, team: string | n
 
 function teamSlides(item: Extract<FollowItem, { kind: "team" }>, story: TeamStory | null, scores: ScoresPayload | undefined, onLoaded: (src: string) => void): Slide[] {
   const follow = item.follow;
-  const slides: Slide[] = [];
   const found = scoresGame((t) => isOurs(follow, t), scores);
   const leagueId = story?.leagueId ?? follow.league_id;
+  const last = story?.games[0];
+  // This week's scores know about cup games too; the competition's schedule covers later dates.
+  const next = found && !found.live
+    ? { gameKey: found.game.game_key, date: found.game.match_time, home: isOurs(follow, found.game.home_team), opponent: isOurs(follow, found.game.home_team) ? found.game.away_team : found.game.home_team }
+    : found?.live ? null : story?.next ?? null;
+
+  // Creators' photos of the team go behind its stat cards, one each: the
+  // result first (a photo from that day if there is one), then the cards
+  // with the most room. Any left over get slides of their own.
+  const pool = [...(story?.photos ?? [])];
+  const take = (prefer?: (p: StoryPhoto) => boolean): StoryPhoto | undefined => {
+    const i = prefer ? pool.findIndex(prefer) : -1;
+    return pool.splice(Math.max(0, i), 1)[0];
+  };
+  const resultPhoto = last ? take((p) => !!p.date && p.date.slice(0, 10) === last.date.slice(0, 10)) : undefined;
+  const livePhoto = found?.live ? take() : undefined;
+  const nextPhoto = next ? take() : undefined;
+  const trendPhoto = story && story.games.length >= 3 ? take() : undefined;
+  const tablePhoto = story?.table ? take() : undefined;
+  const withPhoto = (photo: StoryPhoto | undefined) => (photo ? { backdrop: photo, image: photo.src } : {});
+
+  const slides: Slide[] = [];
   if (found?.live) {
     const home = isOurs(follow, found.game.home_team);
     slides.push({
       id: `live:${found.game.game_key}`,
       ms: STANDARD_MS,
       cta: { href: gameHref(found.game.game_key), label: "Follow live" },
-      body: <NextCard team={follow.label} opponent={home ? found.game.away_team : found.game.home_team} home={home} date={found.game.match_time} leagueId={leagueId} live={found.game} />,
+      ...withPhoto(livePhoto),
+      body: <NextCard team={follow.label} opponent={home ? found.game.away_team : found.game.home_team} home={home} date={found.game.match_time} leagueId={leagueId} live={found.game} low={!!livePhoto} />,
     });
   }
-  const last = story?.games[0];
   if (story && last) {
     slides.push({
       id: `result:${last.gameKey}`,
       ms: STANDARD_MS,
       cta: { href: gameHref(last.gameKey), label: "Box score" },
-      body: <TeamResultCard team={follow.label} g={last} leaders={story.leaders} leagueId={story.leagueId} />,
+      ...withPhoto(resultPhoto),
+      body: <TeamResultCard team={follow.label} g={last} leaders={story.leaders} leagueId={story.leagueId} low={!!resultPhoto} />,
     });
   }
   if (story?.table) {
     slides.push({
       id: "table",
       ms: LONG_MS,
-      body: <TableCard story={story} title={follow.subtitle ? withoutSeason(follow.subtitle) : "League table"} />,
+      ...withPhoto(tablePhoto),
+      body: <TableCard story={story} title={follow.subtitle ? withoutSeason(follow.subtitle) : "League table"} low={!!tablePhoto} />,
     });
   }
-  if (story && story.games.length >= 3) slides.push({ id: "trend", ms: LONG_MS, body: <TeamTrendCard games={story.games} /> });
+  if (story && story.games.length >= 3) {
+    slides.push({ id: "trend", ms: LONG_MS, ...withPhoto(trendPhoto), body: <TeamTrendCard games={story.games} low={!!trendPhoto} /> });
+  }
   if (story && last && story.shots.length >= 10) {
     slides.push({
       id: `shots:${last.gameKey}`,
@@ -557,17 +617,14 @@ function teamSlides(item: Extract<FollowItem, { kind: "team" }>, story: TeamStor
       body: <ShotsCard shots={story.shots} kicker={`Team shot chart · ${vsOrAt(last.home)} ${clubDisplayName(last.opponent)}`} label="The team's shots in the last game" />,
     });
   }
-  slides.push(...photoSlides(story?.photos ?? [], onLoaded));
-  // This week's scores know about cup games too; the competition's schedule covers later dates.
-  const next = found && !found.live
-    ? { gameKey: found.game.game_key, date: found.game.match_time, home: isOurs(follow, found.game.home_team), opponent: isOurs(follow, found.game.home_team) ? found.game.away_team : found.game.home_team }
-    : found?.live ? null : story?.next ?? null;
+  slides.push(...photoSlides(pool.slice(0, 3), onLoaded));
   if (next) {
     slides.push({
       id: `next:${next.gameKey}`,
       ms: STANDARD_MS,
       cta: { href: gameHref(next.gameKey), label: "Preview" },
-      body: <NextCard team={follow.label} opponent={next.opponent} home={next.home} date={next.date} leagueId={leagueId} />,
+      ...withPhoto(nextPhoto),
+      body: <NextCard team={follow.label} opponent={next.opponent} home={next.home} date={next.date} leagueId={leagueId} low={!!nextPhoto} />,
     });
   }
   return slides;
@@ -623,6 +680,10 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
   const photo = usePlayerPhoto(item.kind === "team" ? [] : playerIds).data ?? (item.kind === "player" ? item.follow.image_url : null);
 
   const markLoaded = useCallback((src: string) => setLoaded((cur) => (cur.has(src) ? cur : new Set(cur).add(src))), []);
+  // Where a photo-backed card's text starts, so its photo can end just above it.
+  const frameRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [textTop, setTextTop] = useState<number | null>(null);
 
   const slides = useMemo<Slide[] | null>(() => {
     if (story.isLoading || (!story.data && !story.isError)) return null;
@@ -646,6 +707,12 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
   useEffect(() => {
     if (latestKey) onSeen(item.id, latestKey);
   }, [item.id, latestKey, onSeen]);
+
+  useLayoutEffect(() => {
+    const first = cardRef.current?.firstElementChild?.firstElementChild;
+    if (!slide?.backdrop || !frameRef.current || !first) return setTextTop(null);
+    setTextTop(first.getBoundingClientRect().top - frameRef.current.getBoundingClientRect().top);
+  }, [slide]);
 
   const nav = useRef({ next: () => {}, prev: () => {}, nextItem: () => {}, prevItem: () => {} });
   nav.current.nextItem = () => {
@@ -791,14 +858,21 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
           onPointerCancel={onCancel}
           onContextMenu={(e) => e.preventDefault()}
         >
-          <div key={item.id} className={`absolute inset-0 ${enter}`}>
+          <div key={item.id} ref={frameRef} className={`absolute inset-0 ${enter}`}>
+            {/* A creator's photo behind the card */}
+            {slide?.backdrop && (
+              <div key={`photo:${slide.id}`} className={reduced ? "" : "story-photo-in"}>
+                <Backdrop photo={slide.backdrop} textTop={textTop} onLoaded={markLoaded} />
+              </div>
+            )}
+
             {/* The card */}
             {slide?.bleed ? (
               slide.body
             ) : (
               <div className="absolute inset-x-0" style={{ top: "calc(env(safe-area-inset-top) + 76px)", bottom: "calc(env(safe-area-inset-bottom) + 80px)" }}>
                 {slide ? (
-                  <div key={slide.id} className={reduced ? "h-full" : "h-full story-card-in"}>{slide.body}</div>
+                  <div key={slide.id} ref={cardRef} className={reduced ? "h-full" : "h-full story-card-in"}>{slide.body}</div>
                 ) : (
                   <div className="flex h-full items-center justify-center text-[color:var(--ch-text-2)]">
                     <Loader2 className="h-7 w-7 animate-spin" aria-label="Loading" />
@@ -808,7 +882,7 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
             )}
 
             {/* Progress and who it is */}
-            <div className={`absolute inset-x-0 top-0 px-3 pb-6 transition-opacity duration-200 ${held ? "opacity-0" : ""} ${slide?.bleed ? "bg-gradient-to-b from-black/60 to-transparent" : ""}`} style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
+            <div className={`absolute inset-x-0 top-0 px-3 pb-6 transition-opacity duration-200 ${held ? "opacity-0" : ""} ${slide?.backdrop ? "bg-gradient-to-b from-black/75 via-black/40 to-transparent" : slide?.bleed ? "bg-gradient-to-b from-black/60 to-transparent" : ""}`} style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
               <div className="flex gap-1">
                 {(slides ?? [null]).map((s, i) => (
                   <span key={s?.id ?? "loading"} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/30">
@@ -839,6 +913,19 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
                 </button>
               </div>
             </div>
+
+            {/* The photo's credit, under the name, and it stays while the header hides */}
+            {slide?.backdrop && (
+              <Link
+                href={`/media/photographers/${slide.backdrop.photographerSlug}?photo=${slide.backdrop.id}`}
+                onClick={onClose}
+                className="absolute left-[60px] max-w-[calc(100%-76px)] py-1.5 text-[12px] font-medium leading-tight text-white/90 [text-shadow:0_1px_3px_rgba(0,0,0,0.75)]"
+                style={{ top: "calc(env(safe-area-inset-top) + 64px)" }}
+              >
+                {slide.backdrop.credit}
+                {slide.backdrop.date ? ` · ${shortDate(slide.backdrop.date.slice(0, 10))}` : slide.backdrop.event ? ` · ${slide.backdrop.event}` : ""}
+              </Link>
+            )}
 
             {/* Where to go next */}
             <div className={`absolute inset-x-0 bottom-0 flex gap-2 px-4 transition-opacity duration-200 ${held ? "opacity-0" : ""}`} style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 14px)" }}>
