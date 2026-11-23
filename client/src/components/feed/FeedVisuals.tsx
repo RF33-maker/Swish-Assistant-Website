@@ -341,6 +341,123 @@ function HotSlide({ v }: { v: Extract<FeedVisual, { type: "hot" }> }) {
   );
 }
 
+// ── Team numbers ───────────────────────────────────────────────────────────
+
+const SHOOTING_LABEL = { fg: "Field goals", tp: "Threes", ft: "Free throws" } as const;
+
+/** A game's shooting, each row against what the team had shot this season before it. */
+function ShootingSlide({ v }: { v: Extract<FeedVisual, { type: "shooting" }> }) {
+  const hasUsual = v.rows.some((r) => r.usual != null);
+  return (
+    <Panel>
+      <div className="flex items-center justify-between gap-2">
+        <Kicker>Shooting · {v.won ? "Won" : "Lost"} {v.score}</Kicker>
+        <div className="flex items-center gap-1.5 text-[11px] text-[color:var(--ch-muted)]" title={`v ${clubDisplayName(v.opponent)}`}>
+          v <TeamLogo teamName={v.opponent} leagueId={v.leagueId} size="xs" />
+          <span className="sr-only">{clubDisplayName(v.opponent)}</span>
+        </div>
+      </div>
+      <div className="mt-4 space-y-4">
+        {v.rows.map((r) => (
+          <div key={r.key}>
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[14px] text-[color:var(--ch-text)]">{SHOOTING_LABEL[r.key]}</span>
+                <span className="ml-2 text-[12px] tabular-nums text-[color:var(--ch-muted)]">{r.made} of {r.attempts}</span>
+              </div>
+              <span className={`ch-display text-[22px] leading-none tabular-nums ${r.hot ? "text-[color:var(--ch-accent)]" : "text-[color:var(--ch-text)]"}`}>
+                {r.pct == null ? "—" : `${one1(r.pct)}%`}
+              </span>
+            </div>
+            <div className="relative mt-2 h-2 rounded-full bg-[color:var(--ch-border)]">
+              <div className="h-full rounded-full" style={{ width: `${Math.min(100, r.pct ?? 0)}%`, background: r.hot ? "var(--ch-accent)" : "var(--ch-border-strong)" }} />
+              {r.usual != null && (
+                <div className="absolute -top-1 -bottom-1 w-[2px] rounded-full bg-[color:var(--ch-text)]" style={{ left: `calc(${Math.min(100, r.usual)}% - 1px)` }} />
+              )}
+            </div>
+            {r.usual != null && (
+              <div className="mt-1.5 text-[11px] tabular-nums text-[color:var(--ch-muted)]">Usually {one1(r.usual)}%</div>
+            )}
+          </div>
+        ))}
+      </div>
+      {hasUsual && (
+        <div className="mt-4 flex items-center gap-2 text-[11px] text-[color:var(--ch-muted)]">
+          <span className="h-3 w-[2px] rounded-full bg-[color:var(--ch-text)]" aria-hidden="true" />
+          Their season before this game
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+const HEAT_LABEL = { fg: "Field goal %", tp: "Three-point %", ft: "Free throws made", reb: "Rebounds", ast: "Assists" } as const;
+/** Shorter names for the side-by-side, where the numbers need the room. */
+const HEAT_ROW_LABEL = { fg: "Field goal %", tp: "3-point %", ft: "FT made", reb: "Rebounds", ast: "Assists" } as const;
+const isPct = (stat: keyof typeof HEAT_LABEL) => stat === "fg" || stat === "tp";
+
+/** The lead stat game by game, the hot stretch picked out against the average before it. */
+function HeatBarsSlide({ v }: { v: Extract<FeedVisual, { type: "teamheat" }> }) {
+  const max = Math.max(...v.games.map((g) => g.value), v.before, 1);
+  const H = 140;
+  return (
+    <Panel>
+      <Kicker>{HEAT_LABEL[v.stat]}, game by game</Kicker>
+      <div className="mt-1 text-[12px] text-[color:var(--ch-text-2)]">
+        Dashed line: their average before the last {v.n} ({one1(v.before)}{isPct(v.stat) ? "%" : ""})
+      </div>
+      <div className="mt-3 relative flex items-end gap-1.5" style={{ height: H + 50 }}>
+        {/* Sits over the bars' base: the opponent row below them is 22px plus a 4px gap. */}
+        <div className="absolute left-0 right-0 border-t border-dashed border-[color:var(--ch-muted)] opacity-60" style={{ bottom: 26 + (v.before / max) * H }} />
+        {v.games.map((g, i) => (
+          <div key={i} className="flex-1 min-w-0 flex flex-col items-center justify-end h-full">
+            <div className={`text-[11px] tabular-nums mb-1 ${g.inRun ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-muted)]"}`}>{g.label}</div>
+            <div className="w-full rounded-t-md" style={{ height: Math.max(4, (g.value / max) * H), background: g.inRun ? "var(--ch-accent)" : "var(--ch-border-strong)" }} />
+            <div className="mt-1 h-[22px] w-full flex justify-center items-center" title={`v ${clubDisplayName(g.opponent)}`}>
+              <TeamLogo teamName={g.opponent} leagueId={g.leagueId} size="xs" />
+              <span className="sr-only">v {clubDisplayName(g.opponent)}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+/** Every team stat over the stretch beside the season before it; the ones running hot stand out. */
+function HeatTableSlide({ v }: { v: Extract<FeedVisual, { type: "teamheat" }> }) {
+  const unit = (stat: keyof typeof HEAT_LABEL) => (isPct(stat) ? "%" : "");
+  return (
+    <Panel className="h-full">
+      <Kicker>Last {v.n} games v the season before</Kicker>
+      <div className="mt-3 grid grid-cols-[1fr_3rem_3.5rem_2.75rem] items-baseline gap-x-2 gap-y-3">
+        <span />
+        {["Before", `Last ${v.n}`, "Change"].map((h) => (
+          <span key={h} className="text-right text-[11px] text-[color:var(--ch-muted)]">{h}</span>
+        ))}
+        {v.rows.map((r) => {
+          const change = Math.round((r.recent - r.before) * 10) / 10;
+          return (
+            <div key={r.stat} className="contents">
+              <span className={`whitespace-nowrap text-[14px] ${r.hot ? "font-bold text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}>{HEAT_ROW_LABEL[r.stat]}</span>
+              <span className="text-right text-[13px] tabular-nums text-[color:var(--ch-muted)]">{one1(r.before)}{unit(r.stat)}</span>
+              <span className={`text-right ch-display text-[18px] leading-none tabular-nums ${r.hot ? "text-[color:var(--ch-accent)]" : "text-[color:var(--ch-text)]"}`}>{one1(r.recent)}{unit(r.stat)}</span>
+              <span className={`text-right text-[13px] tabular-nums ${r.hot ? "font-bold text-[color:var(--ch-accent)]" : "text-[color:var(--ch-muted)]"}`}>
+                {change > 0 ? "+" : change < 0 ? "−" : ""}{one1(Math.abs(change))}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-4 text-[11px] text-[color:var(--ch-muted)]">Free throws made, rebounds and assists are per game.</div>
+    </Panel>
+  );
+}
+
+function TeamHeatVisualView({ v }: { v: Extract<FeedVisual, { type: "teamheat" }> }) {
+  return <Slides>{[<HeatBarsSlide key="b" v={v} />, <HeatTableSlide key="t" v={v} />]}</Slides>;
+}
+
 // ── Upcoming game ──────────────────────────────────────────────────────────
 
 const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
@@ -663,6 +780,10 @@ export function FeedVisualView({ visual }: { visual: FeedVisual }) {
       return <FormSlide v={visual} />;
     case "hot":
       return <HotSlide v={visual} />;
+    case "shooting":
+      return <ShootingSlide v={visual} />;
+    case "teamheat":
+      return <TeamHeatVisualView v={visual} />;
     case "preview":
       return <PreviewVisual v={visual} />;
     case "onoff":

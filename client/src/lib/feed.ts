@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useFollows, type Follow } from "@/lib/follows";
 import { useMyClaim } from "@/lib/playerClaims";
 import { gameRecap } from "@shared/recaps";
+import { heatPost, hotShooting, shootingPost, teamHeat, type TeamGameLine, type TeamHeatVisual, type TeamShootingVisual } from "@/lib/feedTeamStats";
 import { clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
@@ -43,6 +44,9 @@ export const FEED_KIND_LABEL: Record<FeedPostKind, string> = {
 
 /** The stat a leaders post ranks, rotating round by round. */
 export type LeaderStat = "pts" | "reb" | "ast" | "tpm" | "stl";
+
+/** Keys of the "team heating up" posts; the milder ones only show to people who follow the team or its league. */
+const TEAM_HEAT_KEY = "teamhot:";
 
 /** How many days ahead upcoming games are loaded for previews (each goes up two days before). */
 const PREVIEW_DAYS = 3;
@@ -121,6 +125,8 @@ export type FeedVisual =
   | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine; records?: RecordLadder }
   | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string; leagueId: string }> }
   | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> }
+  | TeamShootingVisual
+  | TeamHeatVisual
   | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null }
   | { type: "onoff"; leagueId: string; players: Array<{ playerId: string; name: string; team: string; on: number; off: number; minutes: number }> }
   | { type: "landscape"; leagueId: string; teams: Array<{ team: string; ppg: number; oppg: number; games: number }> }
@@ -160,6 +166,24 @@ interface TeamRow {
   p4_score: number | null;
   game_leaders_json: { sPoints?: Record<string, { tot?: number; firstName?: string; familyName?: string; name?: string }> } | null;
 }
+
+/** A team's totals for one game of the season, for results and the team-stat posts. */
+interface SeasonTeamRow {
+  game_key: string;
+  name: string;
+  source_type: string | null;
+  tot_spoints: number | null;
+  tot_sfieldgoalsmade: number | null;
+  tot_sfieldgoalsattempted: number | null;
+  tot_sthreepointersmade: number | null;
+  tot_sthreepointersattempted: number | null;
+  tot_sfreethrowsmade: number | null;
+  tot_sfreethrowsattempted: number | null;
+  tot_sreboundstotal: number | null;
+  tot_sassists: number | null;
+}
+const SEASON_TEAM_COLUMNS =
+  "game_key, name, source_type, tot_spoints, tot_sfieldgoalsmade, tot_sfieldgoalsattempted, tot_sthreepointersmade, tot_sthreepointersattempted, tot_sfreethrowsmade, tot_sfreethrowsattempted, tot_sreboundstotal, tot_sassists";
 
 const fullName = (p: { firstName?: string; familyName?: string; name?: string }) =>
   [p.firstName?.trim(), p.familyName?.trim()].filter(Boolean).join(" ") || p.name || "";
@@ -297,8 +321,8 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     ? await Promise.all([
         allRows<{ game_key: string; matchtime: string; hometeam: string; awayteam: string; league_id: string }>((a, b) =>
           supabase.from("game_schedule").select("game_key, matchtime, hometeam, awayteam, league_id").eq("status", "final").in("league_id", activeLeagues).order("matchtime").order("game_key").range(a, b)),
-        allRows<{ game_key: string; name: string; tot_spoints: number | null }>((a, b) =>
-          supabase.from("team_stats").select("game_key, name, tot_spoints").in("league_id", activeLeagues).order("id").range(a, b)),
+        allRows<SeasonTeamRow>((a, b) =>
+          supabase.from("team_stats").select(SEASON_TEAM_COLUMNS).in("league_id", activeLeagues).order("id").range(a, b)),
         candidateIds.length
           ? allRows<{ player_id: string; game_key: string; full_name: string; team_name: string; spoints: number | null; sreboundstotal: number | null; sassists: number | null }>((a, b) =>
               supabase.from("player_stats").select("player_id, game_key, full_name, team_name, spoints, sreboundstotal, sassists").in("player_id", candidateIds).in("league_id", activeLeagues).order("id").range(a, b))
@@ -630,6 +654,56 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         })),
       },
     });
+  }
+
+  // Team numbers: a hot shooting game, and teams running above their own averages over their last two or three.
+  const boxByGame = new Map<string, SeasonTeamRow[]>();
+  for (const t of seasonTeams) (boxByGame.get(t.game_key) ?? boxByGame.set(t.game_key, []).get(t.game_key)!).push(t);
+  for (const leagueId of activeLeagues) {
+    const comp = compById.get(leagueId);
+    if (!comp) continue;
+    const where = withoutSeason(comp.name);
+    const byTeam = new Map<string, TeamGameLine[]>();
+    for (const g of seasonGames) {
+      if (g.league_id !== leagueId) continue;
+      const pair = boxByGame.get(g.game_key) ?? [];
+      // Forfeits have a score and nothing else.
+      if (pair.length !== 2 || pair.some((r) => r.source_type === "forfeit")) continue;
+      for (const [team, opponent] of [[g.hometeam, g.awayteam], [g.awayteam, g.hometeam]]) {
+        const mine = pair.find((r) => isSameTeam(r.name, team));
+        const theirs = pair.find((r) => r !== mine);
+        if (!mine || !theirs || mine.tot_spoints == null || theirs.tot_spoints == null || !mine.tot_sfieldgoalsattempted) continue;
+        const key = Array.from(byTeam.keys()).find((k) => isSameTeam(k, team)) ?? team;
+        (byTeam.get(key) ?? byTeam.set(key, []).get(key)!).push({
+          gameKey: g.game_key, at: g.matchtime, team: key, opponent, leagueId, pts: mine.tot_spoints, oppPts: theirs.tot_spoints,
+          fgm: mine.tot_sfieldgoalsmade ?? 0, fga: mine.tot_sfieldgoalsattempted,
+          tpm: mine.tot_sthreepointersmade ?? 0, tpa: mine.tot_sthreepointersattempted ?? 0,
+          ftm: mine.tot_sfreethrowsmade ?? 0, fta: mine.tot_sfreethrowsattempted ?? 0,
+          reb: mine.tot_sreboundstotal ?? 0, ast: mine.tot_sassists ?? 0,
+        });
+      }
+    }
+    const leagueLines = Array.from(byTeam.values()).flat();
+    for (const [team, lines] of Array.from(byTeam.entries())) {
+      lines.sort((a, b) => b.at.localeCompare(a.at));
+      if (lines[0].at < windowStart) continue;
+      const base = {
+        leagueKey: leagueKeyOf(comp), leagueId, competition: comp.name, teams: [team], playerIds: [], kind: "hot" as const, team, imageUrl: null,
+      };
+      const endOf = (line: TeamGameLine) => finishedAt(gameByKey.get(line.gameKey) ?? { matchtime: line.at });
+      for (const line of lines) {
+        if (line.at < windowStart) break;
+        const shot = hotShooting(line, lines.filter((l) => l !== line), leagueLines.filter((l) => l !== line));
+        if (!shot) continue;
+        const key = `shooting:${line.gameKey}:${clubSlug(team)}`;
+        // With the night's standouts, a little after the result.
+        posts.push({ ...base, ...shootingPost(shot, where), key, at: later(endOf(line), 18 + (spread(key) % 12)), badge: "Hot shooting", href: gameHref(leagueId, line.gameKey) });
+      }
+      const heat = teamHeat(lines, leagueLines);
+      if (heat) {
+        posts.push({ ...base, ...heatPost(heat, lines, where), key: `${TEAM_HEAT_KEY}${leagueId}:${clubSlug(team)}:${lines[0].gameKey}`, at: later(endOf(lines[0]), 50), href: gameHref(leagueId, lines[0].gameKey) });
+      }
+    }
   }
 
   // Upcoming games: each side's season so far, the player to watch, and whatever makes it worth a look.
@@ -1052,7 +1126,8 @@ function useAllLikeCounts(keys: string[], enabled: boolean) {
  * - following: only the players, teams and leagues you follow, newest first;
  * - latest: everything, newest first;
  * - popular: likes and how much a post deserves a look, fading with age.
- * Previews of other leagues' games only appear when they have a hook (a weight of 3 or more).
+ * Previews of other leagues' games only appear when they have a hook (a weight of 3 or more),
+ * and other leagues' teams heating up only when it's a strong one (4 or more).
  */
 export function useFeed(mode: FeedMode, enabled = true) {
   const { user } = useAuth();
@@ -1076,7 +1151,10 @@ export function useFeed(mode: FeedMode, enabled = true) {
       .map((p) => ({ ...p, tier: tierOf(p, follows, myPlayerId) }));
     const newest = (a: FeedPost, b: FeedPost) => postedAt(b).localeCompare(postedAt(a)) || b.weight - a.weight;
     if (mode === "following") return all.filter((p) => p.tier <= 1).sort(newest);
-    const shown = all.filter((p) => p.kind !== "preview" || p.tier <= 1 || p.weight >= 3);
+    const shown = all.filter((p) =>
+      p.kind === "preview" ? p.tier <= 1 || p.weight >= 3
+      : p.key.startsWith(TEAM_HEAT_KEY) ? p.tier <= 1 || p.weight >= 4
+      : true);
     if (mode === "latest") return shown.sort(newest);
     const score = (p: FeedPost) => {
       const hours = Math.max(0, (now - new Date(postedAt(p)).getTime()) / 3_600_000);
