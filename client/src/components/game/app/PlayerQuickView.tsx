@@ -11,7 +11,8 @@ import { heightLabel, nameCase, usePlayerQuickView, type CareerSeason } from "@/
  * The app's player quick view: a sheet from the bottom of a game, opened from
  * the box score or the leaders, that shows who the player is and their line
  * without leaving the game. Game shows this game's numbers; Career their
- * averages season by season. "Full profile" goes on to the player's page.
+ * averages season by season. Before the game there is no line yet, so it
+ * opens on Career alone. "Full profile" goes on to the player's page.
  */
 
 export interface QuickViewLine {
@@ -44,15 +45,18 @@ export interface QuickViewPlayer {
   side: "home" | "away";
   shirt?: string | number | null;
   position?: string | null;
-  line: QuickViewLine;
+  /** Null before the game: the sheet shows their career only. */
+  line: QuickViewLine | null;
 }
 
 export interface QuickViewGame {
   homeTeam: string;
   awayTeam: string;
-  homeScore: number;
-  awayScore: number;
+  homeScore: number | null;
+  awayScore: number | null;
   isLive: boolean;
+  /** Not played yet: the strip shows when it tips off instead of a score. */
+  upcoming?: boolean;
   date: string;
   leagueId: string | null;
 }
@@ -220,8 +224,8 @@ export default function PlayerQuickView({
   // Holds the last player while the sheet slides away, so it doesn't empty mid-close.
   const [shown, setShown] = useState<QuickViewPlayer | null>(player);
   useEffect(() => { if (player) setShown(player); }, [player]);
-  const [tab, setTab] = useState<"game" | "career">("game");
-  useEffect(() => { if (player) setTab("game"); }, [player?.playerId, player?.name]);
+  const [tab, setTab] = useState<"game" | "career">(player?.line ? "game" : "career");
+  useEffect(() => { if (player) setTab(player.line ? "game" : "career"); }, [player?.playerId, player?.name, player?.line]);
 
   const { bio, career, careerLoading } = usePlayerQuickView(shown?.playerId ?? null);
   const photo = useHeadshotUrl(bio?.photoUrl ?? null, "web");
@@ -239,6 +243,8 @@ export default function PlayerQuickView({
   const idLine = [position, shirt ? `#${shirt}` : null, p ? clubDisplayName(p.team) : null].filter(Boolean).join(" · ");
   const bodyLine = [heightLabel(bio?.heightCm), bio?.age ? `${bio.age} yrs` : null].filter(Boolean).join(" · ");
   const dateLabel = new Date(game.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const tipLabel = `${new Date(game.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })} · ${new Date(game.date).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`;
+  const hasLine = !!p?.line;
   const showPhoto = !!photo && !photoFailed;
 
   return (
@@ -286,28 +292,40 @@ export default function PlayerQuickView({
               </div>
             </div>
 
-            {/* This game, both sides. */}
-            <div className="flex items-center justify-between gap-3 border-b border-[color:var(--ch-border)] px-5 py-3.5">
-              <div className="flex items-center gap-2.5">
+            {/* This game, both sides: the score, or when it tips off. */}
+            {game.upcoming ? (
+              <div className="flex items-center justify-between gap-3 border-b border-[color:var(--ch-border)] px-5 py-3.5">
                 {game.leagueId && <TeamLogo teamName={game.homeTeam} leagueId={game.leagueId} size="sm" />}
-                <span className="ch-score text-[28px] leading-none tabular-nums" style={{ opacity: p?.side === "away" ? 0.6 : 1 }}>{game.homeScore}</span>
-              </div>
-              <div className="text-center leading-tight">
-                {game.isLive ? (
-                  <div className="text-[14px] font-bold text-red-500">Live</div>
-                ) : (
-                  <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-[color:var(--ch-text)]">Final</div>
-                )}
-                <div className="text-[12px] text-[color:var(--ch-text-2)]">{dateLabel}</div>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <span className="ch-score text-[28px] leading-none tabular-nums" style={{ opacity: p?.side === "home" ? 0.6 : 1 }}>{game.awayScore}</span>
+                <div className="text-center leading-tight">
+                  <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-[color:var(--ch-text)]">Next up</div>
+                  <div className="text-[12px] text-[color:var(--ch-text-2)]">{tipLabel}</div>
+                </div>
                 {game.leagueId && <TeamLogo teamName={game.awayTeam} leagueId={game.leagueId} size="sm" />}
               </div>
-            </div>
+            ) : (
+              <div className="flex items-center justify-between gap-3 border-b border-[color:var(--ch-border)] px-5 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  {game.leagueId && <TeamLogo teamName={game.homeTeam} leagueId={game.leagueId} size="sm" />}
+                  <span className="ch-score text-[28px] leading-none tabular-nums" style={{ opacity: p?.side === "away" ? 0.6 : 1 }}>{game.homeScore}</span>
+                </div>
+                <div className="text-center leading-tight">
+                  {game.isLive ? (
+                    <div className="text-[14px] font-bold text-red-500">Live</div>
+                  ) : (
+                    <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-[color:var(--ch-text)]">Final</div>
+                  )}
+                  <div className="text-[12px] text-[color:var(--ch-text-2)]">{dateLabel}</div>
+                </div>
+                <div className="flex items-center gap-2.5">
+                  <span className="ch-score text-[28px] leading-none tabular-nums" style={{ opacity: p?.side === "home" ? 0.6 : 1 }}>{game.awayScore}</span>
+                  {game.leagueId && <TeamLogo teamName={game.awayTeam} leagueId={game.leagueId} size="sm" />}
+                </div>
+              </div>
+            )}
 
             <div className="px-5">
-              <div className="flex border-b border-[color:var(--ch-border)]" role="tablist">
+              {/* Before tip-off there is no game line, so nothing to switch between. */}
+              {hasLine && <div className="flex border-b border-[color:var(--ch-border)]" role="tablist">
                 {(["game", "career"] as const).map((t) => (
                   <button
                     key={t}
@@ -321,9 +339,9 @@ export default function PlayerQuickView({
                     {tab === t && <span className="absolute inset-x-6 bottom-[-1px] h-[3px] rounded-full" style={{ background: teamFill }} />}
                   </button>
                 ))}
-              </div>
-              <div className="pb-5">
-                {p && (tab === "game" ? <GameLine line={p.line} /> : <Career seasons={career} loading={careerLoading} />)}
+              </div>}
+              <div className={hasLine ? "pb-5" : "pt-1 pb-5"}>
+                {p && (tab === "game" && p.line ? <GameLine line={p.line} /> : <Career seasons={career} loading={careerLoading} />)}
               </div>
             </div>
           </div>

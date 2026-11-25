@@ -26,6 +26,7 @@ import { playedInGame } from "@/lib/gamesPlayed";
 import AppGameView, { type AppGameTab } from "./game/app/AppGameView";
 import BrandedCourt from "./game/app/BrandedCourt";
 import PlayerQuickView, { type QuickViewPlayer } from "./game/app/PlayerQuickView";
+import AppPreGame from "./game/app/AppPreGame";
 
 export interface GameInfo {
   date: string;
@@ -740,6 +741,9 @@ export function InlineGameDetail({
   }
 
   if (!gameInfo && scheduledGame) {
+    if (isNativeApp) {
+      return <AppPreGame gameKey={gameKey} game={scheduledGame} leagueSlug={leagueSlug} competitionName={scheduledGame.competitionname} />;
+    }
     return (
       <div className="space-y-3">
         <button onClick={onBack} className="ch-btn ch-btn-ghost h-9 px-3 text-sm">
@@ -820,6 +824,17 @@ export function InlineGameDetail({
   ];
 
   if (isNativeApp) {
+    // Before tip-off the app shows the preview: same banner, with a countdown and its own tabs.
+    if (!isGamePlayed && leagueId) {
+      return (
+        <AppPreGame
+          gameKey={gameKey}
+          game={{ league_id: leagueId, matchtime: date, hometeam, awayteam, competitionname: competitionName }}
+          leagueSlug={leagueSlug}
+          competitionName={competitionName}
+        />
+      );
+    }
     const all = [...homePlayerStats, ...awayPlayerStats];
     const quickStat = quickKey
       ? all.find((p) => (quickKey.id ? p.playerId === quickKey.id : false)) ?? all.find((p) => fullName(p) === quickKey.name) ?? null

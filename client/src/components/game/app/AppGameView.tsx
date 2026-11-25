@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { Drawer } from "vaul";
@@ -10,6 +10,7 @@ import { FollowIcon, SendIcon } from "@/components/ui/animated-state-icons";
 import { useCountUp, type MatchupColors } from "@/components/game/GameScoreHero";
 import { goBack } from "@/lib/appHistory";
 import { shareLink } from "@/lib/nativeApp";
+import { parseScheduleTime } from "@/lib/scheduleTime";
 import { useIsFollowing } from "@/lib/follows";
 import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { gamePath, teamPath } from "@shared/seo";
@@ -19,7 +20,8 @@ import { gamePath, teamPath } from "@shared/seo";
  * behind the clock, with each side's logo and score and the game clock between
  * them. Scrolling shrinks the banner into one line (logos, scores, clock) that
  * stays pinned with the back, share and follow buttons, and the tabs sit
- * under it, so the score is always in view whichever tab is open.
+ * under it, so the score is always in view whichever tab is open. Before the
+ * game the middle counts down to tip-off instead.
  *
  * It covers the league page it is opened from (portalled to the body, with its
  * own scroller), so nothing of that page's header or padding gets in the way.
@@ -75,6 +77,7 @@ const SMALL_SCORE = 28;
 const MID_Y = 90; // the middle of the logos and scores when open
 const GAP_OPEN = 40; // each score's inner edge from the middle when open
 const GAP_SHUT = 36;
+const TIP_SHUT = 48; // half the width of the tip-off time in the one-line banner
 
 const SAFE = "env(safe-area-inset-top)";
 
@@ -100,6 +103,85 @@ function PulseDot() {
     <span className="relative flex h-2 w-2" aria-hidden="true">
       <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-white/80 motion-reduce:animate-none" />
       <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+    </span>
+  );
+}
+
+/** Seconds to tip-off, ticking. The schedule holds UK wall-clock times. */
+function useTipOff(date: string | null | undefined) {
+  const target = useMemo(() => (date ? parseScheduleTime(date).getTime() : NaN), [date]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!Number.isFinite(target)) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [target]);
+  const known = Number.isFinite(target);
+  const s = known ? Math.max(0, Math.floor((target - now) / 1000)) : 0;
+  return {
+    known,
+    arrived: known && s === 0,
+    days: Math.floor(s / 86400),
+    hours: Math.floor(s / 3600) % 24,
+    minutes: Math.floor(s / 60) % 60,
+    seconds: s % 60,
+  };
+}
+
+/** "17:00", and "Sat" or "Today", as the fixture list shows them. */
+function tipParts(date: string | null | undefined) {
+  if (!date) return null;
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return null;
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  const day = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London" });
+  return { time, weekday: day === today ? "Today" : day.split(" ")[0] };
+}
+
+/** Open banner, before the game: a countdown to tip-off in the score's lettering. */
+function TipOffOpen({ date }: { date?: string | null }) {
+  const t = useTipOff(date);
+  const parts = tipParts(date);
+  if (!t.known) {
+    return (
+      <span className="rounded-full bg-black/30 px-2.5 py-[3px] text-[11px] font-bold uppercase tracking-[0.14em] text-white ring-1 ring-inset ring-white/20">
+        Upcoming
+      </span>
+    );
+  }
+  if (t.arrived) {
+    return (
+      <div className="flex flex-col items-center">
+        <span className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-white/80">Tip-off time</span>
+        {parts && <span className="ch-score mt-1.5 text-[30px] leading-none tabular-nums text-white">{parts.time}</span>}
+      </div>
+    );
+  }
+  const groups: Array<[number, string]> = t.days > 0
+    ? [[t.days, t.days === 1 ? "day" : "days"], [t.hours, "hrs"], [t.minutes, "min"]]
+    : [[t.hours, "hrs"], [t.minutes, "min"], [t.seconds, "sec"]];
+  return (
+    <div className="flex flex-col items-center" role="timer" aria-label={`Tip-off in ${groups.map(([v, l]) => `${v} ${l}`).join(", ")}`}>
+      <span className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-white/80">Tip-off in</span>
+      <div className="mt-1.5 flex items-start gap-3">
+        {groups.map(([value, label]) => (
+          <div key={label} className="flex flex-col items-center">
+            <span className="ch-score text-[30px] leading-none tabular-nums text-white">{String(value).padStart(2, "0")}</span>
+            <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/70">{label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One-line banner, before the game: when it tips off. */
+function TipOffShut({ date }: { date?: string | null }) {
+  const parts = tipParts(date);
+  return (
+    <span className="whitespace-nowrap text-[12.5px] font-bold tabular-nums text-white">
+      {parts ? `${parts.weekday} ${parts.time}` : "Upcoming"}
     </span>
   );
 }
@@ -230,8 +312,13 @@ export default function AppGameView({
   const edge = BIG_LOGO / 2 + 14;
   const homeLogoOpen = { x: Math.max(edge, Math.min(width * 0.15, cx - GAP_OPEN - scoreW.home - 10 - BIG_LOGO / 2)), y: MID_Y };
   const awayLogoOpen = { x: Math.min(width - edge, Math.max(width * 0.85, cx + GAP_OPEN + scoreW.away + 10 + BIG_LOGO / 2)), y: MID_Y };
-  const homeLogoShut = { x: lineCx - GAP_SHUT - scoreW.home * shrink - 8 - SMALL_LOGO / 2, y: ROW_Y };
-  const awayLogoShut = { x: lineCx + GAP_SHUT + scoreW.away * shrink + 8 + SMALL_LOGO / 2, y: ROW_Y };
+  const upcoming = state === "upcoming";
+  const homeLogoShut = upcoming
+    ? { x: lineCx - TIP_SHUT - 6 - SMALL_LOGO / 2, y: ROW_Y }
+    : { x: lineCx - GAP_SHUT - scoreW.home * shrink - 8 - SMALL_LOGO / 2, y: ROW_Y };
+  const awayLogoShut = upcoming
+    ? { x: lineCx + TIP_SHUT + 6 + SMALL_LOGO / 2, y: ROW_Y }
+    : { x: lineCx + GAP_SHUT + scoreW.away * shrink + 8 + SMALL_LOGO / 2, y: ROW_Y };
   const logoScale = SMALL_LOGO / BIG_LOGO;
 
   const move = (dx: number, dy: number, scale: number): CSSProperties => ({
@@ -273,12 +360,12 @@ export default function AppGameView({
     </>
   ) : (
     <span className="rounded-full bg-black/30 px-2.5 py-[3px] text-[11px] font-bold uppercase tracking-[0.14em] text-white ring-1 ring-inset ring-white/20">
-      {state === "final" ? "Final" : "Upcoming"}
+      Final
     </span>
   );
   const statusShut = state === "live"
     ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12.5px] font-bold tabular-nums text-white"><span className="h-1.5 w-1.5 rounded-full bg-red-500" aria-hidden="true" />{(liveLabel || "Live").replace(" · ", " ")}</span>
-    : <span className="whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.1em] text-white/90">{state === "final" ? "Final" : "vs"}</span>;
+    : <span className="whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.1em] text-white/90">Final</span>;
 
   const when = shortDate(date);
   const headerHeight = `calc(${SAFE} + ${E - R + T}px)`;
@@ -370,17 +457,29 @@ export default function AppGameView({
                       {awayShown}
                     </span>
                   </>
-                ) : (
-                  <span className="ch-display absolute text-[34px] font-bold leading-none text-white/90" style={{ left: cx - 22, top: MID_Y - 17, ...fadeOut() }}>VS</span>
-                )}
+                ) : null}
 
-                {/* The clock between the scores: a chip open, one line shut. */}
-                <div className="absolute flex flex-col items-center" style={{ left: cx - 40, width: 80, top: MID_Y - 22, ...fadeOut(2.6, 10) }}>
-                  {statusOpen}
-                </div>
-                <div className="absolute flex justify-center" style={{ left: lineCx - GAP_SHUT, width: GAP_SHUT * 2, top: ROW_Y - 9, height: 18, ...fadeIn }}>
-                  {statusShut}
-                </div>
+                {/* Between the teams: the clock (or the countdown to tip-off), a chip
+                    or countdown open, one line shut. */}
+                {upcoming ? (
+                  <>
+                    <div className="absolute flex justify-center" style={{ left: cx - 85, width: 170, top: MID_Y - 31, ...fadeOut(2.4, 10) }}>
+                      <TipOffOpen date={date} />
+                    </div>
+                    <div className="absolute flex justify-center" style={{ left: lineCx - TIP_SHUT, width: TIP_SHUT * 2, top: ROW_Y - 9, height: 18, ...fadeIn }}>
+                      <TipOffShut date={date} />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="absolute flex flex-col items-center" style={{ left: cx - 40, width: 80, top: MID_Y - 22, ...fadeOut(2.6, 10) }}>
+                      {statusOpen}
+                    </div>
+                    <div className="absolute flex justify-center" style={{ left: lineCx - GAP_SHUT, width: GAP_SHUT * 2, top: ROW_Y - 9, height: 18, ...fadeIn }}>
+                      {statusShut}
+                    </div>
+                  </>
+                )}
 
                 {when && (
                   <div className="absolute inset-x-0 text-center text-[12px] font-medium text-white/75" style={{ top: MID_Y + 54, ...fadeOut(2.8, 12) }}>

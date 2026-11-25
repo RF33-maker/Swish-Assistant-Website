@@ -95,21 +95,13 @@ function computeStreak(form: FormResult[]): { count: number; type: "W" | "L" } |
   return { count, type: first ? "W" : "L" };
 }
 
-export default function UpcomingGamePreview({ game, onRefresh, embedded = false, leagueSlug, onSelectPlayer }: { game: PreviewGame; onRefresh?: () => void; embedded?: boolean; leagueSlug?: string; onSelectPlayer?: (playerSlug: string) => void }) {
-  // The team's permanent page, opened on this competition.
-  const teamHref = (teamName: string) => teamPath(teamName, leagueSlug) || `/team/${encodeURIComponent(teamName)}`;
-  // The canonical player page (inside the league page a click still opens it inline).
-  const playerHref = (slug: string) => playerPath({ slug }) || `/player/${encodeURIComponent(slug)}`;
-
-  const [left, setLeft] = useState(() => countdown(game.matchtime));
-  const arrived = left.days + left.hours + left.minutes + left.seconds === 0;
-
-  useEffect(() => {
-    setLeft(countdown(game.matchtime));
-    const id = window.setInterval(() => setLeft(countdown(game.matchtime)), 1000);
-    return () => window.clearInterval(id);
-  }, [game.matchtime]);
-
+/**
+ * Everything a game preview is built from: the two teams' season context
+ * (this competition, or the matching one last season), their leaders, the
+ * storylines, form, season snapshot and head-to-head. Used by the website's
+ * preview below and by the app's pre-game screen.
+ */
+export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderCount?: number } = {}) {
   const teamIds = useMemo(
     () => [game.home_team_id, game.away_team_id].filter(Boolean) as string[],
     [game.home_team_id, game.away_team_id],
@@ -221,28 +213,30 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
   });
 
   const { data: leaders = { home: [], away: [] } } = useQuery({
-    queryKey: ["upcoming-leaders", context?.leagueId, context?.homeId, context?.awayId],
+    queryKey: ["upcoming-leaders", context?.leagueId, context?.homeId, context?.awayId, leaderCount],
     queryFn: async () => {
       const contextTeamIds = [context?.homeId, context?.awayId].filter(Boolean) as string[];
       if (!context?.leagueId || !contextTeamIds.length) return { home: [], away: [] };
       const { data } = await supabase
         .from("player_stats")
-        .select("team_id,player_id,full_name,firstname,familyname,spoints")
+        .select("team_id,player_id,full_name,firstname,familyname,spoints,sreboundstotal,sassists")
         .eq("league_id", context.leagueId)
         .in("team_id", contextTeamIds);
-      const totals = new Map<string, { name: string; team: string; points: number; games: number; playerId: string | null }>();
+      const totals = new Map<string, { name: string; team: string; points: number; rebounds: number; assists: number; games: number; playerId: string | null }>();
       (data || []).forEach((row: any) => {
         const name = row.full_name || `${row.firstname || ""} ${row.familyname || ""}`.trim();
         if (!name) return;
         const key = `${row.team_id}:${name}`;
-        const item = totals.get(key) || { name, team: row.team_id, points: 0, games: 0, playerId: row.player_id || null };
+        const item = totals.get(key) || { name, team: row.team_id, points: 0, rebounds: 0, assists: 0, games: 0, playerId: row.player_id || null };
         item.points += Number(row.spoints || 0);
+        item.rebounds += Number(row.sreboundstotal || 0);
+        item.assists += Number(row.sassists || 0);
         item.games += 1;
         totals.set(key, item);
       });
       const sorted = Array.from(totals.values()).sort((a, b) => b.points / b.games - a.points / a.games);
-      const home = sorted.filter((p) => p.team === context?.homeId).slice(0, 3);
-      const away = sorted.filter((p) => p.team === context?.awayId).slice(0, 3);
+      const home = sorted.filter((p) => p.team === context?.homeId).slice(0, leaderCount);
+      const away = sorted.filter((p) => p.team === context?.awayId).slice(0, leaderCount);
 
       const playerIds = [...home, ...away].map((p) => p.playerId).filter(Boolean) as string[];
       const slugById = new Map<string, string>();
@@ -418,16 +412,6 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
     };
   }, [context?.rows, context?.homeId, context?.awayId]);
 
-  const date = parseScheduleTime(game.matchtime);
-  const fmtDate = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-  const fmtTime = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
-  const unit = (value: number, label: string) => (
-    <div className="min-w-[46px] rounded-lg bg-black/30 px-1.5 py-1.5 text-center ring-1 ring-white/15 backdrop-blur-sm sm:min-w-[60px] sm:py-2">
-      <strong className="ch-display block text-2xl font-bold leading-none tabular-nums text-white sm:text-[2rem]">{String(value).padStart(2, "0")}</strong>
-      <span className="mt-1 block text-[8.5px] font-semibold uppercase tracking-[.16em] text-white/70 sm:text-[9.5px]">{label}</span>
-    </div>
-  );
-
   const contextLabel = context?.previous
     ? `Previous season${context.season ? ` · ${context.season}` : ""}`
     : "This season";
@@ -446,6 +430,44 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
       { label: "DEF RTG", a: parseFloat(seasonStats.home.defRating), b: parseFloat(seasonStats.away.defRating), decimals: 1, lowerIsBetter: true },
     ] : []),
   ] : [];
+
+  return {
+    colors, context, contextLoading, leaders, rankingsLoading, recentLoading, isCup,
+    storylines, storylineNote, storySlugs, summaries, homeStreak, awayStreak,
+    seasonStats, headToHead, contextLabel, snapshotRows,
+  };
+}
+
+export default function UpcomingGamePreview({ game, onRefresh, embedded = false, leagueSlug, onSelectPlayer }: { game: PreviewGame; onRefresh?: () => void; embedded?: boolean; leagueSlug?: string; onSelectPlayer?: (playerSlug: string) => void }) {
+  // The team's permanent page, opened on this competition.
+  const teamHref = (teamName: string) => teamPath(teamName, leagueSlug) || `/team/${encodeURIComponent(teamName)}`;
+  // The canonical player page (inside the league page a click still opens it inline).
+  const playerHref = (slug: string) => playerPath({ slug }) || `/player/${encodeURIComponent(slug)}`;
+
+  const [left, setLeft] = useState(() => countdown(game.matchtime));
+  const arrived = left.days + left.hours + left.minutes + left.seconds === 0;
+
+  useEffect(() => {
+    setLeft(countdown(game.matchtime));
+    const id = window.setInterval(() => setLeft(countdown(game.matchtime)), 1000);
+    return () => window.clearInterval(id);
+  }, [game.matchtime]);
+
+  const {
+    colors, context, contextLoading, leaders, rankingsLoading, recentLoading, isCup,
+    storylines, storylineNote, storySlugs, summaries, homeStreak, awayStreak,
+    headToHead, contextLabel, snapshotRows,
+  } = useGamePreview(game);
+
+  const date = parseScheduleTime(game.matchtime);
+  const fmtDate = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const fmtTime = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+  const unit = (value: number, label: string) => (
+    <div className="min-w-[46px] rounded-lg bg-black/30 px-1.5 py-1.5 text-center ring-1 ring-white/15 backdrop-blur-sm sm:min-w-[60px] sm:py-2">
+      <strong className="ch-display block text-2xl font-bold leading-none tabular-nums text-white sm:text-[2rem]">{String(value).padStart(2, "0")}</strong>
+      <span className="mt-1 block text-[8.5px] font-semibold uppercase tracking-[.16em] text-white/70 sm:text-[9.5px]">{label}</span>
+    </div>
+  );
 
   return (
     <main className={`${embedded ? "px-0 py-0" : "sa-pro min-h-[100dvh] px-4 py-6 sm:px-6"}`}>
