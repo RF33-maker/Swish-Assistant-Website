@@ -14,9 +14,11 @@ import { parseScheduleTime } from "@/lib/scheduleTime";
 import { useIsFollowing } from "@/lib/follows";
 import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { gamePath, teamPath } from "@shared/seo";
-import { getTeamLogoCached } from "@/utils/teamLogoCache";
-import { logoWithoutWhiteBackdrop } from "@/lib/logoKnockout";
 import { useIsDarkLogo } from "@/lib/darkLogo";
+import {
+  AppTabRow, BannerLogo, SAFE, bannerBackground, bannerFadeIn as fadeIn, bannerFadeOut as fadeOut, bannerMove as move,
+  roundBtn, useBannerProgress, useCutOutLogo, useHtmlClass,
+} from "@/components/app/appChrome";
 
 /**
  * The app's game screen. The teams' colours fill the top of the screen, up
@@ -84,32 +86,6 @@ const GAP_SHUT = 36;
 const TIP_SHUT = 48; // half the width of the tip-off time in the one-line banner
 const BACK_EDGE = 54 + 6; // the one line stays clear of the back button…
 const BUTTONS_EDGE = 94 + 6; // …and the share and follow buttons on the right
-
-/** A team's logo with any white backdrop taken out, for drawing straight on the team colour. */
-function useCutOutLogo(leagueId: string | null, team: string) {
-  const [art, setArt] = useState<{ url: string | null; done: boolean }>({ url: null, done: false });
-  useEffect(() => {
-    setArt({ url: null, done: false });
-    if (!leagueId || !team) return;
-    let live = true;
-    void getTeamLogoCached({ leagueId, teamName: team })
-      .then((u) => (u ? logoWithoutWhiteBackdrop(u) : null))
-      .catch(() => null)
-      .then((url) => { if (live) setArt({ url, done: true }); });
-    return () => { live = false; };
-  }, [leagueId, team]);
-  return art;
-}
-
-const SAFE = "env(safe-area-inset-top)";
-
-function useHtmlClass(name: string) {
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.add(name);
-    return () => root.classList.remove(name);
-  }, [name]);
-}
 
 function shortDate(iso: string | null | undefined) {
   if (!iso) return null;
@@ -208,9 +184,6 @@ function TipOffShut({ date }: { date?: string | null }) {
   );
 }
 
-const roundBtn =
-  "pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white ring-1 ring-inset ring-white/20 backdrop-blur-md active:scale-95 transition-transform";
-
 function FollowSheet({ open, onOpenChange, homeTeam, awayTeam, leagueId, leagueSlug, competitionName }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -276,20 +249,7 @@ export default function AppGameView({
   const shrink = SMALL_SCORE / bigFont;
 
   // The banner's progress from open (0) to one line (1), as a CSS variable.
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-    let frame = 0;
-    const apply = () => {
-      frame = 0;
-      const p = Math.min(1, Math.max(0, el.scrollTop / D));
-      el.style.setProperty("--p", p.toFixed(4));
-    };
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(apply); };
-    apply();
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => { el.removeEventListener("scroll", onScroll); if (frame) cancelAnimationFrame(frame); };
-  }, []);
+  useBannerProgress(scrollerRef, D);
 
   // The one-line layout depends on the screen width and how wide the scores are.
   useLayoutEffect(() => {
@@ -311,15 +271,6 @@ export default function AppGameView({
     if (el && el.scrollTop > D) el.scrollTop = D;
     onTab(id);
   }, [onTab]);
-
-  // Keep the open tab's label in view when the row scrolls sideways.
-  const tabRowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const row = tabRowRef.current;
-    const btn = row?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(tab)}"]`);
-    if (!row || !btn || row.scrollWidth <= row.clientWidth) return;
-    row.scrollTo({ left: btn.offsetLeft - (row.clientWidth - btn.offsetWidth) / 2, behavior: "smooth" });
-  }, [tab]);
 
   const share = async () => {
     if (sharing) return;
@@ -350,45 +301,14 @@ export default function AppGameView({
     : { x: lineCx + GAP_SHUT + scoreW.away * shrink + 8 + SMALL_LOGO / 2, y: ROW_Y };
   const logoScale = SMALL_LOGO / BIG_LOGO;
 
-  const move = (dx: number, dy: number, scale: number): CSSProperties => ({
-    transform: `translate(calc(var(--p) * ${dx.toFixed(1)}px), calc(var(--p) * ${dy.toFixed(1)}px)) scale(calc(1 - var(--p) * ${(1 - scale).toFixed(4)}))`,
-  });
-  const fadeOut = (speed = 2.2, lift = 18): CSSProperties => ({
-    opacity: `calc(1 - var(--p) * ${speed})` as unknown as number,
-    transform: `translateY(calc(var(--p) * -${lift}px))`,
-  });
-  const fadeIn: CSSProperties = { opacity: "calc((var(--p) - 0.55) * 2.4)" as unknown as number };
-
-  const background = [
-    "radial-gradient(1.4px 1.4px at 50% 50%, rgba(255,255,255,0.10) 0, transparent 100%) 0 0 / 6px 6px",
-    "linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(0,0,0,0.28) 100%)",
-    "radial-gradient(60% 120% at 50% 48%, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.1) 55%, transparent 80%)",
+  const background = bannerBackground(
     `linear-gradient(100deg, ${colors.homeFill} 0%, ${colors.homeFill} 22%, ${colors.awayFill} 78%, ${colors.awayFill} 100%)`,
-  ].join(", ");
+  );
 
   // Open, the logo sits in a white disc. Shutting, the disc fades away and the
   // logo grows to fill its spot, straight on the team colour.
-  const logoGrow = BIG_LOGO / (BIG_LOGO - 2 * LOGO_PAD) - 1;
-  // A dark logo gets the site's soft light edge, so it still reads on a dark team colour.
-  const darkLift = "[filter:drop-shadow(0_0_1px_rgba(255,255,255,0.75))_drop-shadow(0_0_7px_rgba(255,255,255,0.32))]";
   const logo = (team: string, art: { url: string | null; done: boolean }, dark: boolean) => (
-    <span className="relative flex h-full w-full items-center justify-center">
-      <span
-        className="absolute inset-0 rounded-full bg-white shadow-[0_10px_24px_-10px_rgba(0,0,0,0.6)]"
-        style={{ opacity: "calc(1 - var(--p) * 1.8)" as unknown as number }}
-        aria-hidden="true"
-      />
-      <span
-        className="relative flex h-full w-full items-center justify-center"
-        style={{ padding: LOGO_PAD, transform: `scale(calc(1 + var(--p) * ${logoGrow.toFixed(4)}))` }}
-      >
-        {art.url ? (
-          <img src={art.url} alt="" draggable={false} className={`max-h-full max-w-full object-contain ${dark ? darkLift : ""}`} />
-        ) : art.done && leagueId && team ? (
-          <TeamLogo teamName={team} leagueId={leagueId} size="md" className="!h-full !w-full" />
-        ) : null}
-      </span>
-    </span>
+    <BannerLogo team={team} leagueId={leagueId} art={art} dark={dark} size={BIG_LOGO} pad={LOGO_PAD} />
   );
   const teamLink = (team: string, body: ReactNode, className: string, style: CSSProperties) => {
     const href = team ? teamPath(team, leagueSlug) : null;
@@ -540,28 +460,7 @@ export default function AppGameView({
         </div>
 
         {/* The tabs, on the page colour, their rounded top over the banner. */}
-        <div
-          className="absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-[color:var(--ch-bg)]"
-          style={{ height: T }}
-        >
-          <div ref={tabRowRef} className="flex h-full overflow-x-auto scrollbar-hide px-2" role="tablist" aria-label="Game">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                data-tab={t.id}
-                type="button"
-                role="tab"
-                aria-selected={tab === t.id}
-                onClick={() => pickTab(t.id)}
-                className={`relative min-w-fit flex-1 px-3 text-[15px] font-semibold whitespace-nowrap transition-colors ${tab === t.id ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}
-              >
-                {t.label}
-                {tab === t.id && <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-[color:var(--ch-text)]" />}
-              </button>
-            ))}
-          </div>
-          <div className="absolute inset-x-0 bottom-0 h-px bg-[color:var(--ch-border)]" aria-hidden="true" />
-        </div>
+        <AppTabRow tabs={tabs} tab={tab} onPick={pickTab} label="Game" height={T} />
       </header>
 
       <main

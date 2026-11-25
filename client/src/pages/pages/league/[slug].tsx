@@ -675,6 +675,21 @@ export default function LeaguePage() {
     navigate(`/competition/${slug}`);
   }, [slug, navigate, previousSection]);
 
+  // The app opens a team on its own page, in the same layout as a player or a
+  // game, rather than inside this one. Going back lands on the section the
+  // team was picked from.
+  useEffect(() => {
+    if (!isNativeApp || activeSection !== 'team' || !selectedTeamName) return;
+    const href = teamPath(selectedTeamName, slug);
+    if (!href) return;
+    const from = previousSection === 'team' ? 'overview' : previousSection;
+    setSelectedTeamName(null);
+    setActiveSection(from);
+    const keep = ['bracket', 'teams', 'standings', 'stats', 'teamstats', 'schedule', 'leaders', 'comparison'].includes(from);
+    navigate(`${window.location.pathname}${keep ? `?section=${from}` : ''}`, { replace: true });
+    navigate(href);
+  }, [activeSection, selectedTeamName, previousSection, slug, navigate]);
+
   // Player comparison, team comparison, or the league landscape; ?compare= opens one directly (a shared comparison link).
   const [comparisonMode, setComparisonMode] = useState<'player' | 'team' | 'landscape'>(() => {
     const mode = new URLSearchParams(window.location.search).get('compare');
@@ -5822,7 +5837,7 @@ export default function LeaguePage() {
               </div>
             )}
 
-            {activeSection === 'team' && selectedTeamName && (
+            {activeSection === 'team' && selectedTeamName && !isNativeApp && (
               <div className="md:col-span-3">
                 <div className="mb-3 flex justify-end">
                   <button

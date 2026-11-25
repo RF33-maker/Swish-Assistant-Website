@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNod
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
-import { gamePath, playerSeoDescription, playerSeoTitle, teamPath } from "@shared/seo";
+import { gamePath, playerPath, playerSeoDescription, playerSeoTitle, teamPath } from "@shared/seo";
 import { playerBio } from "@shared/recaps";
 import EntityLink from "@/components/EntityLink";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
@@ -10,7 +10,7 @@ import { Link, useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { getTeamAbbreviation } from "@/lib/teamUtils";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Trophy, Filter, Instagram, LayoutDashboard, BarChart3, CalendarDays, Crosshair, Award, Lock, X as XIcon, BadgeCheck } from "lucide-react";
+import { ArrowLeft, Trophy, Filter, Instagram, LayoutDashboard, BarChart3, CalendarDays, Crosshair, Award, Lock, X as XIcon, BadgeCheck, ChevronRight, Upload } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { generatePlayerAnalysis, type PlayerAnalysisData } from "@/lib/ai-analysis";
@@ -19,6 +19,7 @@ import { TeamLogo } from "@/components/TeamLogo";
 import { PlayerBanner } from "@/components/PlayerBanner";
 import FollowButton from "@/components/FollowButton";
 import { isNativeApp } from "@/lib/nativeApp";
+import AppProfileView, { AppPickerChip, AppPickerSheet, AppProfileFrame } from "@/components/app/AppProfileView";
 import { PlayerPerformanceSplits } from "@/components/PlayerPerformanceSplits";
 import { PillTabBar } from "@/components/PillTabBar";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
@@ -310,6 +311,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
   const [savingFocus, setSavingFocus] = useState(false);
   const [selectedGameForCard, setSelectedGameForCard] = useState<PlayerStat | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [leagueSheetOpen, setLeagueSheetOpen] = useState(false);
 
   // ── Parent-league expansion memos ────────────────────────────────────────
   // Declared early so they are initialised before any useEffect that
@@ -2291,6 +2293,9 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
   const formatPercentage = (value: number) => `${value.toFixed(1)}%`;
 
   if (loading) {
+    if (isNativeApp) {
+      return <AppProfileView loading color={null} name="" art={{ kind: "photo", url: null, initials: "" }} tabs={[]} tab="" onTab={() => {}} onBack={onBack} />;
+    }
     return (
       <div className="flex items-center justify-center py-20">
         <div className="text-center">
@@ -2430,6 +2435,31 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
     apg: seasonAverages?.avg_assists ?? 0,
   } : null;
 
+  // The app's banner: the numbers follow the competition picked in its top row.
+  const appStats = filteredSeasonAverages && filteredSeasonAverages.games_played > 0 ? [
+    { label: "PPG", value: filteredSeasonAverages.avg_points.toFixed(1) },
+    { label: "RPG", value: filteredSeasonAverages.avg_rebounds.toFixed(1) },
+    { label: "APG", value: filteredSeasonAverages.avg_assists.toFixed(1) },
+  ] : [];
+  // The team's own colour, or a neutral one until it's known: never the site's
+  // orange standing in for a team that isn't orange.
+  const appBannerColor = teamBrandingColors?.primary
+    || (hasLeagueFilter ? singleLeagueBrandColor : brandColorOverride)
+    || singleLeagueBrandColor
+    || null;
+  const appLeagueLabel = selectedLeagueIds.size === 0
+    ? 'All Leagues'
+    : selectedLeagueIds.size === 1
+      ? filterableLeagues.find(l => selectedLeagueIds.has(l.id))?.name ?? 'All Leagues'
+      : `${selectedLeagueIds.size} Leagues`;
+  const appTopCenter = filterableLeagues.length > 1
+    ? <AppPickerChip label={appLeagueLabel} onClick={() => setLeagueSheetOpen(true)} />
+    : bannerLeagueChip?.label ?? null;
+  const appInitials = (playerInfo?.name || "").trim().split(/\s+/).filter(Boolean).map((w) => w[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join("").toUpperCase();
+  const appSharePath = /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(playerSlug)
+    ? playerPath({ full_name: playerInfo?.name, id: playerSlug }) || `/player/${playerSlug}`
+    : `/player/${encodeURIComponent(playerSlug)}`;
+
   return (
     <div className="ch-rise" style={{ '--ch-accent': readablePrimary.body } as CSSProperties}>
       {manageHead && seoInput && (
@@ -2440,7 +2470,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
           <meta property="og:description" content={playerSeoDescription(seoInput)} />
         </Helmet>
       )}
-      {onBack && (
+      {onBack && !isNativeApp && (
         <div className="mb-4">
           <button type="button" onClick={onBack} className="ch-btn ch-btn-ghost">
             <ArrowLeft className="h-4 w-4" />
@@ -2449,7 +2479,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
         </div>
       )}
 
-      {playerInfo && (
+      {playerInfo && !isNativeApp && (
         <PlayerBanner
           playerInfo={hasLeagueFilter && teamNameForBranding && teamBrandingLeagueId
             ? { ...playerInfo, team: teamNameForBranding, leagueId: teamBrandingLeagueId }
@@ -2474,7 +2504,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
 
       {/* Follow is app-only for now; the preferred-name control is for
           admins and the player who claimed this profile. */}
-      {playerInfo?.playerId && (
+      {playerInfo?.playerId && !isNativeApp && (
         <div className="mt-3 flex items-center justify-end gap-2 empty:hidden">
           {isNativeApp && (
             <FollowButton
@@ -2498,7 +2528,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
       )}
 
       {/* Section tabs, with the league filter alongside on wide screens */}
-      <div className="mt-4 md:mt-5 flex flex-col-reverse sm:flex-row sm:items-end sm:justify-between gap-2 border-b border-[color:var(--ch-border)]">
+      {!isNativeApp && <div className="mt-4 md:mt-5 flex flex-col-reverse sm:flex-row sm:items-end sm:justify-between gap-2 border-b border-[color:var(--ch-border)]">
         <nav className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide -mx-1" aria-label="Player sections">
           {profileTabs.map((tab) => {
             const active = activeTab === tab.key;
@@ -2528,9 +2558,64 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
           })}
         </nav>
         {leagueFilter && <div className="pb-2 sm:pb-2.5 shrink-0">{leagueFilter}</div>}
-      </div>
+      </div>}
 
-      <div className="mt-5 md:mt-6 space-y-8 md:space-y-10">
+      <AppProfileFrame
+        app={isNativeApp && !!playerInfo}
+        color={appBannerColor}
+        accent={readablePrimary.body}
+        name={playerInfo?.name || ""}
+        eyebrow={[playerInfo?.position, playerInfo?.number != null ? `#${playerInfo.number}` : null].filter(Boolean).join(" · ") || null}
+        meta={bannerTeamChip ? (
+          <Link href={bannerTeamChip.href} className="pointer-events-auto inline-flex items-center gap-0.5 active:opacity-70">
+            {bannerTeamChip.label}
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-80" strokeWidth={2.6} aria-hidden="true" />
+          </Link>
+        ) : (playerInfo?.team || null)}
+        stats={appStats}
+        art={{ kind: "photo", url: playerPhotoUrl, focusY: playerInfo?.photoFocusY ?? null, initials: appInitials }}
+        topCenter={appTopCenter}
+        share={playerInfo ? { path: appSharePath, title: playerInfo.name } : null}
+        follow={playerInfo?.playerId ? {
+          kind: "player",
+          key: playerSlug,
+          label: playerInfo.name,
+          subtitle: playerInfo.team || null,
+          image_url: playerPhotoUrl,
+          league_id: playerInfo.leagueId || null,
+          player_ids: Array.from(new Set([playerInfo.playerId, ...playerMatches.map((m) => m.id)])),
+        } : null}
+        tabs={profileTabs.map((t) => ({ id: t.key, label: t.label }))}
+        tab={activeTab}
+        onTab={(id) => setActiveTab(id as ProfileTab)}
+        onBack={onBack}
+        testId="app-player-profile"
+      >
+      <div className={isNativeApp ? "space-y-8" : "mt-5 md:mt-6 space-y-8 md:space-y-10"}>
+        {/* In the app, what the website keeps on its banner: the name control and, for admins, the photo. */}
+        {isNativeApp && activeTab === 'overview' && playerInfo?.playerId && (
+          <div className="flex flex-wrap items-center gap-2 empty:hidden">
+            <PreferredNameControl
+              playerId={playerInfo.playerId}
+              currentName={playerInfo.name}
+              relatedPlayerIds={playerMatches.map((m) => m.id)}
+            />
+            {isAdmin && (
+              <>
+                <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoUpload} className="hidden" />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={photoUploading}
+                  className="ch-chip inline-flex items-center gap-1.5 h-8 px-3 text-[13px] font-medium text-[color:var(--ch-text)]"
+                >
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  {photoUploading ? "Uploading…" : playerInfo.photoPath ? "Change photo" : "Add photo"}
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {activeTab === 'overview' && <>
         {playerInfo && (
           <div className="flex flex-wrap items-center gap-2">
@@ -3183,6 +3268,23 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
           </section>
         )}
       </div>
+      </AppProfileFrame>
+
+      {isNativeApp && (
+        <AppPickerSheet
+          open={leagueSheetOpen}
+          onOpenChange={setLeagueSheetOpen}
+          title="Competition"
+          options={[
+            { key: "", label: "All Leagues", selected: selectedLeagueIds.size === 0 },
+            ...filterableLeagues.map((l) => ({ key: l.id, label: l.name, selected: selectedLeagueIds.size === 1 && selectedLeagueIds.has(l.id) })),
+          ]}
+          onPick={(id) => {
+            setLeagueSheetOpen(false);
+            setSelectedLeagueIds(id ? new Set([id]) : new Set());
+          }}
+        />
+      )}
 
       {selectedGameForCard && playerInfo && createPortal(
         // The card, on its own over the page. sa-pro gives it the card's

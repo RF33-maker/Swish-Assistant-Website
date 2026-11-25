@@ -9,7 +9,7 @@ import { EditableDescription } from "@/components/EditableDescription";
 import { useAuth } from "@/hooks/use-auth";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { Helmet } from "react-helmet-async";
-import { gamePath, teamPath, teamSeoDescription, teamSeoTitle } from "@shared/seo";
+import { gamePath, playerPath, teamPath, teamSeoDescription, teamSeoTitle } from "@shared/seo";
 import { clubSlug } from "@shared/teamIdentity";
 import { teamSeasonSummary } from "@shared/recaps";
 import EntityLink from "@/components/EntityLink";
@@ -51,6 +51,7 @@ import { FlatStat, StatBar } from "@/components/FlatStat";
 import { parseMinutesPlayed, playedInGame } from "@/lib/gamesPlayed";
 import FollowButton from "@/components/FollowButton";
 import { isNativeApp } from "@/lib/nativeApp";
+import AppProfileView, { AppPickerChip, AppPickerSheet, AppProfileFrame } from "@/components/app/AppProfileView";
 
 const EMPTY_RECORD_MAXES: RecordMaxes = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
 
@@ -457,6 +458,7 @@ export default function TeamProfile() {
   const [isGameModalOpen, setIsGameModalOpen] = useState(false);
   const [currentLeagueId, setCurrentLeagueId] = useState<string | null>(null);
   const [activeStatsTab, setActiveStatsTab] = useState<'overview' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'accolades'>('overview');
+  const [competitionSheetOpen, setCompetitionSheetOpen] = useState(false);
   const [shotChartRange, setShotChartRange] = useState<string>("season");
   const [playerStatsCategory, setPlayerStatsCategory] = useState<'Traditional' | 'Advanced' | 'Scoring' | 'Misc'>('Traditional');
   const [playerStatsView, setPlayerStatsView] = useState<'Total' | 'Per Game' | 'Per 40'>('Per Game');
@@ -1329,6 +1331,9 @@ export default function TeamProfile() {
   }, [teamName, leagueSlug, selectedLeagueIds.join(",")]);
 
   if (loading) {
+    if (isNativeApp) {
+      return <AppProfileView loading color={null} name="" art={{ kind: "logo", team: "", leagueId: null }} tabs={[]} tab="" onTab={() => {}} />;
+    }
     return (
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
         <SiteHeader />
@@ -1373,6 +1378,21 @@ export default function TeamProfile() {
     oppPpg: scoredGames.length ? scoredGames.reduce((n, g) => n + (g.opponentScore || 0), 0) / scoredGames.length : null,
     topScorer: team.topPlayer ? { name: team.topPlayer.name, ppg: team.topPlayer.avgPoints } : null,
   });
+
+  // The app's banner: the record and the points either way, and the competition
+  // in the top row, which switches between this club's competitions.
+  const oneDecimal = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+  const appStats = [
+    ...(team.wins + team.losses > 0 ? [{ label: "W–L", value: `${team.wins}–${team.losses}` }] : []),
+    ...(scoredGames.length ? [
+      { label: "PPG", value: oneDecimal(scoredGames.reduce((n, g) => n + g.totalPoints, 0) / scoredGames.length) },
+      { label: "Opp PPG", value: oneDecimal(scoredGames.reduce((n, g) => n + (g.opponentScore || 0), 0) / scoredGames.length) },
+    ] : []),
+  ];
+  const appCompetitionName = team.league?.name || pageCompetition?.name || null;
+  const appTopCenter = competitionOptions.length > 1 ? (
+    <AppPickerChip label={appCompetitionName || "Competition"} onClick={() => setCompetitionSheetOpen(true)} />
+  ) : appCompetitionName;
 
   return (
     <>
@@ -1419,10 +1439,10 @@ export default function TeamProfile() {
       </Helmet>
       
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`} style={{ '--ch-accent': readablePrimary.body } as React.CSSProperties}>
-      <SiteHeader />
+      {!isNativeApp && <SiteHeader />}
 
       <main className="max-w-7xl mx-auto px-4 md:px-6 py-5 md:py-7">
-        {team.league && (
+        {!isNativeApp && team.league && (
           <Link
             href={`/competition/${team.league.slug}`}
             className="inline-flex items-center gap-1.5 mb-3 text-[13px] font-medium text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)] transition-colors"
@@ -1431,8 +1451,8 @@ export default function TeamProfile() {
           </Link>
         )}
 
-        {/* Team hero, in the team's colours */}
-        {(() => {
+        {/* Team hero, in the team's colours. The app has its own banner. */}
+        {!isNativeApp && (() => {
           const heroColor = primaryColor || "#f97316";
           const heroText = teamBranding?.textContrast || "#ffffff";
           const onLight = heroText.toLowerCase() === "#000000";
@@ -1552,7 +1572,7 @@ export default function TeamProfile() {
         })()}
 
         {/* Section tabs, as on league and player pages */}
-        <div className="mt-4 md:mt-5 mb-5 md:mb-6 border-b border-[color:var(--ch-border)]">
+        {!isNativeApp && <div className="mt-4 md:mt-5 mb-5 md:mb-6 border-b border-[color:var(--ch-border)]">
           <nav className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide -mx-1" aria-label="Team sections">
             {([
               { key: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -1586,7 +1606,59 @@ export default function TeamProfile() {
               );
             })}
           </nav>
-        </div>
+        </div>}
+
+        <AppProfileFrame
+          app={isNativeApp}
+          color={teamBranding?.primary || null}
+          accent={readablePrimary.body}
+          name={teamDisplayName}
+          stats={appStats}
+          art={{ kind: "logo", team: team.name, leagueId: team.league?.league_id || null, extraLeagueIds: siblingLeagueIds }}
+          topCenter={appTopCenter}
+          share={{ path: `/team/${permanentSlug}`, title: teamDisplayName }}
+          follow={{
+            kind: "team",
+            key: permanentSlug,
+            label: team.name,
+            subtitle: team.league?.name || null,
+            image_url: null,
+            league_id: team.league?.league_id || null,
+            player_ids: [],
+          }}
+          tabs={[
+            { id: 'overview', label: 'Overview' },
+            { id: 'playerStats', label: 'Players' },
+            { id: 'teamStats', label: 'Team stats' },
+            { id: 'shotChart', label: 'Shots' },
+            ...(lineupsSlug ? [{ id: 'lineups', label: 'Lineups' }] : []),
+            { id: 'accolades', label: 'Accolades' },
+          ]}
+          tab={activeStatsTab}
+          onTab={(id) => setActiveStatsTab(id as typeof activeStatsTab)}
+          testId="app-team-profile"
+        >
+        {/* In the app, the links the website's hero carries. */}
+        {isNativeApp && activeStatsTab === 'overview' && (
+          <div className="mb-5 flex flex-wrap items-center gap-2 empty:hidden">
+            {teamInstagramUrl && (
+              <a
+                href={teamInstagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ch-chip inline-flex items-center gap-1.5 h-8 px-3 text-[13px] font-medium text-[color:var(--ch-text)]"
+              >
+                <Instagram className="h-3.5 w-3.5" />
+                Instagram
+              </a>
+            )}
+            <AdminCoachViewLink
+              teamName={team.name}
+              leagueIds={[...selectedLeagueIds, team.league?.league_id, currentLeagueId]}
+              className="ch-chip inline-flex items-center gap-1.5 h-8 px-3 text-[13px] font-medium text-[color:var(--ch-text)]"
+            />
+          </div>
+        )}
 
         {/* Overview Tab */}
         {activeStatsTab === 'overview' && (
@@ -1976,11 +2048,14 @@ export default function TeamProfile() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredPlayerAverages.map((player, index) => (
+                    {filteredPlayerAverages.map((player, index) => {
+                      // A player without a slug still has a page, at name--id.
+                      const playerHref = playerPath({ slug: player.slug, full_name: player.name, id: player.id });
+                      return (
                       <tr
                         key={`${player.id}-${index}`}
-                        className={`group border-b border-[color:var(--ch-border)] transition-colors ${player.slug ? 'cursor-pointer' : ''}`}
-                        onClick={() => { if (player.slug) navigate(`/player/${player.slug}`); }}
+                        className={`group border-b border-[color:var(--ch-border)] transition-colors ${playerHref ? 'cursor-pointer' : ''}`}
+                        onClick={() => { if (playerHref) navigate(playerHref); }}
                       >
                         <td className="py-2 md:py-3 px-2 font-medium text-[color:var(--ch-text)] sticky left-0 bg-[color:var(--ch-bg)] group-hover:bg-[color:var(--ch-surface-2)] transition-colors z-10">
                           <div className="flex items-center gap-2 min-w-0">
@@ -1989,8 +2064,8 @@ export default function TeamProfile() {
                               name={player.name}
                               fallbackClassName="text-[10px] md:text-xs bg-[color:var(--ch-accent-soft)] text-[color:var(--ch-accent)]"
                             />
-                            {player.slug ? (
-                              <Link href={`/player/${encodeURIComponent(player.slug)}`} className="font-medium text-[color:var(--ch-text)] text-xs md:text-sm truncate hover:underline">
+                            {playerHref ? (
+                              <Link href={playerHref} className="font-medium text-[color:var(--ch-text)] text-xs md:text-sm truncate hover:underline">
                                 {player.name}
                               </Link>
                             ) : (
@@ -2027,7 +2102,8 @@ export default function TeamProfile() {
                           );
                         })}
                       </tr>
-                    ))}
+                    );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -2128,7 +2204,22 @@ export default function TeamProfile() {
             )}
           </div>
         )}
+        </AppProfileFrame>
       </main>
+
+      {isNativeApp && (
+        <AppPickerSheet
+          open={competitionSheetOpen}
+          onOpenChange={setCompetitionSheetOpen}
+          title="Competition"
+          options={competitionOptions.map((o) => ({ key: o.slug, label: o.name, detail: o.record || null, selected: o.slug === leagueSlug }))}
+          onPick={(slug) => {
+            setCompetitionSheetOpen(false);
+            // Stay on the permanent page; the competition is a query parameter.
+            if (slug !== leagueSlug) navigate(`/team/${permanentSlug}?competition=${encodeURIComponent(slug)}`);
+          }}
+        />
+      )}
 
       {/* Game Detail Modal */}
       {selectedGameId && (
