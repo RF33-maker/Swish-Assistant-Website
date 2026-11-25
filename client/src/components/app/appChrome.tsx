@@ -18,11 +18,20 @@ export const roundBtn =
 /** A dark logo gets the site's soft light edge, so it still reads on a dark team colour. */
 export const darkLift = "[filter:drop-shadow(0_0_1px_rgba(255,255,255,0.75))_drop-shadow(0_0_7px_rgba(255,255,255,0.32))]";
 
+// How many screens on show want each class: a league page under a game both
+// want the light status bar, and closing the game mustn't take it away.
+const htmlClassUsers = new Map<string, number>();
+
 export function useHtmlClass(name: string) {
   useEffect(() => {
     const root = document.documentElement;
+    htmlClassUsers.set(name, (htmlClassUsers.get(name) ?? 0) + 1);
     root.classList.add(name);
-    return () => root.classList.remove(name);
+    return () => {
+      const left = (htmlClassUsers.get(name) ?? 1) - 1;
+      htmlClassUsers.set(name, left);
+      if (left <= 0) root.classList.remove(name);
+    };
   }, [name]);
 }
 
@@ -48,6 +57,24 @@ export function useCutOutLogo(leagueId: string | null | undefined, team: string,
       .then((url) => { if (live) setArt({ url, done: true }); });
     return () => { live = false; };
   }, [leagueId, team, extra]);
+  return art;
+}
+
+/** Any logo by its address (a league's), with a white backdrop taken out. */
+export function useCutOutImage(src: string | null | undefined): CutOutLogo {
+  const [art, setArt] = useState<CutOutLogo>({ url: null, done: false });
+  useEffect(() => {
+    setArt({ url: null, done: false });
+    if (!src) {
+      setArt({ url: null, done: true });
+      return;
+    }
+    let live = true;
+    void logoWithoutWhiteBackdrop(src)
+      .catch(() => src)
+      .then((url) => { if (live) setArt({ url: url || src, done: true }); });
+    return () => { live = false; };
+  }, [src]);
   return art;
 }
 

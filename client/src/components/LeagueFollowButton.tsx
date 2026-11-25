@@ -1,8 +1,10 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { isNativeApp } from "@/lib/nativeApp";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow, type LeagueOption } from "@/lib/leagueKeys";
 import FollowButton from "@/components/FollowButton";
+import type { NewFollow } from "@/lib/follows";
 
 /**
  * Follow a league from its page, with its follower count. The key is the one
@@ -43,6 +45,15 @@ function useLeagueOption(target: Target) {
       return leagueKeys(comps, brands).options(comps).find((o) => o.key === wanted) ?? null;
     },
   });
+}
+
+/** The follow a league page makes, for the app's round follow button; null for a league with no follow. */
+export function useLeagueFollow(target: Target): NewFollow | null {
+  const { data: option } = useLeagueOption(target);
+  return useMemo<NewFollow | null>(
+    () => option ? { kind: "league", key: option.key, label: option.label, subtitle: null, image_url: option.logoUrl, league_id: option.leagueId, player_ids: [] } : null,
+    [option],
+  );
 }
 
 export default function LeagueFollowButton({ target, tone = "photo", show = "both" }: { target: Target; tone?: "page" | "photo"; show?: "both" | "button" | "count" }) {

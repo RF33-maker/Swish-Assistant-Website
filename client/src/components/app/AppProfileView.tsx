@@ -4,7 +4,7 @@ import { useLocation } from "wouter";
 import { Drawer } from "vaul";
 import { Check, ChevronDown, ChevronLeft } from "lucide-react";
 import { FollowIcon, SendIcon } from "@/components/ui/animated-state-icons";
-import { goBack } from "@/lib/appHistory";
+import { currentEntryId, goBack } from "@/lib/appHistory";
 import { shareLink } from "@/lib/nativeApp";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
@@ -13,7 +13,7 @@ import { ensureContrast } from "@/lib/colorContrast";
 import { useIsDarkLogo } from "@/lib/darkLogo";
 import {
   AppTabRow, BannerLogo, SAFE, bannerBackground, bannerFadeIn, bannerFadeOut, bannerMove,
-  roundBtn, useBannerProgress, useCutOutLogo, useHtmlClass,
+  roundBtn, useBannerProgress, useCutOutImage, useCutOutLogo, useHtmlClass,
 } from "./appChrome";
 
 /**
@@ -46,7 +46,9 @@ export type AppProfileArt =
       roundUrl?: string | null;
       initials: string;
     }
-  | { kind: "logo"; team: string; leagueId: string | null; extraLeagueIds?: string[] };
+  | { kind: "logo"; team: string; leagueId: string | null; extraLeagueIds?: string[] }
+  /** A logo by its address: a league's. */
+  | { kind: "image"; url: string | null };
 
 interface AppProfileViewProps {
   /** The team colour; darkened where needed so white text reads on it. */
@@ -74,6 +76,8 @@ interface AppProfileViewProps {
   loading?: boolean;
   children?: ReactNode;
   testId?: string;
+  /** A league page sits one layer down, so a game or player opened from it is always on top. */
+  layer?: 47 | 48;
 }
 
 // Geometry, in CSS pixels below the status bar.
@@ -93,6 +97,9 @@ const LOGO_PAD = 12;
 const PHOTO_H = E - R - ROW + 8; // the photo stands on the tab row, clear of the buttons
 const CONTENT_H = E - R - ROW - 16; // the name, line and numbers, above the tabs
 const CONTENT_MID = ROW + CONTENT_H / 2;
+
+/** How far down each screen was, by history entry and screen. */
+const placeByEntry = new Map<string, number>();
 
 function RoundFollow({ follow }: { follow: NewFollow }) {
   const { user } = useAuth();
@@ -150,7 +157,7 @@ function useFitName(name: string, width: number, loading: boolean, room: number)
 }
 
 export default function AppProfileView({
-  color, accent, name, eyebrow, meta, stats = [], art, topCenter, share, follow, tabs, tab, onTab, onBack, loading = false, children, testId,
+  color, accent, name, eyebrow, meta, stats = [], art, topCenter, share, follow, tabs, tab, onTab, onBack, loading = false, children, testId, layer = 48,
 }: AppProfileViewProps) {
   const [location, navigate] = useLocation();
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -162,11 +169,14 @@ export default function AppProfileView({
   useHtmlClass("status-bar-light");
   useBannerProgress(scrollerRef, D, setShut);
 
-  const logoArt = useCutOutLogo(
+  const teamLogoArt = useCutOutLogo(
     art.kind === "logo" ? art.leagueId : null,
     art.kind === "logo" ? art.team : "",
     art.kind === "logo" ? art.extraLeagueIds : undefined,
   );
+  const imageArt = useCutOutImage(art.kind === "image" ? art.url : null);
+  const logoArt = art.kind === "image" ? imageArt : teamLogoArt;
+  const hasLogo = art.kind === "logo" || art.kind === "image";
   const logoDark = useIsDarkLogo(logoArt.url);
 
   useLayoutEffect(() => {
@@ -179,6 +189,69 @@ export default function AppProfileView({
     if (scrollerRef.current) ro.observe(scrollerRef.current);
     return () => ro.disconnect();
   }, [name, loading]);
+
+  // A player or game opened from the page shows over it while its sections
+  // step aside (tab is then none of the tabs). Coming back puts you where you were.
+  const lastTop = useRef(0);
+  const isTab = (id: string) => tabs.some((t) => t.id === id);
+  // Where this screen was is also kept against its history entry, so going
+  // back to it after it was swapped out for another page (a team opened from
+  // the league's standings) lands in the same spot, once the page has loaded.
+  const placeKey = useRef(`${currentEntryId() ?? ""}:${testId ?? ""}`).current;
+  const onRealTab = useRef(false);
+  onRealTab.current = !loading && isTab(tab);
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return;
+    const onScroll = () => {
+      lastTop.current = el.scrollTop;
+      if (onRealTab.current) placeByEntry.set(placeKey, el.scrollTop);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, [placeKey]);
+  const restored = useRef(false);
+  useLayoutEffect(() => {
+    const el = scrollerRef.current;
+    if (!el || loading || restored.current) return;
+    restored.current = true;
+    const top = placeByEntry.get(placeKey) ?? 0;
+    if (top <= 0) return;
+    el.scrollTop = top;
+    if (el.scrollTop >= top - 1) return;
+    // Sections still loading: try again as they grow, until a touch or a few seconds pass.
+    const ro = new ResizeObserver(() => {
+      el.scrollTop = top;
+      if (el.scrollTop >= top - 1) stop();
+    });
+    Array.from(el.children).forEach((c) => ro.observe(c));
+    const timer = window.setTimeout(() => stop(), 4000);
+    function stop() {
+      ro.disconnect();
+      window.clearTimeout(timer);
+      el?.removeEventListener("touchstart", stop);
+    }
+    el.addEventListener("touchstart", stop, { passive: true });
+    return stop;
+  }, [loading, placeKey]);
+  const prevTab = useRef(tab);
+  const keptPlace = useRef<{ tab: string; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const was = prevTab.current;
+    prevTab.current = tab;
+    if (was === tab) return;
+    if (isTab(was) && !isTab(tab)) keptPlace.current = { tab: was, top: lastTop.current };
+    else if (keptPlace.current?.tab === tab) {
+      const { top } = keptPlace.current;
+      keptPlace.current = null;
+      const el = scrollerRef.current;
+      if (!el) return;
+      el.scrollTop = top;
+      // Again once anything still loading below has its height.
+      requestAnimationFrame(() => { if (el.scrollTop < top) el.scrollTop = top; });
+    } else keptPlace.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
 
   // A new tab starts at its top; a closed banner stays closed.
   const pickTab = useCallback((id: string) => {
@@ -239,8 +312,8 @@ export default function AppProfileView({
   const screen = (
     <div
       ref={scrollerRef}
-      className="sa-pro fixed inset-0 z-[48] overflow-y-auto overflow-x-hidden overscroll-y-contain [overflow-anchor:none]"
-      style={{ "--p": 0, ...(accent ? { "--ch-accent": accent } : {}) } as CSSProperties}
+      className="sa-pro fixed inset-0 overflow-y-auto overflow-x-hidden overscroll-y-contain [overflow-anchor:none]"
+      style={{ "--p": 0, zIndex: layer, ...(accent ? { "--ch-accent": accent } : {}) } as CSSProperties}
       data-testid={testId}
     >
       <header className="sticky z-20" style={{ top: -D, height: headerHeight }}>
@@ -355,7 +428,7 @@ export default function AppProfileView({
               <>
                 {/* The one line: the small photo or the logo, and the name. */}
                 {smallPhoto}
-                {art.kind === "logo" && (
+                {hasLogo && (
                   <span
                     className="absolute block"
                     style={{
@@ -364,7 +437,7 @@ export default function AppProfileView({
                     }}
                     aria-hidden="true"
                   >
-                    <BannerLogo team={art.team} leagueId={art.leagueId} art={logoArt} dark={logoDark} size={LOGO_BIG} pad={LOGO_PAD} />
+                    <BannerLogo team={art.kind === "logo" ? art.team : ""} leagueId={art.kind === "logo" ? art.leagueId : null} art={logoArt} dark={logoDark} size={LOGO_BIG} pad={LOGO_PAD} />
                   </span>
                 )}
                 <span
