@@ -194,7 +194,7 @@ function QuickView({ item, players, shots, teamName, color, homeTeam, awayTeam, 
  * and where the shot came from. Meant to sit beside (desktop) or inside a
  * sheet over (phones) the game's box score and tabs.
  */
-export function LiveFeedPanel({ items, players, shots, homeTeam, awayTeam, homeColor, awayColor, isLive, leagueId, className = "", inSheet = false }: FeedProps & { className?: string; inSheet?: boolean }) {
+export function LiveFeedPanel({ items, players, shots, homeTeam, awayTeam, homeColor, awayColor, isLive, leagueId, className = "", inSheet = false, flow = false }: FeedProps & { className?: string; inSheet?: boolean; /** Part of the page's own scroll (the app's game screen), not a scroller of its own. */ flow?: boolean }) {
   const [mode, setMode] = useState<"key" | "all">("key");
   const [openId, setOpenId] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -221,7 +221,7 @@ export function LiveFeedPanel({ items, players, shots, homeTeam, awayTeam, homeC
 
   return (
     <div className={`flex min-h-0 flex-col ${className}`} data-testid="live-feed">
-      <div className={`flex items-center justify-between gap-2 border-b border-[color:var(--ch-border)] py-3 pl-4 ${inSheet ? "pr-12" : "pr-4"}`}>
+      <div className={`flex items-center justify-between gap-2 border-b border-[color:var(--ch-border)] py-3 ${flow ? "" : `pl-4 ${inSheet ? "pr-12" : "pr-4"}`}`}>
         <h3 className="ch-eyebrow flex items-center gap-2">
           {isLive && (
             <span className="relative flex h-2 w-2" aria-hidden="true">
@@ -259,7 +259,7 @@ export function LiveFeedPanel({ items, players, shots, homeTeam, awayTeam, homeC
               {fresh} new {fresh === 1 ? "play" : "plays"}
             </button>
           )}
-          <div ref={scrollRef} onScroll={(e) => { if ((e.target as HTMLElement).scrollTop < 40) setFresh(0); }} className="h-full overflow-y-auto" aria-live="polite">
+          <div ref={scrollRef} onScroll={(e) => { if ((e.target as HTMLElement).scrollTop < 40) setFresh(0); }} className={flow ? undefined : "h-full overflow-y-auto"} aria-live="polite">
             {shown.length === 0 ? (
               <p className="p-6 text-center text-sm text-[color:var(--ch-muted)]">No standout plays yet.</p>
             ) : (
@@ -290,11 +290,11 @@ export function LiveFeedPanel({ items, players, shots, homeTeam, awayTeam, homeC
                   return (
                     <li key={itemId(item)} className={entering ? "ch-flow-in" : undefined} style={entering ? flowTint(color) : undefined}>
                       {tappable ? (
-                        <button type="button" onClick={() => setOpenId(item.id)} className="flex w-full gap-3 px-4 py-3 hover:bg-[color:var(--ch-surface-2)] focus-visible:outline-none focus-visible:bg-[color:var(--ch-surface-2)]">
+                        <button type="button" onClick={() => setOpenId(item.id)} className={`flex w-full gap-3 py-3 hover:bg-[color:var(--ch-surface-2)] focus-visible:outline-none focus-visible:bg-[color:var(--ch-surface-2)] ${flow ? "" : "px-4"}`}>
                           {body}
                         </button>
                       ) : (
-                        <div className="flex gap-3 px-4 py-3">{body}</div>
+                        <div className={`flex gap-3 py-3 ${flow ? "" : "px-4"}`}>{body}</div>
                       )}
                     </li>
                   );

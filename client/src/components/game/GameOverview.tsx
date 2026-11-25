@@ -271,7 +271,7 @@ function ForfeitCard({ homeTeam, awayTeam, home, away }: {
 
 /** Everything on the Game tab once a game has stats. */
 export function GameOverviewSections({
-  homeTeam, awayTeam, leagueId, home, away, homePlayers, awayPlayers, events, colors, recap, forfeit = false,
+  homeTeam, awayTeam, leagueId, home, away, homePlayers, awayPlayers, events, colors, recap, forfeit = false, afterScores,
 }: {
   homeTeam: string;
   awayTeam: string;
@@ -286,6 +286,8 @@ export function GameOverviewSections({
   recap?: string[];
   /** team_stats rows tagged source_type 'forfeit': a walkover with no box score. */
   forfeit?: boolean;
+  /** Placed after the quarter-by-quarter and shooting (the app's shot chart). */
+  afterScores?: ReactNode;
 }) {
   if (forfeit) return <ForfeitCard homeTeam={homeTeam} awayTeam={awayTeam} home={home} away={away} />;
   const hasTeamStats = !!home && !!away;
@@ -313,6 +315,8 @@ export function GameOverviewSections({
           </GameSection>
         </div>
       )}
+
+      {afterScores}
 
       {hasTeamStats && (
         <GameSection title="Team comparison">

@@ -86,9 +86,10 @@ export async function shareLink(path: string, title: string): Promise<"shared" |
 }
 
 function syncStatusBar() {
-  // A Following story is always dark, whatever the app's theme.
+  // A Following story is always dark, whatever the app's theme, and a game's
+  // team-colour banner runs up behind the clock (status-bar-light).
   const root = document.documentElement;
-  const dark = root.classList.contains("dark") || root.classList.contains("story-open");
+  const dark = root.classList.contains("dark") || root.classList.contains("story-open") || root.classList.contains("status-bar-light");
   void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
 }
 

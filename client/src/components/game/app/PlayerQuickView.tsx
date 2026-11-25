@@ -1,0 +1,346 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { Drawer } from "vaul";
+import { ChevronRight } from "lucide-react";
+import { TeamLogo } from "@/components/TeamLogo";
+import { useHeadshotUrl } from "@/components/PlayerHeadshot";
+import { getTeamLogoCached } from "@/utils/teamLogoCache";
+import { clubDisplayName } from "@shared/teamIdentity";
+import { heightLabel, nameCase, usePlayerQuickView, type CareerSeason } from "@/lib/playerQuickView";
+
+/**
+ * The app's player quick view: a sheet from the bottom of a game, opened from
+ * the box score or the leaders, that shows who the player is and their line
+ * without leaving the game. Game shows this game's numbers; Career their
+ * averages season by season. "Full profile" goes on to the player's page.
+ */
+
+export interface QuickViewLine {
+  played: boolean;
+  min: string;
+  pts: number;
+  reb: number;
+  oreb: number | null;
+  dreb: number | null;
+  ast: number;
+  stl: number;
+  blk: number;
+  tov: number;
+  pf: number;
+  fgm: number;
+  fga: number;
+  tpm: number;
+  tpa: number;
+  ftm: number;
+  fta: number;
+  pm: number | null;
+}
+
+export interface QuickViewPlayer {
+  playerId: string | null;
+  name: string;
+  first?: string | null;
+  last?: string | null;
+  team: string;
+  side: "home" | "away";
+  shirt?: string | number | null;
+  position?: string | null;
+  line: QuickViewLine;
+}
+
+export interface QuickViewGame {
+  homeTeam: string;
+  awayTeam: string;
+  homeScore: number;
+  awayScore: number;
+  isLive: boolean;
+  date: string;
+  leagueId: string | null;
+}
+
+function splitName(full: string): { first: string; last: string } {
+  const parts = full.trim().split(/\s+/);
+  if (parts.length < 2) return { first: "", last: full.trim() };
+  return { first: parts.slice(0, -1).join(" "), last: parts[parts.length - 1] };
+}
+
+const seasonLabel = (key: string) => key.replace(/^(\d{4})-(\d{2})$/, "$1–$2");
+const avg = (total: number, gp: number) => (gp > 0 ? (total / gp).toFixed(1) : "0.0");
+const pct = (made: number, att: number) => (att > 0 ? `${((made / att) * 100).toFixed(1)}` : "–");
+
+function StatCell({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="min-w-0 py-3">
+      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">{label}</div>
+      <div className="mt-1 ch-num text-[22px] font-semibold leading-none text-[color:var(--ch-text)] whitespace-nowrap">{value}</div>
+      {sub ? <div className="mt-1 ch-num text-[12px] text-[color:var(--ch-text-2)]">{sub}</div> : null}
+    </div>
+  );
+}
+
+function MadeOf({ made, att }: { made: number; att: number }) {
+  return (
+    <>
+      {made}
+      <span className="mx-1 font-sans text-[13px] font-medium text-[color:var(--ch-text-2)]">of</span>
+      {att}
+    </>
+  );
+}
+
+function GameLine({ line }: { line: QuickViewLine }) {
+  if (!line.played) {
+    return <p className="py-8 text-center text-sm text-[color:var(--ch-text-2)]">Hasn't been on the court in this game.</p>;
+  }
+  const shotPct = (m: number, a: number) => (a > 0 ? `${Math.round((m / a) * 100)}%` : null);
+  const cells: Array<{ label: string; value: ReactNode; sub?: ReactNode }> = [
+    { label: "Min", value: line.min },
+    { label: "Pts", value: line.pts },
+    { label: "Reb", value: line.reb },
+    { label: "Ast", value: line.ast },
+    { label: "FG", value: <MadeOf made={line.fgm} att={line.fga} />, sub: shotPct(line.fgm, line.fga) },
+    { label: "3PT", value: <MadeOf made={line.tpm} att={line.tpa} />, sub: shotPct(line.tpm, line.tpa) },
+    { label: "FT", value: <MadeOf made={line.ftm} att={line.fta} />, sub: shotPct(line.ftm, line.fta) },
+    ...(line.pm != null ? [{ label: "+/-", value: line.pm > 0 ? `+${line.pm}` : String(line.pm) }] : []),
+    ...(line.oreb != null ? [{ label: "Off reb", value: line.oreb }] : []),
+    ...(line.dreb != null ? [{ label: "Def reb", value: line.dreb }] : []),
+    { label: "Stl", value: line.stl },
+    { label: "Blk", value: line.blk },
+    { label: "TO", value: line.tov },
+    { label: "Fouls", value: line.pf },
+  ];
+  const rows: typeof cells[] = [];
+  for (let i = 0; i < cells.length; i += 4) rows.push(cells.slice(i, i + 4));
+  return (
+    <div className="divide-y divide-[color:var(--ch-border)]">
+      {rows.map((row, i) => (
+        <div key={i} className="grid grid-cols-4 gap-3">
+          {row.map((c) => <StatCell key={c.label} {...c} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Career({ seasons, loading }: { seasons: CareerSeason[] | null; loading: boolean }) {
+  if (loading && !seasons) {
+    return (
+      <div className="space-y-3 py-4" aria-busy="true">
+        <div className="ch-skel h-16" />
+        <div className="ch-skel h-40" />
+      </div>
+    );
+  }
+  if (!seasons || seasons.length === 0) {
+    return <p className="py-8 text-center text-sm text-[color:var(--ch-text-2)]">No career numbers yet.</p>;
+  }
+  const now = seasons[0];
+  const big = [
+    { label: "Pts", value: avg(now.pts, now.gp) },
+    { label: "Reb", value: avg(now.reb, now.gp) },
+    { label: "Ast", value: avg(now.ast, now.gp) },
+    { label: "FG%", value: pct(now.fgm, now.fga) },
+  ];
+  const cols: Array<[string, (s: CareerSeason) => string | number]> = [
+    ["GP", (s) => s.gp],
+    ["Min", (s) => avg(s.min, s.gp)],
+    ["Pts", (s) => avg(s.pts, s.gp)],
+    ["Reb", (s) => avg(s.reb, s.gp)],
+    ["Ast", (s) => avg(s.ast, s.gp)],
+    ["Stl", (s) => avg(s.stl, s.gp)],
+    ["Blk", (s) => avg(s.blk, s.gp)],
+    ["FG%", (s) => pct(s.fgm, s.fga)],
+  ];
+  return (
+    <div className="pt-4">
+      <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">
+        {seasonLabel(now.key)} season · {now.gp} {now.gp === 1 ? "game" : "games"}
+      </div>
+      <div className="mt-3 grid grid-cols-4 gap-3">
+        {big.map((b) => (
+          <div key={b.label} className="min-w-0">
+            <div className="ch-display text-[30px] font-bold leading-none tabular-nums text-[color:var(--ch-text)]">{b.value}</div>
+            <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">{b.label}</div>
+          </div>
+        ))}
+      </div>
+
+      <h4 className="ch-section-title mt-7 mb-2">Per game</h4>
+      <div className="-mx-5 overflow-x-auto px-5">
+        <table className="w-full min-w-[460px] border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-[color:var(--ch-border-strong)] text-[11px] font-semibold uppercase tracking-[0.06em] text-[color:var(--ch-text-2)]">
+              <th className="sticky left-0 z-10 bg-[color:var(--ch-bg)] py-2 pr-3 text-left font-semibold">Season</th>
+              {cols.map(([label]) => <th key={label} className="px-1.5 py-2 text-right font-semibold">{label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {seasons.map((s) => (
+              <tr key={s.key} className="border-b border-[color:var(--ch-border)] align-top">
+                <td className="sticky left-0 z-10 bg-[color:var(--ch-bg)] py-2.5 pr-3">
+                  <div className="ch-num font-semibold text-[color:var(--ch-text)] whitespace-nowrap">{seasonLabel(s.key)}</div>
+                  {s.teams.length > 0 && (
+                    <div className="mt-0.5 max-w-[8.5rem] text-[11.5px] leading-snug text-[color:var(--ch-text-2)]">{s.teams.join(", ")}</div>
+                  )}
+                </td>
+                {cols.map(([label, get]) => (
+                  <td key={label} className="ch-num px-1.5 py-2.5 text-right text-[color:var(--ch-text)] whitespace-nowrap">{get(s)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function useLogoUrl(teamName: string, leagueId: string | null) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setUrl(null);
+    if (!teamName || !leagueId) return;
+    void getTeamLogoCached({ leagueId, teamName }).then((u) => { if (!cancelled) setUrl(u); });
+    return () => { cancelled = true; };
+  }, [teamName, leagueId]);
+  return url;
+}
+
+export default function PlayerQuickView({
+  player, game, fills, onClose, onOpenProfile,
+}: {
+  player: QuickViewPlayer | null;
+  game: QuickViewGame;
+  /** The teams' colours from the banner; white text reads on them. */
+  fills: { home: string; away: string };
+  onClose: () => void;
+  /** Null when the player has no page to go to. */
+  onOpenProfile: (() => void) | null;
+}) {
+  // Holds the last player while the sheet slides away, so it doesn't empty mid-close.
+  const [shown, setShown] = useState<QuickViewPlayer | null>(player);
+  useEffect(() => { if (player) setShown(player); }, [player]);
+  const [tab, setTab] = useState<"game" | "career">("game");
+  useEffect(() => { if (player) setTab("game"); }, [player?.playerId, player?.name]);
+
+  const { bio, career, careerLoading } = usePlayerQuickView(shown?.playerId ?? null);
+  const photo = useHeadshotUrl(bio?.photoUrl ?? null, "web");
+  const logoUrl = useLogoUrl(shown?.team ?? "", game.leagueId);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  useEffect(() => setPhotoFailed(false), [photo]);
+
+  const p = shown;
+  const teamFill = p?.side === "away" ? fills.away : fills.home;
+  const split = p ? splitName(p.name) : { first: "", last: "" };
+  const first = nameCase(bio?.first || p?.first || split.first);
+  const last = nameCase(bio?.last || p?.last || split.last);
+  const shirt = p?.shirt != null && String(p.shirt).trim() !== "" ? String(p.shirt) : bio?.shirt;
+  const position = bio?.position || p?.position || null;
+  const idLine = [position, shirt ? `#${shirt}` : null, p ? clubDisplayName(p.team) : null].filter(Boolean).join(" · ");
+  const bodyLine = [heightLabel(bio?.heightCm), bio?.age ? `${bio.age} yrs` : null].filter(Boolean).join(" · ");
+  const dateLabel = new Date(game.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const showPhoto = !!photo && !photoFailed;
+
+  return (
+    <Drawer.Root open={!!player} onOpenChange={(open) => { if (!open) onClose(); }} shouldScaleBackground={false}>
+      <Drawer.Portal>
+        <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/55" />
+        <Drawer.Content
+          className="sa-pro fixed inset-x-0 bottom-0 z-[70] flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[26px] outline-none"
+          aria-describedby={undefined}
+          data-testid="player-quick-view"
+        >
+          <Drawer.Title className="sr-only">{p ? `${first} ${last}`.trim() : "Player"}</Drawer.Title>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {/* Header in the team's colour, the photo over their badge on the right. */}
+            <div
+              className="relative min-h-[204px] overflow-hidden text-white"
+              style={{ background: `linear-gradient(125deg, ${teamFill} 0%, ${teamFill} 45%, color-mix(in srgb, ${teamFill} 62%, #000) 100%)` }}
+            >
+              <div className="absolute left-1/2 top-2 h-1.5 w-11 -translate-x-1/2 rounded-full bg-white/45" aria-hidden="true" />
+              {logoUrl && (
+                <div className="absolute -right-14 -top-6 flex h-[232px] w-[232px] items-center justify-center rounded-full bg-white shadow-[0_0_0_6px_rgba(255,255,255,0.18)]" aria-hidden="true">
+                  <img src={logoUrl} alt="" className="h-[66%] w-[66%] object-contain" />
+                </div>
+              )}
+              {showPhoto && (bio?.cutout ? (
+                <img
+                  src={photo!}
+                  alt=""
+                  onError={() => setPhotoFailed(true)}
+                  className="absolute bottom-0 right-1 h-[196px] w-[176px] object-contain object-bottom drop-shadow-[0_10px_18px_rgba(0,0,0,0.35)]"
+                />
+              ) : (
+                <img
+                  src={photo!}
+                  alt=""
+                  onError={() => setPhotoFailed(true)}
+                  className="absolute bottom-5 right-7 h-[128px] w-[128px] rounded-full object-cover object-top ring-4 ring-white"
+                />
+              ))}
+              <div className="relative z-10 flex min-h-[204px] w-[58%] flex-col justify-end px-5 pb-5 pt-9">
+                {first && <div className="text-[17px] font-medium leading-tight text-white/90">{first}</div>}
+                <div className="ch-display break-words text-[34px] font-bold leading-[0.95]">{last}</div>
+                {idLine && <div className="mt-2.5 text-[14px] font-bold leading-snug">{idLine}</div>}
+                {bodyLine && <div className="mt-0.5 text-[14px] leading-snug text-white/80">{bodyLine}</div>}
+              </div>
+            </div>
+
+            {/* This game, both sides. */}
+            <div className="flex items-center justify-between gap-3 border-b border-[color:var(--ch-border)] px-5 py-3.5">
+              <div className="flex items-center gap-2.5">
+                {game.leagueId && <TeamLogo teamName={game.homeTeam} leagueId={game.leagueId} size="sm" />}
+                <span className="ch-score text-[28px] leading-none tabular-nums" style={{ opacity: p?.side === "away" ? 0.6 : 1 }}>{game.homeScore}</span>
+              </div>
+              <div className="text-center leading-tight">
+                {game.isLive ? (
+                  <div className="text-[14px] font-bold text-red-500">Live</div>
+                ) : (
+                  <div className="text-[13px] font-bold uppercase tracking-[0.08em] text-[color:var(--ch-text)]">Final</div>
+                )}
+                <div className="text-[12px] text-[color:var(--ch-text-2)]">{dateLabel}</div>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <span className="ch-score text-[28px] leading-none tabular-nums" style={{ opacity: p?.side === "home" ? 0.6 : 1 }}>{game.awayScore}</span>
+                {game.leagueId && <TeamLogo teamName={game.awayTeam} leagueId={game.leagueId} size="sm" />}
+              </div>
+            </div>
+
+            <div className="px-5">
+              <div className="flex border-b border-[color:var(--ch-border)]" role="tablist">
+                {(["game", "career"] as const).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === t}
+                    onClick={() => setTab(t)}
+                    className={`relative flex-1 py-3 text-[15px] font-semibold transition-colors ${tab === t ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}
+                  >
+                    {t === "game" ? "Game" : "Career"}
+                    {tab === t && <span className="absolute inset-x-6 bottom-[-1px] h-[3px] rounded-full" style={{ background: teamFill }} />}
+                  </button>
+                ))}
+              </div>
+              <div className="pb-5">
+                {p && (tab === "game" ? <GameLine line={p.line} /> : <Career seasons={career} loading={careerLoading} />)}
+              </div>
+            </div>
+          </div>
+
+          {onOpenProfile && (
+            <div className="border-t border-[color:var(--ch-border)] px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[color:var(--ch-text)] py-3 text-[15px] font-semibold text-[color:var(--ch-bg)] active:scale-[0.98] transition-transform"
+              >
+                Full profile <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </Drawer.Content>
+      </Drawer.Portal>
+    </Drawer.Root>
+  );
+}
