@@ -37,7 +37,15 @@ export interface AppProfileStat {
 }
 
 export type AppProfileArt =
-  | { kind: "photo"; url: string | null; focusY?: number | null; initials: string }
+  | {
+      kind: "photo";
+      /** A cut-out headshot, standing on the tabs. */
+      url: string | null;
+      focusY?: number | null;
+      /** With no cut-out, their plain photo goes in a circle; with neither, their initials. */
+      roundUrl?: string | null;
+      initials: string;
+    }
   | { kind: "logo"; team: string; leagueId: string | null; extraLeagueIds?: string[] };
 
 interface AppProfileViewProps {
@@ -199,7 +207,8 @@ export default function AppProfileView({
   const lineCx = Math.max(BACK_EDGE + lineW / 2, Math.min(cx, width - BUTTONS_EDGE - lineW / 2));
   const lineLeft = lineCx - lineW / 2;
 
-  const artW = art.kind === "photo" ? (art.url ? 150 : 104) : LOGO_BIG + 24;
+  const roundUrl = art.kind === "photo" && !art.url ? art.roundUrl ?? null : null;
+  const artW = art.kind === "photo" ? (art.url ? 150 : roundUrl ? 116 : 104) : LOGO_BIG + 24;
   const textW = width - 16 - artW;
   const { ref: nameRef, blockRef } = useFitName(name, textW, loading, CONTENT_H);
 
@@ -219,8 +228,8 @@ export default function AppProfileView({
       style={{ left: lineLeft, top: ROW_Y - SMALL / 2, width: SMALL, height: SMALL, ...bannerFadeIn }}
       aria-hidden="true"
     >
-      {art.url ? (
-        <img src={art.url} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "center 12%" }} />
+      {art.url || roundUrl ? (
+        <img src={(art.url || roundUrl)!} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "center 12%" }} />
       ) : (
         <span className="ch-display flex h-full w-full items-center justify-center text-[12px] font-bold text-white">{art.initials}</span>
       )}
@@ -261,7 +270,16 @@ export default function AppProfileView({
                 />
               </div>
             )}
-            {art.kind === "photo" && !art.url && (
+            {roundUrl && (
+              <div
+                className="pointer-events-none absolute overflow-hidden rounded-full bg-white/15 ring-[3px] ring-white/85 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.6)]"
+                style={{ right: 16, width: 96, height: 96, top: `calc(${SAFE} + ${CONTENT_MID - 48}px)`, ...fadeAway }}
+                aria-hidden="true"
+              >
+                <img src={roundUrl} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "center 20%" }} />
+              </div>
+            )}
+            {art.kind === "photo" && !art.url && !roundUrl && (
               <div
                 className="pointer-events-none absolute flex items-center justify-center rounded-full bg-white/15 ring-1 ring-inset ring-white/30"
                 style={{ right: 16, width: 84, height: 84, top: `calc(${SAFE} + ${CONTENT_MID - 42}px)`, ...fadeAway }}

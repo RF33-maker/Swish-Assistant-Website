@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { TeamLogo } from "@/components/TeamLogo";
 import { useHeadshotUrl } from "@/components/PlayerHeadshot";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
@@ -13,6 +13,9 @@ import { heightLabel, nameCase, usePlayerQuickView, type CareerSeason } from "@/
  * without leaving the game. Game shows this game's numbers; Career their
  * averages season by season. Before the game there is no line yet, so it
  * opens on Career alone. "Full profile" goes on to the player's page.
+ *
+ * The Stats tab opens it too, with no game: the first tab is then the
+ * player's averages in the competition the table shows.
  */
 
 export interface QuickViewLine {
@@ -47,6 +50,22 @@ export interface QuickViewPlayer {
   position?: string | null;
   /** Null before the game: the sheet shows their career only. */
   line: QuickViewLine | null;
+  /** From the Stats tab: their numbers in the competition on show. */
+  summary?: QuickViewSummary | null;
+}
+
+/** A player's totals in one competition, as the Stats tab adds them up. */
+export interface QuickViewSummary {
+  /** The tab's name: "Regular Season", "Trophy", "15U". */
+  label: string;
+  /** "NBL Division 1 2026-27 · Regular Season" */
+  heading: string;
+  /** The competition's ids, for the team's logo. */
+  leagueIds: string[];
+  gp: number;
+  /** Minutes on court, summed. */
+  min: number;
+  sums: Record<"pts" | "reb" | "oreb" | "dreb" | "ast" | "stl" | "blk" | "tov" | "pf" | "fgm" | "fga" | "tpm" | "tpa" | "ftm" | "fta" | "pm", number>;
 }
 
 export interface QuickViewGame {
@@ -198,38 +217,98 @@ function Career({ seasons, loading }: { seasons: CareerSeason[] | null; loading:
   );
 }
 
-function useLogoUrl(teamName: string, leagueId: string | null) {
+/** Their averages in the competition the Stats tab is showing. */
+function Summary({ summary }: { summary: QuickViewSummary }) {
+  const { gp, sums } = summary;
+  const per = (v: number) => avg(v, gp);
+  const shotPct = (m: number, a: number) => (a > 0 ? `${((m / a) * 100).toFixed(1)}%` : "–");
+  const pm = gp > 0 ? sums.pm / gp : 0;
+  const big: Array<{ label: string; value: string; sub?: string }> = [
+    { label: "Pts", value: per(sums.pts) },
+    { label: "Reb", value: per(sums.reb) },
+    { label: "Ast", value: per(sums.ast) },
+    { label: "FG%", value: pct(sums.fgm, sums.fga), sub: sums.fga > 0 ? `${per(sums.fgm)} of ${per(sums.fga)}` : undefined },
+  ];
+  const cells: Array<{ label: string; value: ReactNode; sub?: ReactNode }> = [
+    { label: "Min", value: per(summary.min) },
+    { label: "3PT", value: shotPct(sums.tpm, sums.tpa), sub: sums.tpa > 0 ? `${per(sums.tpm)} of ${per(sums.tpa)}` : null },
+    { label: "FT", value: shotPct(sums.ftm, sums.fta), sub: sums.fta > 0 ? `${per(sums.ftm)} of ${per(sums.fta)}` : null },
+    { label: "+/-", value: pm > 0 ? `+${pm.toFixed(1)}` : pm.toFixed(1) },
+    { label: "Off reb", value: per(sums.oreb) },
+    { label: "Def reb", value: per(sums.dreb) },
+    { label: "Stl", value: per(sums.stl) },
+    { label: "Blk", value: per(sums.blk) },
+    { label: "TO", value: per(sums.tov) },
+    { label: "Fouls", value: per(sums.pf) },
+  ];
+  const rows: typeof cells[] = [];
+  for (let i = 0; i < cells.length; i += 4) rows.push(cells.slice(i, i + 4));
+  return (
+    <div className="pt-4">
+      <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">
+        {summary.heading} · {gp} {gp === 1 ? "game" : "games"}
+      </div>
+      <div className="mt-3 grid grid-cols-4 gap-3">
+        {big.map((b) => (
+          <div key={b.label} className="min-w-0">
+            <div className="ch-display text-[30px] font-bold leading-none tabular-nums text-[color:var(--ch-text)]">{b.value}</div>
+            <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">{b.label}</div>
+            {b.sub && <div className="mt-0.5 ch-num text-[12px] text-[color:var(--ch-text-2)] whitespace-nowrap">{b.sub}</div>}
+          </div>
+        ))}
+      </div>
+      <h4 className="ch-section-title mt-7 mb-0">Per game</h4>
+      <div className="divide-y divide-[color:var(--ch-border)]">
+        {rows.map((row, i) => (
+          <div key={i} className="grid grid-cols-4 gap-3">
+            {row.map((c) => <StatCell key={c.label} {...c} />)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function useLogoUrl(teamName: string, leagueIds: string[]) {
   const [url, setUrl] = useState<string | null>(null);
+  const key = leagueIds.join(",");
   useEffect(() => {
     let cancelled = false;
     setUrl(null);
+    const [leagueId, ...extra] = key ? key.split(",") : [];
     if (!teamName || !leagueId) return;
-    void getTeamLogoCached({ leagueId, teamName }).then((u) => { if (!cancelled) setUrl(u); });
+    void getTeamLogoCached({ leagueId, teamName, extraLeagueIds: extra.length ? extra : undefined }).then((u) => { if (!cancelled) setUrl(u); });
     return () => { cancelled = true; };
-  }, [teamName, leagueId]);
+  }, [teamName, key]);
   return url;
 }
 
+type QuickTab = "game" | "summary" | "career";
+const firstTab = (p: QuickViewPlayer | null): QuickTab => (p?.line ? "game" : p?.summary ? "summary" : "career");
+
 export default function PlayerQuickView({
-  player, game, fills, onClose, onOpenProfile,
+  player, game, fills, onClose, onOpenProfile, backLabel,
 }: {
   player: QuickViewPlayer | null;
-  game: QuickViewGame;
+  /** The game it opened from; null from the Stats tab, where the player carries a summary instead. */
+  game: QuickViewGame | null;
   /** The teams' colours from the banner; white text reads on them. */
   fills: { home: string; away: string };
   onClose: () => void;
   /** Null when the player has no page to go to. */
   onOpenProfile: (() => void) | null;
+  /** A second button beside "Full profile" that just closes the sheet: "Back to stats". */
+  backLabel?: string;
 }) {
   // Holds the last player while the sheet slides away, so it doesn't empty mid-close.
   const [shown, setShown] = useState<QuickViewPlayer | null>(player);
   useEffect(() => { if (player) setShown(player); }, [player]);
-  const [tab, setTab] = useState<"game" | "career">(player?.line ? "game" : "career");
-  useEffect(() => { if (player) setTab(player.line ? "game" : "career"); }, [player?.playerId, player?.name, player?.line]);
+  const [tab, setTab] = useState<QuickTab>(firstTab(player));
+  useEffect(() => { if (player) setTab(firstTab(player)); }, [player?.playerId, player?.name, player?.line, player?.summary]);
 
   const { bio, career, careerLoading } = usePlayerQuickView(shown?.playerId ?? null);
   const photo = useHeadshotUrl(bio?.photoUrl ?? null, "web");
-  const logoUrl = useLogoUrl(shown?.team ?? "", game.leagueId);
+  const logoUrl = useLogoUrl(shown?.team ?? "", game?.leagueId ? [game.leagueId] : shown?.summary?.leagueIds ?? []);
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => setPhotoFailed(false), [photo]);
 
@@ -242,9 +321,16 @@ export default function PlayerQuickView({
   const position = bio?.position || p?.position || null;
   const idLine = [position, shirt ? `#${shirt}` : null, p ? clubDisplayName(p.team) : null].filter(Boolean).join(" · ");
   const bodyLine = [heightLabel(bio?.heightCm), bio?.age ? `${bio.age} yrs` : null].filter(Boolean).join(" · ");
-  const dateLabel = new Date(game.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  const tipLabel = `${new Date(game.date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })} · ${new Date(game.date).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`;
-  const hasLine = !!p?.line;
+  const gameDate = game ? new Date(game.date) : null;
+  const dateLabel = gameDate ? gameDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "";
+  const tipLabel = gameDate
+    ? `${gameDate.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })} · ${gameDate.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" })}`
+    : "";
+  // The tabs: this game or this competition first, when there is one, then Career.
+  const tabs: Array<{ id: QuickTab; label: string }> = [
+    ...(p?.line ? [{ id: "game" as const, label: "Game" }] : p?.summary ? [{ id: "summary" as const, label: p.summary.label }] : []),
+    { id: "career", label: "Career" },
+  ];
   const showPhoto = !!photo && !photoFailed;
 
   return (
@@ -293,7 +379,7 @@ export default function PlayerQuickView({
             </div>
 
             {/* This game, both sides: the score, or when it tips off. */}
-            {game.upcoming ? (
+            {!game ? null : game.upcoming ? (
               <div className="flex items-center justify-between gap-3 border-b border-[color:var(--ch-border)] px-5 py-3.5">
                 {game.leagueId && <TeamLogo teamName={game.homeTeam} leagueId={game.leagueId} size="sm" />}
                 <div className="text-center leading-tight">
@@ -325,36 +411,51 @@ export default function PlayerQuickView({
 
             <div className="px-5">
               {/* Before tip-off there is no game line, so nothing to switch between. */}
-              {hasLine && <div className="flex border-b border-[color:var(--ch-border)]" role="tablist">
-                {(["game", "career"] as const).map((t) => (
+              {tabs.length > 1 && <div className="flex border-b border-[color:var(--ch-border)]" role="tablist">
+                {tabs.map((t) => (
                   <button
-                    key={t}
+                    key={t.id}
                     type="button"
                     role="tab"
-                    aria-selected={tab === t}
-                    onClick={() => setTab(t)}
-                    className={`relative flex-1 py-3 text-[15px] font-semibold transition-colors ${tab === t ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}
+                    aria-selected={tab === t.id}
+                    onClick={() => setTab(t.id)}
+                    className={`relative flex-1 py-3 text-[15px] font-semibold transition-colors ${tab === t.id ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}
                   >
-                    {t === "game" ? "Game" : "Career"}
-                    {tab === t && <span className="absolute inset-x-6 bottom-[-1px] h-[3px] rounded-full" style={{ background: teamFill }} />}
+                    {t.label}
+                    {tab === t.id && <span className="absolute inset-x-6 bottom-[-1px] h-[3px] rounded-full bg-[color:var(--ch-text)]" />}
                   </button>
                 ))}
               </div>}
-              <div className={hasLine ? "pb-5" : "pt-1 pb-5"}>
-                {p && (tab === "game" && p.line ? <GameLine line={p.line} /> : <Career seasons={career} loading={careerLoading} />)}
+              <div className={tabs.length > 1 ? "pb-5" : "pt-1 pb-5"}>
+                {p && (tab === "game" && p.line
+                  ? <GameLine line={p.line} />
+                  : tab === "summary" && p.summary
+                    ? <Summary summary={p.summary} />
+                    : <Career seasons={career} loading={careerLoading} />)}
               </div>
             </div>
           </div>
 
-          {onOpenProfile && (
-            <div className="border-t border-[color:var(--ch-border)] px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-              <button
-                type="button"
-                onClick={onOpenProfile}
-                className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[color:var(--ch-text)] py-3 text-[15px] font-semibold text-[color:var(--ch-bg)] active:scale-[0.98] transition-transform"
-              >
-                Full profile <ChevronRight className="h-4 w-4" aria-hidden="true" />
-              </button>
+          {(onOpenProfile || backLabel) && (
+            <div className="flex gap-2.5 border-t border-[color:var(--ch-border)] px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              {backLabel && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="flex flex-1 items-center justify-center gap-1 rounded-full py-3 text-[15px] font-semibold text-[color:var(--ch-text)] ring-1 ring-inset ring-[color:var(--ch-border-strong)] active:scale-[0.98] transition-transform"
+                >
+                  <ChevronLeft className="h-4 w-4" aria-hidden="true" /> {backLabel}
+                </button>
+              )}
+              {onOpenProfile && (
+                <button
+                  type="button"
+                  onClick={onOpenProfile}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[color:var(--ch-text)] py-3 text-[15px] font-semibold text-[color:var(--ch-bg)] active:scale-[0.98] transition-transform"
+                >
+                  Full profile <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
           )}
         </Drawer.Content>

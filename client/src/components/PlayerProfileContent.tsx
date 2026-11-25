@@ -1918,6 +1918,13 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
     }
     return playerPhotoUrl;
   }, [playerInfo?.sharePhotoPath, playerPhotoUrl, photoCacheBuster]);
+  // The app's banner wants a cut-out; without one it shows their plain photo in a circle.
+  const appRoundPhotoUrl = useHeadshotUrl(
+    isNativeApp && !playerInfo?.photoPath && playerInfo?.sharePhotoPath
+      ? getPlayerPhotoUrlCached(playerInfo.sharePhotoPath, photoCacheBuster || undefined)
+      : null,
+    "web",
+  );
 
   // What the downloadable cards say about the player; they are drawn in the club's colour.
   const sharePlayer = {
@@ -2573,7 +2580,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
           </Link>
         ) : (playerInfo?.team || null)}
         stats={appStats}
-        art={{ kind: "photo", url: playerPhotoUrl, focusY: playerInfo?.photoFocusY ?? null, initials: appInitials }}
+        art={{ kind: "photo", url: playerPhotoUrl, focusY: playerInfo?.photoFocusY ?? null, roundUrl: appRoundPhotoUrl, initials: appInitials }}
         topCenter={appTopCenter}
         share={playerInfo ? { path: appSharePath, title: playerInfo.name } : null}
         follow={playerInfo?.playerId ? {

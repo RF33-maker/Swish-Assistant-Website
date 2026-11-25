@@ -1,10 +1,14 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useLocation, useSearch } from "wouter";
 import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, Star, Trophy } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TeamLogo } from "@/components/TeamLogo";
+import PlayerQuickView, { type QuickViewPlayer } from "@/components/game/app/PlayerQuickView";
+import { useTeamBranding } from "@/hooks/useTeamBranding";
+import { ensureContrast } from "@/lib/colorContrast";
+import { extractTeamColors } from "@/lib/colorExtractor";
 import { useAuth } from "@/hooks/use-auth";
 import { useFollows } from "@/lib/follows";
 import { useMyGames } from "@/lib/myGames";
@@ -427,6 +431,7 @@ export default function StatsPage() {
         {competition && view === "players" && (
           <PlayersTable
             competition={competition}
+            heading={`${league!.label} ${season!.key} · ${competition.label}`}
             mode={mode}
             sortCol={sortCol}
             ascending={ascending}
@@ -562,8 +567,10 @@ function NumberCells({ line, cols, sortCol, mode }: { line: StatLine; cols: Col[
   );
 }
 
-function PlayersTable({ competition, mode, sortCol, ascending, page, showAll, team, moreFilters, onMoreFilters, isMyTeam, followedPlayerIds, go }: {
+function PlayersTable({ competition, heading, mode, sortCol, ascending, page, showAll, team, moreFilters, onMoreFilters, isMyTeam, followedPlayerIds, go }: {
   competition: StatsCompetition;
+  /** "NBL Division 1 2026-27 · Regular Season", for the player sheet. */
+  heading: string;
   mode: Mode;
   sortCol: Col;
   ascending: boolean;
@@ -577,6 +584,8 @@ function PlayersTable({ competition, mode, sortCol, ascending, page, showAll, te
   go: Go;
 }) {
   const { data: lines, isLoading, isError } = usePlayerLines(competition);
+  // In the app a player's row opens the quick view over the table.
+  const [quick, setQuick] = useState<StatLine | null>(null);
 
   const teams = useMemo(() => {
     const byClub = new Map<string, string>();
@@ -602,6 +611,23 @@ function PlayersTable({ competition, mode, sortCol, ascending, page, showAll, te
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pages);
   const shown = rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+
+  // In the app, look up the page's team colours ahead of a tap (they're kept
+  // once found), so a player's sheet opens in their team's colour.
+  const shownTeams = isNativeApp ? Array.from(new Set(shown.map((l) => l.team).filter(Boolean))).join("|") : "";
+  const leagueKey = competition.leagueIds.join(",");
+  useEffect(() => {
+    if (!shownTeams || !leagueKey) return;
+    const [leagueId, ...extra] = leagueKey.split(",");
+    let live = true;
+    const timer = window.setTimeout(async () => {
+      for (const team of shownTeams.split("|")) {
+        if (!live) return;
+        await extractTeamColors(team, leagueId, extra.length ? extra : undefined).catch(() => null);
+      }
+    }, 600);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [shownTeams, leagueKey]);
 
   if (isLoading) return <SkeletonRows />;
   if (isError) return <Empty title="Stats couldn't load" detail="Check your connection and try again." />;
@@ -643,13 +669,15 @@ function PlayersTable({ competition, mode, sortCol, ascending, page, showAll, te
                 const href = playerPath({ slug: l.slug, id: l.id, name: l.name });
                 const starred = (!!l.id && followedPlayerIds.has(l.id)) || isMyTeam(l.team);
                 return (
-                  <tr key={l.key}>
+                  <tr key={l.key} onClick={isNativeApp ? () => setQuick(l) : undefined}>
                     <td className={`${stickyCell} border-b border-b-[color:var(--ch-border)] py-2 pl-4 pr-2`}>
                       <div className="flex w-[150px] items-start gap-2">
                         <span className="w-6 shrink-0 pt-px text-right text-[12px] text-[color:var(--ch-muted)]">{(current - 1) * PAGE_SIZE + i + 1}</span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start gap-1">
-                            {href ? (
+                            {isNativeApp ? (
+                              <button type="button" className="break-words text-left font-semibold leading-tight text-[color:var(--ch-text)]">{l.name}</button>
+                            ) : href ? (
                               <Link href={href} className="break-words font-semibold leading-tight text-[color:var(--ch-text)]">{l.name}</Link>
                             ) : (
                               <span className="break-words font-semibold leading-tight text-[color:var(--ch-text)]">{l.name}</span>
@@ -670,7 +698,56 @@ function PlayersTable({ competition, mode, sortCol, ascending, page, showAll, te
       )}
 
       {pages > 1 && <Pager page={current} pages={pages} rows={rows.length} onPage={(p) => { go({ page: String(p) }); window.scrollTo(0, 0); }} />}
+
+      {isNativeApp && <StatsQuickView line={quick} competition={competition} heading={heading} onClose={() => setQuick(null)} />}
     </div>
+  );
+}
+
+/**
+ * The player sheet over the Stats tab: their headshot, their numbers in this
+ * competition and their career. "Back to stats" closes it on the same table;
+ * "Full profile" goes on to their page.
+ */
+function StatsQuickView({ line, competition, heading, onClose }: {
+  line: StatLine | null;
+  competition: StatsCompetition;
+  heading: string;
+  onClose: () => void;
+}) {
+  const [, navigate] = useLocation();
+  // Held while the sheet slides away, so its colour doesn't drop mid-close.
+  const [held, setHeld] = useState<StatLine | null>(line);
+  useEffect(() => { if (line) setHeld(line); }, [line]);
+
+  const [leagueId, ...extraLeagueIds] = competition.leagueIds;
+  const brand = useTeamBranding({
+    teamName: held?.team ?? "",
+    leagueId: leagueId ?? "",
+    extraLeagueIds: extraLeagueIds.length ? extraLeagueIds : undefined,
+    enabled: !!held?.team && !!leagueId,
+  });
+  const fill = ensureContrast(brand.colors?.primary || "#334155", "#ffffff", 3);
+
+  const player = useMemo<QuickViewPlayer | null>(() => line ? {
+    playerId: line.id,
+    name: line.name,
+    team: line.team,
+    side: "home",
+    line: null,
+    summary: { label: competition.label, heading, leagueIds: competition.leagueIds, gp: line.gp, min: line.min, sums: line.sums },
+  } : null, [line, competition, heading]);
+
+  const href = held ? playerPath({ slug: held.slug, id: held.id, name: held.name }) : null;
+  return (
+    <PlayerQuickView
+      player={player}
+      game={null}
+      fills={{ home: fill, away: fill }}
+      onClose={onClose}
+      backLabel="Back to stats"
+      onOpenProfile={href ? () => { onClose(); window.setTimeout(() => navigate(href), 260); } : null}
+    />
   );
 }
 
