@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { TeamLogo } from "@/components/TeamLogo";
 import type { ShotData } from "@/components/ShotChart";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
+import { logoWithoutWhiteBackdrop } from "@/lib/logoKnockout";
 import { normalizeHex } from "@/lib/colorContrast";
 import {
   BASKET_CY, BB_HALF, BB_Y, CORNER_END_Y, CORNER_LINE_X_L, FT_RADIUS, PAINT_BOT, PAINT_W, RA_R, RIM_R, TP_R,
@@ -79,7 +80,10 @@ export default function BrandedCourt({
     let cancelled = false;
     setLogoUrl(null);
     if (!homeTeam || !leagueId) return;
-    void getTeamLogoCached({ leagueId, teamName: homeTeam }).then((u) => { if (!cancelled) setLogoUrl(u); });
+    // On the floor a logo's white backdrop would show as a white patch, so it's taken out.
+    void getTeamLogoCached({ leagueId, teamName: homeTeam })
+      .then((u) => (u ? logoWithoutWhiteBackdrop(u) : null))
+      .then((u) => { if (!cancelled) setLogoUrl(u); });
     return () => { cancelled = true; };
   }, [homeTeam, leagueId]);
 
