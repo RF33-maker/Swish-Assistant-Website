@@ -14,6 +14,9 @@ import { parseScheduleTime } from "@/lib/scheduleTime";
 import { useIsFollowing } from "@/lib/follows";
 import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { gamePath, teamPath } from "@shared/seo";
+import { getTeamLogoCached } from "@/utils/teamLogoCache";
+import { logoWithoutWhiteBackdrop } from "@/lib/logoKnockout";
+import { useIsDarkLogo } from "@/lib/darkLogo";
 
 /**
  * The app's game screen. The teams' colours fill the top of the screen, up
@@ -72,12 +75,31 @@ const ROW = 48; // the button row along the top
 const ROW_Y = 24; // the middle of that row
 
 const BIG_LOGO = 60;
-const SMALL_LOGO = 26;
+const LOGO_PAD = 9; // the white disc round the logo when open
+const SMALL_LOGO = 30; // shut, the logo itself, no disc
 const SMALL_SCORE = 28;
 const MID_Y = 90; // the middle of the logos and scores when open
 const GAP_OPEN = 40; // each score's inner edge from the middle when open
 const GAP_SHUT = 36;
 const TIP_SHUT = 48; // half the width of the tip-off time in the one-line banner
+const BACK_EDGE = 54 + 6; // the one line stays clear of the back button…
+const BUTTONS_EDGE = 94 + 6; // …and the share and follow buttons on the right
+
+/** A team's logo with any white backdrop taken out, for drawing straight on the team colour. */
+function useCutOutLogo(leagueId: string | null, team: string) {
+  const [art, setArt] = useState<{ url: string | null; done: boolean }>({ url: null, done: false });
+  useEffect(() => {
+    setArt({ url: null, done: false });
+    if (!leagueId || !team) return;
+    let live = true;
+    void getTeamLogoCached({ leagueId, teamName: team })
+      .then((u) => (u ? logoWithoutWhiteBackdrop(u) : null))
+      .catch(() => null)
+      .then((url) => { if (live) setArt({ url, done: true }); });
+    return () => { live = false; };
+  }, [leagueId, team]);
+  return art;
+}
 
 const SAFE = "env(safe-area-inset-top)";
 
@@ -241,6 +263,10 @@ export default function AppGameView({
   const [scoreW, setScoreW] = useState({ home: 60, away: 60 });
   const [sharing, setSharing] = useState(false);
   const [followOpen, setFollowOpen] = useState(false);
+  const homeArt = useCutOutLogo(leagueId, homeTeam);
+  const awayArt = useCutOutLogo(leagueId, awayTeam);
+  const homeArtDark = useIsDarkLogo(homeArt.url);
+  const awayArtDark = useIsDarkLogo(awayArt.url);
   useHtmlClass("status-bar-light");
 
   const homeShown = useCountUp(homeScore ?? 0).shown;
@@ -306,13 +332,16 @@ export default function AppGameView({
 
   // ── Layout: where each piece sits open, and where it goes when shut ──────────
   const cx = width / 2;
-  // One line sits between the back button and the two on the right.
-  const lineCx = (54 + (width - 94)) / 2;
+  const upcoming = state === "upcoming";
+  // The one line is centred on the screen. Only when wide scores would reach a
+  // button does it slide over, just far enough to clear it.
+  const lineHalf = (side: "home" | "away") =>
+    (upcoming ? TIP_SHUT + 6 : GAP_SHUT + scoreW[side] * shrink + 8) + SMALL_LOGO;
+  const lineCx = Math.max(BACK_EDGE + lineHalf("home"), Math.min(cx, width - BUTTONS_EDGE - lineHalf("away")));
   // Open logos sit at the sides, pulled outward when a wide score would reach them.
   const edge = BIG_LOGO / 2 + 14;
   const homeLogoOpen = { x: Math.max(edge, Math.min(width * 0.15, cx - GAP_OPEN - scoreW.home - 10 - BIG_LOGO / 2)), y: MID_Y };
   const awayLogoOpen = { x: Math.min(width - edge, Math.max(width * 0.85, cx + GAP_OPEN + scoreW.away + 10 + BIG_LOGO / 2)), y: MID_Y };
-  const upcoming = state === "upcoming";
   const homeLogoShut = upcoming
     ? { x: lineCx - TIP_SHUT - 6 - SMALL_LOGO / 2, y: ROW_Y }
     : { x: lineCx - GAP_SHUT - scoreW.home * shrink - 8 - SMALL_LOGO / 2, y: ROW_Y };
@@ -337,9 +366,28 @@ export default function AppGameView({
     `linear-gradient(100deg, ${colors.homeFill} 0%, ${colors.homeFill} 22%, ${colors.awayFill} 78%, ${colors.awayFill} 100%)`,
   ].join(", ");
 
-  const logo = (team: string) => (
-    <span className="flex h-full w-full items-center justify-center rounded-full bg-white p-[9px] shadow-[0_10px_24px_-10px_rgba(0,0,0,0.6)]">
-      {leagueId && team ? <TeamLogo teamName={team} leagueId={leagueId} size="md" className="!h-full !w-full" /> : null}
+  // Open, the logo sits in a white disc. Shutting, the disc fades away and the
+  // logo grows to fill its spot, straight on the team colour.
+  const logoGrow = BIG_LOGO / (BIG_LOGO - 2 * LOGO_PAD) - 1;
+  // A dark logo gets the site's soft light edge, so it still reads on a dark team colour.
+  const darkLift = "[filter:drop-shadow(0_0_1px_rgba(255,255,255,0.75))_drop-shadow(0_0_7px_rgba(255,255,255,0.32))]";
+  const logo = (team: string, art: { url: string | null; done: boolean }, dark: boolean) => (
+    <span className="relative flex h-full w-full items-center justify-center">
+      <span
+        className="absolute inset-0 rounded-full bg-white shadow-[0_10px_24px_-10px_rgba(0,0,0,0.6)]"
+        style={{ opacity: "calc(1 - var(--p) * 1.8)" as unknown as number }}
+        aria-hidden="true"
+      />
+      <span
+        className="relative flex h-full w-full items-center justify-center"
+        style={{ padding: LOGO_PAD, transform: `scale(calc(1 + var(--p) * ${logoGrow.toFixed(4)}))` }}
+      >
+        {art.url ? (
+          <img src={art.url} alt="" draggable={false} className={`max-h-full max-w-full object-contain ${dark ? darkLift : ""}`} />
+        ) : art.done && leagueId && team ? (
+          <TeamLogo teamName={team} leagueId={leagueId} size="md" className="!h-full !w-full" />
+        ) : null}
+      </span>
     </span>
   );
   const teamLink = (team: string, body: ReactNode, className: string, style: CSSProperties) => {
@@ -406,11 +454,11 @@ export default function AppGameView({
             {!loading && (
               <>
                 {/* Logos: big at the sides, then small beside the scores. */}
-                {teamLink(homeTeam, logo(homeTeam), "absolute block", {
+                {teamLink(homeTeam, logo(homeTeam, homeArt, homeArtDark), "absolute block", {
                   left: homeLogoOpen.x - BIG_LOGO / 2, top: homeLogoOpen.y - BIG_LOGO / 2, width: BIG_LOGO, height: BIG_LOGO,
                   ...move(homeLogoShut.x - homeLogoOpen.x, homeLogoShut.y - homeLogoOpen.y, logoScale),
                 })}
-                {teamLink(awayTeam, logo(awayTeam), "absolute block", {
+                {teamLink(awayTeam, logo(awayTeam, awayArt, awayArtDark), "absolute block", {
                   left: awayLogoOpen.x - BIG_LOGO / 2, top: awayLogoOpen.y - BIG_LOGO / 2, width: BIG_LOGO, height: BIG_LOGO,
                   ...move(awayLogoShut.x - awayLogoOpen.x, awayLogoShut.y - awayLogoOpen.y, logoScale),
                 })}

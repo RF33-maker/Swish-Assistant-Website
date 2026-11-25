@@ -3,7 +3,8 @@
  * floor (the app's branded court). White joined to the image's outside edge
  * goes clear: a white square, or the white sticker outline round a badge.
  * White inside the artwork stays, such as letter fills or a ball's panels.
- * No colour is changed. If the image can't be read, the original URL comes back.
+ * No colour is changed. If the image can't be read, or the logo itself is white
+ * (nothing would be left), the original URL comes back.
  */
 
 /** Every channel at least this counts as background white. */
@@ -86,6 +87,10 @@ async function knockout(url: string): Promise<string> {
     if (i < w * (h - 1)) push(i + w);
   }
   if (!cleared) return url;
+  // A white logo on a clear background would be wiped out entirely: keep it as it was.
+  let kept = 0;
+  for (let i = 0; i < w * h; i++) if (px[i * 4 + 3] >= 16) kept++;
+  if (kept < w * h * 0.03) return url;
 
   // Soften the light fringe left round the artwork so no white halo shows.
   for (let i = 0; i < w * h; i++) {
