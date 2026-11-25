@@ -15,6 +15,7 @@ import { parseScheduleTime } from "@/lib/scheduleTime";
 import { aggregateTeamStats } from "@/lib/teamStatsAggregate";
 import { playerPath, teamPath } from "@shared/seo";
 import EntityLink from "@/components/EntityLink";
+import { isSameTeam } from "@shared/teamIdentity";
 
 export type PreviewGame = {
   league_id: string;
@@ -212,7 +213,7 @@ export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderC
     enabled: !!game.league_id && !!game.hometeam && !!game.awayteam,
   });
 
-  const { data: leaders = { home: [], away: [] } } = useQuery({
+  const { data: leaderPool = { home: [], away: [] } } = useQuery({
     queryKey: ["upcoming-leaders", context?.leagueId, context?.homeId, context?.awayId, leaderCount],
     queryFn: async () => {
       const contextTeamIds = [context?.homeId, context?.awayId].filter(Boolean) as string[];
@@ -235,8 +236,9 @@ export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderC
         totals.set(key, item);
       });
       const sorted = Array.from(totals.values()).sort((a, b) => b.points / b.games - a.points / a.games);
-      const home = sorted.filter((p) => p.team === context?.homeId).slice(0, leaderCount);
-      const away = sorted.filter((p) => p.team === context?.awayId).slice(0, leaderCount);
+      // A few spare, so dropping players who have since left still fills the list.
+      const home = sorted.filter((p) => p.team === context?.homeId).slice(0, leaderCount + 4);
+      const away = sorted.filter((p) => p.team === context?.awayId).slice(0, leaderCount + 4);
 
       const playerIds = [...home, ...away].map((p) => p.playerId).filter(Boolean) as string[];
       const slugById = new Map<string, string>();
@@ -260,6 +262,68 @@ export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderC
     },
     enabled: !!context?.leagueId && (!!context?.homeId || !!context?.awayId),
   });
+
+  // Players who have since left one of these teams. A season's numbers keep them
+  // on the team's list, so without this a preview would still pitch someone who
+  // now plays elsewhere. Left means: the team has played since their last game
+  // for it, and the same name has played for a different club since then.
+  // (Matched by name because a player gets a new id with each club and competition.)
+  const { data: departed, isLoading: departedLoading } = useQuery({
+    queryKey: ["preview-departed", context?.leagueId, context?.homeId, context?.awayId],
+    queryFn: async () => {
+      const ids = new Set<string>();
+      const names = new Set<string>();
+      const sides = ([["home", context?.homeId], ["away", context?.awayId]] as const)
+        .filter((s): s is readonly ["home" | "away", string] => !!s[1]);
+      const { data } = await supabase
+        .from("player_stats")
+        .select("player_id,full_name,firstname,familyname,team_id,team_name,created_at")
+        .eq("league_id", context!.leagueId)
+        .in("team_id", sides.map(([, id]) => id));
+      const teamLast = new Map<string, number>();
+      const seen = new Map<string, { side: "home" | "away"; teamId: string; name: string; teamName: string; last: number; ids: Set<string> }>();
+      (data || []).forEach((row: any) => {
+        const at = Date.parse(row.created_at);
+        if (!Number.isFinite(at)) return;
+        teamLast.set(row.team_id, Math.max(teamLast.get(row.team_id) ?? 0, at));
+        const name = (row.full_name || `${row.firstname || ""} ${row.familyname || ""}`).trim();
+        const side = sides.find(([, id]) => id === row.team_id)?.[0];
+        if (!name || !side) return;
+        const key = `${side}:${name.toLowerCase()}`;
+        const item = seen.get(key) ?? { side, teamId: row.team_id, name, teamName: row.team_name || "", last: 0, ids: new Set<string>() };
+        item.last = Math.max(item.last, at);
+        if (row.player_id) item.ids.add(row.player_id);
+        seen.set(key, item);
+      });
+      // Rows from one game land within minutes of each other; a gap this size means a later game.
+      const GAP = 6 * 60 * 60_000;
+      const missedLatest = Array.from(seen.values()).filter((p) => p.last < (teamLast.get(p.teamId) ?? 0) - GAP);
+      const escapeLike = (v: string) => v.replace(/[\\%_]/g, (c) => `\\${c}`);
+      await Promise.all(missedLatest.map(async (p) => {
+        const { data: later } = await supabase
+          .from("player_stats")
+          .select("team_name")
+          .ilike("full_name", escapeLike(p.name))
+          .gt("created_at", new Date(p.last + GAP).toISOString())
+          .limit(20);
+        if ((later || []).some((r: any) => r.team_name && p.teamName && !isSameTeam(r.team_name, p.teamName))) {
+          p.ids.forEach((id) => ids.add(id));
+          names.add(`${p.side}:${p.name.toLowerCase()}`);
+        }
+      }));
+      return { ids, names };
+    },
+    enabled: !!context?.leagueId && (!!context?.homeId || !!context?.awayId),
+    staleTime: 10 * 60_000,
+  });
+  const hasLeft = (side: string, name: string | undefined, playerIds: Array<string | null | undefined> = []) =>
+    !!departed && (playerIds.some((id) => !!id && departed.ids.has(id)) || (!!name && departed.names.has(`${side}:${name.toLowerCase()}`)));
+
+  const leaders = useMemo(() => ({
+    home: leaderPool.home.filter((p) => !hasLeft("home", p.name, [p.playerId])).slice(0, leaderCount),
+    away: leaderPool.away.filter((p) => !hasLeft("away", p.name, [p.playerId])).slice(0, leaderCount),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [leaderPool, departed, leaderCount]);
 
   // League-wide player ranks for the storylines, merged the same way as the
   // Coaches Hub and League Leaders so "leads the league" agrees with them.
@@ -314,11 +378,18 @@ export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderC
           seasonLabel: context.previous ? "last season" : "this season",
           competitionName: rankingCompetition,
           coverage,
+          departed: departed?.ids,
           max: 12,
         });
     const recent = recentStandouts(recentGames ?? [], { gameTime, currentLeagueId: game.league_id });
-    return finalizeStorylines([...ranked, ...recent], 6);
-  }, [context, rankings, rankingCompetition, coverage, recentGames, isCup, gameTime, game.hometeam, game.awayteam, game.league_id]);
+    const stillHere = [...ranked, ...recent].filter((s) => !s.player || !hasLeft(s.side, s.player.name, s.player.playerIds));
+    return finalizeStorylines(stillHere, 6);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [context, rankings, rankingCompetition, coverage, recentGames, isCup, gameTime, game.hometeam, game.awayteam, game.league_id, departed]);
+  // Hold the storylines back until departures are known, so a player who has left never flashes up.
+  const storylinesLoading = contextLoading || recentLoading
+    || (!isCup && !!context?.leagueId && rankingsLoading)
+    || (!!context?.leagueId && departedLoading);
 
   const storylineNote = isCup
     ? "Cup previews skip rankings: most clubs don't record cup stats"
@@ -433,7 +504,7 @@ export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderC
 
   return {
     colors, context, contextLoading, leaders, rankingsLoading, recentLoading, isCup,
-    storylines, storylineNote, storySlugs, summaries, homeStreak, awayStreak,
+    storylines, storylinesLoading, storylineNote, storySlugs, summaries, homeStreak, awayStreak,
     seasonStats, headToHead, contextLabel, snapshotRows,
   };
 }
@@ -455,7 +526,7 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
 
   const {
     colors, context, contextLoading, leaders, rankingsLoading, recentLoading, isCup,
-    storylines, storylineNote, storySlugs, summaries, homeStreak, awayStreak,
+    storylines, storylinesLoading, storylineNote, storySlugs, summaries, homeStreak, awayStreak,
     headToHead, contextLabel, snapshotRows,
   } = useGamePreview(game);
 
@@ -514,7 +585,7 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
 
         <GameStorylines
           storylines={storylines}
-          loading={contextLoading || recentLoading || (!isCup && !!context?.leagueId && rankingsLoading)}
+          loading={storylinesLoading}
           colors={colors}
           seasonNote={storylineNote}
           playerLink={(story, children) => {

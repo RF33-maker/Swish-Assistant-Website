@@ -113,7 +113,7 @@ export default function AppPreGame({
       <div className="[&>section]:!mt-0">
         <GameStorylines
           storylines={p.storylines}
-          loading={p.contextLoading || p.recentLoading || (!p.isCup && !!p.context?.leagueId && p.rankingsLoading)}
+          loading={p.storylinesLoading}
           colors={colors}
           seasonNote={p.storylineNote}
           playerLink={(story, children) => {

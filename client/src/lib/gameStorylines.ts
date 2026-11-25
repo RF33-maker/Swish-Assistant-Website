@@ -56,6 +56,9 @@ interface Input {
   competitionName?: string | null;
   /** How many of the competition's teams have recorded stats. Low coverage is flagged. */
   coverage?: { withStats: number; total: number } | null;
+  /** Player ids of people who have since left one of these teams. They still
+   *  count in the league ranks, but get no storyline for a side they no longer play for. */
+  departed?: ReadonlySet<string>;
   max?: number;
 }
 
@@ -171,7 +174,7 @@ function streakOf(form: boolean[]): { won: boolean; count: number } | null {
 }
 
 export function buildGameStorylines({
-  homeTeam, awayTeam, homeId, awayId, teamRows, players, competitionName, coverage, max = 6,
+  homeTeam, awayTeam, homeId, awayId, teamRows, players, competitionName, coverage, departed, max = 6,
 }: Input): Storyline[] {
   const stories: Storyline[] = [];
   const nameOf = { home: homeTeam, away: awayTeam } as const;
@@ -189,6 +192,7 @@ export function buildGameStorylines({
   const homeNorm = normalizeTeamName(homeTeam);
   const awayNorm = normalizeTeamName(awayTeam);
   const sideOfPlayer = (p: PlayerSeasonAverage): "home" | "away" | null => {
+    if (departed?.size && (p.player_ids ?? []).some((id) => departed.has(id))) return null;
     if (homeId && p.team_id === homeId) return "home";
     if (awayId && p.team_id === awayId) return "away";
     const n = normalizeTeamName(p.team_name || "");
