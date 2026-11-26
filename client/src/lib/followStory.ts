@@ -1,6 +1,10 @@
+import { useMemo } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { loadLeagueResults, type LeagueResults, type TableRow } from "@/lib/leagueTables";
+import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
+import { isYouthCompetition } from "@shared/youth";
+import { computeSwishScore } from "@shared/swishScore";
 import { PHOTO_COLUMNS, creditLine, photoSrcSet, photoUrl, type Photo } from "@/lib/mediaSpotlight";
 import type { Follow } from "@/lib/follows";
 import type { ShotData } from "@/components/ShotChart";
@@ -15,9 +19,10 @@ import { clubSlug, isSameTeam } from "@shared/teamIdentity";
  * viewer only has to draw it.
  */
 
-/** Who's on the Following rail: your own profile, then teams, then players. */
+/** Who's on the Following rail: your own profile, then leagues, teams and players. */
 export type FollowItem =
   | { id: string; kind: "you"; playerId: string; name: string; team: string | null }
+  | { id: string; kind: "league"; follow: Follow }
   | { id: string; kind: "team"; follow: Follow }
   | { id: string; kind: "player"; follow: Follow };
 
@@ -353,11 +358,277 @@ async function loadTeamStory(client: QueryClient, follow: Follow): Promise<TeamS
   };
 }
 
+/* ------------------------------------------------------------ leagues */
+
+/**
+ * A followed league is a key ("league:<brand>", "competition:<slug>"), and
+ * the competitions behind it change every season. Every public competition
+ * and brand, once, to sort out which ones a key covers.
+ */
+interface KeyComps { comps: LeagueCompRow[]; brands: LeagueBrandRow[] }
+const KEY_COMPS = ["league-key-comps"] as const;
+async function loadKeyComps(): Promise<KeyComps> {
+  const [{ data: comps }, { data: brands }] = await Promise.all([
+    supabase.from("competitions").select(COMP_COLUMNS).eq("is_public", true),
+    supabase.from("leagues").select(BRAND_COLUMNS),
+  ]);
+  return { comps: (comps ?? []) as LeagueCompRow[], brands: (brands ?? []) as LeagueBrandRow[] };
+}
+
+/**
+ * A league's name short enough for the 76px under its face, never cut:
+ * "NBL Division One" → "NBL D1", "British Championship Basketball" → "BCB".
+ */
+export function shortLeagueName(label: string): string {
+  const nums: Record<string, string> = { one: "1", two: "2", three: "3", four: "4" };
+  const s = label.replace(/\bDivision\s+(One|Two|Three|Four|\d)\b/gi, (_, n: string) => `D${nums[n.toLowerCase()] ?? n}`).trim();
+  const words = s.split(/\s+/).filter(Boolean);
+  if (words.length < 2 || (words.length === 2 && words.every((w) => w.length <= 9))) return s;
+  // Acronyms stay as they are; the other words give their first letter.
+  return words
+    .map((w, i) => (/^[A-Z0-9]{2,}$/.test(w) ? `${i ? " " : ""}${w} ` : w.charAt(0).toUpperCase()))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Cups and play-offs sit beside a league's season; its table and leaders come from the season itself. */
+export const isCupName = (name: string) => /\b(cup|trophy|shield|plate|play-?offs?|finals?)\b/i.test(name);
+
+/** Every competition a league key covers, past seasons and cups included, without youth sides. */
+function keyCompetitions(all: KeyComps, key: string): LeagueCompRow[] {
+  const lk = leagueKeys(all.comps, all.brands);
+  return all.comps.filter((c) => lk.keyOf(c) === key && !isYouthCompetition(c));
+}
+
+/** The competition ids behind a followed league, for its face on the rail. */
+export function useLeagueIds(follow: Follow | null): string[] {
+  const { data } = useQuery({ queryKey: KEY_COMPS, queryFn: loadKeyComps, staleTime: 30 * 60 * 1000, enabled: !!follow });
+  return useMemo(() => (follow && data ? keyCompetitions(data, follow.key).map((c) => c.league_id) : []), [follow, data]);
+}
+
+/** When a followed league last finished a game, so its face can say there's something new. */
+export function useLeagueLatestFinal(key: string | undefined, leagueIds: string[]) {
+  return useQuery({
+    queryKey: ["following-league-latest", key, leagueIds.length],
+    enabled: !!key && leagueIds.length > 0,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async (): Promise<string | null> => {
+      const { data } = await supabase
+        .from("game_schedule")
+        .select("matchtime")
+        .eq("status", "final")
+        .in("league_id", leagueIds)
+        .lte("matchtime", new Date(ukNowMs() + 3 * 3_600_000).toISOString())
+        .order("matchtime", { ascending: false })
+        .limit(1);
+      return data?.[0]?.matchtime ? String(data[0].matchtime) : null;
+    },
+  });
+}
+
+export interface LeagueGame {
+  gameKey: string;
+  leagueId: string;
+  date: string;
+  home: string;
+  away: string;
+  homePts: number | null;
+  awayPts: number | null;
+}
+
+export interface LeagueTopLine {
+  name: string;
+  team: string;
+  leagueId: string;
+  photo: string | null;
+  gameKey: string;
+  date: string;
+  opponent: string | null;
+  home: boolean | null;
+  result: Result | null;
+  pts: number;
+  reb: number;
+  ast: number;
+  stl: number;
+  blk: number;
+  score: number;
+}
+
+export interface LeagueStory {
+  /** Every competition the follow covers, to pick its games out of the live scores. */
+  leagueIds: string[];
+  /** When it last finished a game (the face's "new" ring goes once this is seen). */
+  latestFinal: string | null;
+  /** The season competition the table and leaders come from; "Open league" goes here. */
+  comp: { leagueId: string; slug: string; name: string } | null;
+  /** The latest round's results (a weekend's worth), newest first, cups included. */
+  results: LeagueGame[];
+  /** The latest round's best line by Swish Score. */
+  top: LeagueTopLine | null;
+  tables: Array<{ pool: string | null; rows: TableRow[] }>;
+  /** Points a game this season, the league page's way (40% of the leader's games to count). */
+  leaders: Array<{ name: string; team: string; ppg: number; games: number }>;
+  /** The next round's fixtures, cups included. */
+  next: LeagueGame[];
+}
+
+const DAY_MS = 86_400_000;
+const dayOf = (iso: string) => Date.parse(iso.slice(0, 10));
+/** A round is a weekend's games: the latest (or next) day and the two before (or after) it. */
+const ROUND_DAYS = 2;
+
+/** All of a query's rows, a thousand at a time. */
+async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null }>, max = 8000): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; from < max; from += 1000) {
+    const { data } = await page(from, from + 999);
+    out.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
+async function loadLeagueStory(client: QueryClient, follow: Follow): Promise<LeagueStory> {
+  const empty: LeagueStory = { leagueIds: [], latestFinal: null, comp: null, results: [], top: null, tables: [], leaders: [], next: [] };
+  const all = await client.fetchQuery({ queryKey: KEY_COMPS, queryFn: loadKeyComps, staleTime: 30 * 60 * 1000 });
+  const comps = keyCompetitions(all, follow.key);
+  if (!comps.length) return empty;
+  const ids = comps.map((c) => c.league_id);
+  const now = ukNowMs();
+  const { data: schedule } = await supabase
+    .from("game_schedule")
+    .select("game_key, league_id, matchtime, hometeam, awayteam, status")
+    .in("league_id", ids)
+    .gte("matchtime", new Date(now - 300 * DAY_MS).toISOString())
+    .lte("matchtime", new Date(now + 90 * DAY_MS).toISOString())
+    .order("matchtime", { ascending: true })
+    .limit(3000);
+  const games = (schedule ?? []).filter((g) => g.game_key && g.matchtime);
+  const finals = games.filter((g) => g.status === "final" && Date.parse(g.matchtime) <= now + 3 * 3_600_000);
+  const lastFinal = finals[finals.length - 1];
+  const from = seasonStart(lastFinal?.matchtime ?? new Date(now).toISOString());
+  const season = games.filter((g) => String(g.matchtime) >= from);
+
+  // This season's competition: the league's own (not a cup) with the latest result.
+  const latestBy = new Map<string, string>();
+  for (const g of finals) latestBy.set(g.league_id, g.matchtime);
+  const byLatest = (list: LeagueCompRow[]) =>
+    list.filter((c) => latestBy.has(c.league_id)).sort((a, b) => latestBy.get(b.league_id)!.localeCompare(latestBy.get(a.league_id)!))[0];
+  const seasonComps = comps.filter((c) => !isCupName(c.name));
+  const main = byLatest(seasonComps) ?? seasonComps.find((c) => season.some((g) => g.league_id === c.league_id)) ?? byLatest(comps) ?? comps[0];
+
+  // The latest round's results.
+  const seasonFinals = finals.filter((g) => String(g.matchtime) >= from);
+  const lastDay = lastFinal ? dayOf(lastFinal.matchtime) : 0;
+  const round = lastFinal ? seasonFinals.filter((g) => dayOf(g.matchtime) >= lastDay - ROUND_DAYS * DAY_MS).reverse() : [];
+  const roundKeys = round.map((g) => g.game_key as string);
+
+  const [sides, box, tables, seasonRows] = await Promise.all([
+    roundKeys.length ? supabase.from("team_stats").select("game_key, name, tot_spoints").in("game_key", roundKeys).then((r) => r.data ?? []) : Promise.resolve([]),
+    roundKeys.length
+      ? supabase
+          .from("player_stats")
+          .select("player_id, full_name, firstname, familyname, team_name, game_key, league_id, sminutes, spoints, sreboundstotal, sassists, ssteals, sblocks, sturnovers, sfieldgoalsattempted, sfreethrowsattempted")
+          .in("game_key", roundKeys)
+          .limit(1000)
+          .then((r) => r.data ?? [])
+      : Promise.resolve([]),
+    leagueResults(client, main.league_id).then((r) => r.tables.filter((t) => t.leagueId === main.league_id)).catch(() => []),
+    allRows((a, b) => supabase.from("player_stats").select("player_id, full_name, firstname, familyname, team_name, game_key, sminutes, spoints").eq("league_id", main.league_id).range(a, b)),
+  ]);
+
+  const pointsOf = (gameKey: string, team: string) => {
+    const pair = sides.filter((s) => s.game_key === gameKey);
+    return (pair.find((s) => s.name === team) ?? pair.find((s) => isSameTeam(s.name, team)))?.tot_spoints ?? null;
+  };
+  const results: LeagueGame[] = round.map((g) => ({
+    gameKey: g.game_key,
+    leagueId: g.league_id,
+    date: g.matchtime,
+    home: g.hometeam,
+    away: g.awayteam,
+    homePts: pointsOf(g.game_key, g.hometeam),
+    awayPts: pointsOf(g.game_key, g.awayteam),
+  })).filter((g) => g.homePts != null && g.awayPts != null);
+
+  // The round's best line.
+  const gameByKey = new Map(results.map((g) => [g.gameKey, g]));
+  const fullName = (p: { full_name?: string | null; firstname?: string | null; familyname?: string | null }) =>
+    nameCase(String(p.full_name || [p.firstname, p.familyname].filter(Boolean).join(" ") || ""));
+  let top: LeagueTopLine | null = null;
+  let topId: string | null = null;
+  for (const p of box) {
+    const g = gameByKey.get(p.game_key);
+    if (!g || secondsOf(p.sminutes) === 0 || !p.team_name) continue;
+    const home = g.home === p.team_name || (g.away !== p.team_name && isSameTeam(g.home, p.team_name));
+    const ours = home ? g.homePts : g.awayPts;
+    const theirs = home ? g.awayPts : g.homePts;
+    const result = ours != null && theirs != null && ours !== theirs ? { won: ours > theirs, ours, theirs } : null;
+    const score = computeSwishScore({
+      pts: p.spoints, reb: p.sreboundstotal, ast: p.sassists, stl: p.ssteals, blk: p.sblocks, tov: p.sturnovers,
+      fga: p.sfieldgoalsattempted, fta: p.sfreethrowsattempted, won: result?.won ?? null,
+    });
+    if (top && top.score >= score) continue;
+    topId = p.player_id ?? null;
+    top = {
+      name: fullName(p), team: p.team_name, leagueId: p.league_id ?? g.leagueId, photo: null, gameKey: g.gameKey, date: g.date,
+      opponent: home ? g.away : g.home, home, result,
+      pts: p.spoints ?? 0, reb: p.sreboundstotal ?? 0, ast: p.sassists ?? 0, stl: p.ssteals ?? 0, blk: p.sblocks ?? 0, score,
+    };
+  }
+  if (top && topId) {
+    const { data } = await supabase.from("players").select("photo_path, photo_path_bg_removed").eq("id", topId).maybeSingle();
+    const path = data ? ((data.photo_path_bg_removed || data.photo_path) as string | null) : null;
+    top.photo = path ? supabase.storage.from("player-photos").getPublicUrl(path).data.publicUrl : null;
+  }
+
+  // Points a game this season. One person can have a row per id, so they're grouped by name and club.
+  const people = new Map<string, { name: string; team: string; pts: number; games: Set<string> }>();
+  for (const r of seasonRows) {
+    if (!r.game_key || secondsOf(r.sminutes) === 0) continue;
+    const name = fullName(r);
+    const team = String(r.team_name ?? "");
+    const id = `${name.toLowerCase()}|${clubSlug(team)}`;
+    const p = people.get(id) ?? people.set(id, { name, team, pts: 0, games: new Set() }).get(id)!;
+    if (p.games.has(r.game_key)) continue;
+    p.games.add(r.game_key);
+    p.pts += r.spoints ?? 0;
+  }
+  const pool = Array.from(people.values());
+  const most = Math.max(0, ...pool.map((p) => p.games.size));
+  const minGames = most < 3 ? 1 : Math.max(1, Math.ceil(most * 0.4));
+  const leaders = pool
+    .filter((p) => p.games.size >= minGames)
+    .map((p) => ({ name: p.name, team: p.team, ppg: p.pts / p.games.size, games: p.games.size }))
+    .sort((a, b) => b.ppg - a.ppg)
+    .slice(0, 5);
+
+  // The next round.
+  const upcoming = season.filter((g) => g.status !== "final" && Date.parse(g.matchtime) > now - 3 * 3_600_000);
+  const firstDay = upcoming[0] ? dayOf(upcoming[0].matchtime) : 0;
+  const next: LeagueGame[] = upcoming
+    .filter((g) => dayOf(g.matchtime) <= firstDay + ROUND_DAYS * DAY_MS)
+    .map((g) => ({ gameKey: g.game_key, leagueId: g.league_id, date: g.matchtime, home: g.hometeam, away: g.awayteam, homePts: null, awayPts: null }));
+
+  return {
+    leagueIds: ids,
+    latestFinal: lastFinal?.matchtime ? String(lastFinal.matchtime) : null,
+    comp: { leagueId: main.league_id, slug: main.slug, name: main.name },
+    results,
+    top,
+    tables: tables.map((t) => ({ pool: t.pool, rows: t.rows })),
+    leaders,
+    next,
+  };
+}
+
 /* ------------------------------------------------------------ the hook */
 
 export type StoryData =
   | { kind: "player"; data: PlayerStory }
-  | { kind: "team"; data: TeamStory | null };
+  | { kind: "team"; data: TeamStory | null }
+  | { kind: "league"; data: LeagueStory };
 
 /** The ids behind a rail face: your own profile's grouped ids, or the follow's. */
 export function useItemPlayerIds(item: FollowItem | null): string[] {
@@ -370,15 +641,18 @@ export function useItemPlayerIds(item: FollowItem | null): string[] {
 export function useFollowStory(item: FollowItem | null) {
   const client = useQueryClient();
   const playerIds = useItemPlayerIds(item);
-  const isTeam = item?.kind === "team";
+  const isClub = item?.kind === "team" || item?.kind === "league";
   const name = !item ? "" : item.kind === "you" ? item.name : item.follow.label;
+  const id = !item ? "" : item.kind === "team" ? `team:${item.follow.key}:${item.follow.league_id}` : item.kind === "league" ? `league:${item.follow.key}` : `player:${[...playerIds].sort().join(",")}`;
   return useQuery({
-    queryKey: ["follow-story", item?.kind === "team" ? `team:${item.follow.key}:${item.follow.league_id}` : `player:${[...playerIds].sort().join(",")}`],
-    enabled: !!item && (isTeam || playerIds.length > 0),
+    queryKey: ["follow-story", id],
+    enabled: !!item && (isClub || playerIds.length > 0),
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<StoryData> =>
       item!.kind === "team"
         ? { kind: "team", data: await loadTeamStory(client, item!.follow) }
-        : { kind: "player", data: await loadPlayerStory(playerIds, name) },
+        : item!.kind === "league"
+          ? { kind: "league", data: await loadLeagueStory(client, item!.follow) }
+          : { kind: "player", data: await loadPlayerStory(playerIds, name) },
   });
 }

@@ -11,9 +11,10 @@ import { prefersReducedMotion } from "@/components/home/motion";
 import { PlayPauseIcon, SendIcon } from "@/components/ui/animated-state-icons";
 import { shareLink } from "@/lib/nativeApp";
 import {
-  isOurs, scoresGame, useFollowStory, useItemPlayerIds, usePlayerPhoto,
-  type FollowItem, type PlayerGameLine, type PlayerStory, type StoryPhoto, type TeamGame, type TeamStory,
+  isOurs, scoresGame, shortLeagueName, useFollowStory, useItemPlayerIds, usePlayerPhoto,
+  type FollowItem, type LeagueGame, type LeagueStory, type LeagueTopLine, type PlayerGameLine, type PlayerStory, type StoryPhoto, type TeamGame, type TeamStory,
 } from "@/lib/followStory";
+import type { TableRow } from "@/lib/leagueTables";
 import { ZONE_GROUP } from "@shared/shotZones";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 
@@ -36,6 +37,7 @@ const dayDate = fmt({ weekday: "short", day: "numeric", month: "short" });
 const longDate = fmt({ weekday: "long", day: "numeric", month: "long" });
 const shortDate = fmt({ day: "numeric", month: "short" });
 const weekdayLong = fmt({ weekday: "long" });
+const weekdayShort = fmt({ weekday: "short" });
 
 function tipDay(iso: string): string {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(new Date());
@@ -148,12 +150,26 @@ const frame = (low?: boolean) => `flex h-full flex-col px-5 ${low ? "justify-end
 /** An oval fade, so a cut-out and a photo with its own background both melt into the card. */
 const FADE = "radial-gradient(ellipse 62% 66% at 55% 42%, #000 46%, transparent 100%)";
 const fadeStyle: CSSProperties = { maskImage: FADE, WebkitMaskImage: FADE };
+/** Soft left, top and bottom edges on top of the oval, so an in-game photo never shows a hard line. */
+const mask = (m: string): CSSProperties => ({ maskImage: m, WebkitMaskImage: m });
+const EDGE_X = mask("linear-gradient(to right, transparent, #000 24%)");
+const EDGE_Y = mask("linear-gradient(to bottom, transparent, #000 8%, #000 76%, transparent)");
+
+function FadedPhoto({ src, className }: { src: string; className: string }) {
+  return (
+    <div aria-hidden className={`pointer-events-none absolute ${className}`} style={EDGE_X}>
+      <div className="h-full w-full" style={EDGE_Y}>
+        <img src={src} alt="" className="h-full w-full object-cover object-top" style={fadeStyle} />
+      </div>
+    </div>
+  );
+}
 
 function PlayerGameCard({ g, photo, note }: { g: PlayerGameLine; photo: string | null; note: string | null }) {
   return (
     <div className="relative flex h-full flex-col justify-end px-5 pb-2">
       {photo && (
-        <img src={photo} alt="" aria-hidden className="pointer-events-none absolute -right-8 top-2 h-[62%] w-[78%] object-cover object-top" style={fadeStyle} />
+        <FadedPhoto src={photo} className="-right-8 top-2 h-[62%] w-[78%]" />
       )}
       <div className="relative">
         <Kicker>Last game{g.date ? ` · ${dayDate(g.date)}` : ""}</Kicker>
@@ -401,6 +417,166 @@ function TeamTrendCard({ games, low }: { games: TeamGame[]; low?: boolean }) {
   );
 }
 
+/* ------------------------------------------------------------ league cards */
+
+/** "Sat 22 Nov", or "21–22 Nov" for a round over two days. */
+function roundDays(dates: string[]): string {
+  const days = Array.from(new Set(dates.map((d) => d.slice(0, 10)))).sort();
+  if (days.length <= 1) return days[0] ? dayDate(days[0]) : "";
+  const first = days[0];
+  const last = days[days.length - 1];
+  return first.slice(0, 7) === last.slice(0, 7) ? `${Number(first.slice(8, 10))}–${shortDate(last)}` : `${shortDate(first)} – ${shortDate(last)}`;
+}
+
+/** One game as two lines, a team a line, the winner in full colour. */
+function GameLines({ g, live }: { g: { home: string; away: string; homePts: number | null; awayPts: number | null; leagueId: string }; live?: boolean }) {
+  const decided = !live && g.homePts != null && g.awayPts != null && g.homePts !== g.awayPts;
+  const side = (team: string, pts: number | null, won: boolean) => (
+    <div className="flex items-center gap-3">
+      <Logo name={team} leagueId={g.leagueId} size={28} />
+      <span className={`min-w-0 flex-1 text-[15px] leading-tight ${decided && !won ? "font-medium text-[color:var(--ch-text-2)]" : "font-semibold text-[color:var(--ch-text)]"}`}>{clubDisplayName(team)}</span>
+      {pts != null && (
+        <span className={`ch-score text-[20px] tabular-nums ${live ? "text-red-400" : decided && !won ? "text-[color:var(--ch-text-2)]" : "text-[color:var(--ch-text)]"}`}>{pts}</span>
+      )}
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-1.5 border-b border-white/10 py-2.5 last:border-b-0">
+      {side(g.home, g.homePts, (g.homePts ?? 0) > (g.awayPts ?? 0))}
+      {side(g.away, g.awayPts, (g.awayPts ?? 0) > (g.homePts ?? 0))}
+    </div>
+  );
+}
+
+/** At most `max` rows, then how many more there are. */
+function More({ n }: { n: number }) {
+  return n > 0 ? <p className="mt-3 text-[14px] text-[color:var(--ch-text-2)]">and {n} more</p> : null;
+}
+
+function LeagueGamesCard({ kicker, games, live }: { kicker: ReactNode; games: LeagueGame[] | ScoreGame[]; live?: boolean }) {
+  const rows = (games as Array<LeagueGame | ScoreGame>).map((g) =>
+    "gameKey" in g
+      ? g
+      : { gameKey: g.game_key, leagueId: g.league_id, date: g.match_time, home: g.home_team, away: g.away_team, homePts: g.home_score ?? 0, awayPts: g.away_score ?? 0 },
+  );
+  const max = 6;
+  return (
+    <div className={frame()}>
+      {kicker}
+      <div className="mt-3">
+        {rows.slice(0, max).map((g) => <GameLines key={g.gameKey} g={g} live={live} />)}
+      </div>
+      <More n={rows.length - max} />
+    </div>
+  );
+}
+
+function TopPerformerCard({ p }: { p: LeagueTopLine }) {
+  return (
+    <div className="relative flex h-full flex-col justify-end px-5 pb-2">
+      {p.photo && (
+        <FadedPhoto src={p.photo} className="-right-8 top-2 h-[56%] w-[78%]" />
+      )}
+      <div className="relative">
+        <Kicker>Top performer · {dayDate(p.date)}</Kicker>
+        <div className="mt-2 ch-display text-[30px] font-bold leading-tight text-[color:var(--ch-text)]">{p.name}</div>
+        <div className="mt-1 text-[16px] font-semibold text-[color:var(--ch-text-2)]">
+          {clubDisplayName(p.team)} · <ResultLine result={p.result} home={p.home} opponent={p.opponent} />
+        </div>
+        <div className="mt-6 flex flex-col gap-3">
+          <BigStat n={p.pts} unit="points" accent />
+          <BigStat n={p.reb} unit="rebounds" />
+          <BigStat n={p.ast} unit="assists" />
+        </div>
+        <p className="mt-5 text-[15px] text-[color:var(--ch-text-2)]">
+          Swish Score <span className="tabular-nums font-semibold text-[color:var(--ch-text)]">{one(p.score)}</span>, the best of the round
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function LeagueTableCard({ title, pool, rows, leagueId, mine }: { title: string; pool: string | null; rows: TableRow[]; leagueId: string; mine: (team: string) => boolean }) {
+  const max = 10;
+  return (
+    <div className={frame()}>
+      <Kicker>{title}{pool ? ` · ${pool}` : ""}</Kicker>
+      <ol className="mt-3">
+        {rows.slice(0, max).map((r, i) => {
+          const ours = mine(r.team);
+          return (
+            <li key={r.team} className="flex items-center gap-3 border-b border-white/10 py-2 last:border-b-0">
+              <span className={`w-6 text-right text-[15px] tabular-nums ${ours ? "font-bold text-[color:var(--ch-accent)]" : "text-[color:var(--ch-text-2)]"}`}>{i + 1}</span>
+              <Logo name={r.team} leagueId={leagueId} size={28} />
+              <span className={`min-w-0 flex-1 text-[15px] leading-tight text-[color:var(--ch-text)] ${ours ? "font-bold" : "font-medium"}`}>{clubDisplayName(r.team)}</span>
+              <span className="text-[15px] tabular-nums text-[color:var(--ch-text)]">{r.w}–{r.l}</span>
+              <span className="w-11 text-right text-[13px] tabular-nums text-[color:var(--ch-text-2)]">{signed(r.diff)}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <More n={rows.length - max} />
+    </div>
+  );
+}
+
+function LeadersCard({ leaders, leagueId }: { leaders: LeagueStory["leaders"]; leagueId: string }) {
+  return (
+    <div className={frame()}>
+      <Kicker>Top scorers · points a game</Kicker>
+      <div className="mt-2 ch-display text-[28px] font-bold leading-tight text-[color:var(--ch-text)]">
+        {leaders[0].name} leads with <span className="tabular-nums">{one(leaders[0].ppg)}</span>
+      </div>
+      <ol className="mt-6">
+        {leaders.map((p, i) => (
+          <li key={`${p.name}|${p.team}`} className="flex items-center gap-3 border-b border-white/10 py-2.5 last:border-b-0">
+            <span className="w-5 text-right text-[15px] tabular-nums text-[color:var(--ch-text-2)]">{i + 1}</span>
+            <Logo name={p.team} leagueId={leagueId} size={28} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[16px] font-semibold leading-tight text-[color:var(--ch-text)]">{p.name}</span>
+              <span className="block text-[13px] leading-tight text-[color:var(--ch-text-2)]">{clubDisplayName(p.team)} · <span className="tabular-nums">{p.games}</span> games</span>
+            </span>
+            <span className={`ch-score text-[26px] tabular-nums ${i === 0 ? "text-[color:var(--ch-accent)]" : "text-[color:var(--ch-text)]"}`}>{one(p.ppg)}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function NextRoundCard({ games }: { games: LeagueGame[] }) {
+  const max = 5;
+  const days = new Set(games.map((g) => g.date.slice(0, 10)));
+  return (
+    <div className={frame()}>
+      <Kicker>Up next</Kicker>
+      <div className="mt-2 ch-display text-[34px] font-bold leading-tight text-[color:var(--ch-text)]">
+        {days.size > 1 ? roundDays(games.map((g) => g.date)) : tipDay(games[0].date)}
+        <span className="text-[color:var(--ch-text-2)]"> · {games.length} {games.length === 1 ? "game" : "games"}</span>
+      </div>
+      <ol className="mt-5">
+        {games.slice(0, max).map((g) => (
+          <li key={g.gameKey} className="flex items-center gap-3 border-b border-white/10 py-2.5 last:border-b-0">
+            <span className="w-[52px] shrink-0 text-[14px] font-semibold leading-tight text-[color:var(--ch-accent)]">
+              {days.size > 1 && <span className="block text-[12px] text-[color:var(--ch-text-2)]">{weekdayShort(g.date)}</span>}
+              <span className="tabular-nums">{formatTipOff(g.date)}</span>
+            </span>
+            <span className="min-w-0 flex-1 flex flex-col gap-1.5">
+              {[g.home, g.away].map((team) => (
+                <span key={team} className="flex items-center gap-2.5">
+                  <Logo name={team} leagueId={g.leagueId} size={24} />
+                  <span className="min-w-0 text-[15px] font-semibold leading-tight text-[color:var(--ch-text)]">{clubDisplayName(team)}</span>
+                </span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <More n={games.length - max} />
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------ shared cards */
 
 function NextCard({ team, opponent, home, date, leagueId, live, low }: { team: string; opponent: string; home: boolean; date: string; leagueId: string | null; live?: ScoreGame; low?: boolean }) {
@@ -633,6 +809,57 @@ function teamSlides(item: Extract<FollowItem, { kind: "team" }>, story: TeamStor
   return slides;
 }
 
+/** A league's round: live games, the latest results and their best line, the table, the scorers, then what's next. */
+function leagueSlides(story: LeagueStory, scores: ScoresPayload | undefined, mine: (team: string) => boolean): Slide[] {
+  const slides: Slide[] = [];
+  const comp = story.comp;
+  const section = (s: string) => (comp ? `/competition/${comp.slug}?section=${s}` : null);
+  const cta = (href: string | null, label: string) => (href ? { cta: { href, label } } : {});
+
+  const live = scores?.live.filter((g) => story.leagueIds.includes(g.league_id)) ?? [];
+  if (live.length) {
+    slides.push({
+      id: `live:${live.map((g) => g.game_key).join(",")}`,
+      ms: STANDARD_MS,
+      ...(live.length === 1 ? cta(gameHref(live[0].game_key), "Follow live") : cta("/scores", "Live scores")),
+      body: <LeagueGamesCard kicker={<Kicker live>Live now · {live.length} {live.length === 1 ? "game" : "games"}</Kicker>} games={live} live />,
+    });
+  }
+  if (story.results.length) {
+    slides.push({
+      id: `results:${story.results[0].gameKey}`,
+      ms: LONG_MS,
+      ...cta(section("schedule"), "All results"),
+      body: <LeagueGamesCard kicker={<Kicker>Results · {roundDays(story.results.map((g) => g.date))}</Kicker>} games={story.results} />,
+    });
+  }
+  if (story.top) {
+    slides.push({
+      id: `top:${story.top.gameKey}`,
+      ms: STANDARD_MS,
+      ...cta(gameHref(story.top.gameKey), "Box score"),
+      body: <TopPerformerCard p={story.top} />,
+    });
+  }
+  const title = comp ? withoutSeason(comp.name) : "Table";
+  for (const t of story.tables.slice(0, 2)) {
+    slides.push({
+      id: `table:${t.pool ?? ""}`,
+      ms: LONG_MS,
+      ...cta(section("standings"), "Full table"),
+      body: <LeagueTableCard title={title} pool={t.pool} rows={t.rows} leagueId={comp?.leagueId ?? ""} mine={mine} />,
+    });
+  }
+  if (story.leaders.length >= 3 && comp) {
+    slides.push({ id: "leaders", ms: STANDARD_MS, ...cta(section("leaders"), "All leaders"), body: <LeadersCard leaders={story.leaders} leagueId={comp.leagueId} /> });
+  }
+  const upcoming = story.next.filter((g) => !live.some((l) => l.game_key === g.gameKey));
+  if (upcoming.length) {
+    slides.push({ id: `next:${upcoming[0].gameKey}`, ms: STANDARD_MS, ...cta(section("schedule"), "Fixtures"), body: <NextRoundCard games={upcoming} /> });
+  }
+  return slides;
+}
+
 function EmptyCard({ text }: { text: string }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-8 text-center">
@@ -643,9 +870,19 @@ function EmptyCard({ text }: { text: string }) {
 
 /* ------------------------------------------------------------ the viewer */
 
-const itemName = (item: FollowItem) => (item.kind === "you" ? item.name : item.kind === "team" ? clubDisplayName(item.follow.label) : item.follow.label);
+// A league's full name only when it fits the header; otherwise the short one from its face.
+const itemName = (item: FollowItem) =>
+  item.kind === "you" ? item.name
+    : item.kind === "team" ? clubDisplayName(item.follow.label)
+      : item.kind === "league" && item.follow.label.length > 22 ? shortLeagueName(item.follow.label)
+        : item.follow.label;
 const itemHref = (item: FollowItem) => (item.kind === "you" ? `/player/${item.playerId}` : followHref(item.follow));
-const itemLinkLabel = (item: FollowItem) => (item.kind === "you" ? "Your profile" : item.kind === "team" ? "Open team" : "Open profile");
+const itemLinkLabel = (item: FollowItem) => (item.kind === "you" ? "Your profile" : item.kind === "team" ? "Open team" : item.kind === "league" ? "Open league" : "Open profile");
+/** "British Championship Basketball 2026-2027" → "2026-27 season"; a name with no years as it is. */
+const seasonOf = (name: string) => {
+  const m = name.match(/(\d{4})\s*[-/–]\s*(\d{2})(\d{2})?\b/);
+  return m ? `${m[1]}-${m[3] ?? m[2]} season` : name;
+};
 
 /** Loads a face's story ahead of time, so the next one is ready when the current one ends. */
 function Prefetch({ item }: { item: FollowItem }) {
@@ -656,6 +893,7 @@ function Prefetch({ item }: { item: FollowItem }) {
 /** The latest game in a story, so its face's ring can stop saying "new". */
 function storyLatestKey(data: ReturnType<typeof useFollowStory>["data"]): string | null {
   if (!data) return null;
+  if (data.kind === "league") return data.data.latestFinal;
   return data.kind === "team" ? data.data?.games[0]?.gameKey ?? null : data.data.games[0]?.gameKey ?? null;
 }
 
@@ -683,7 +921,12 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
   const item = items[itemIdx];
   const story = useFollowStory(item);
   const playerIds = useItemPlayerIds(item);
-  const photo = usePlayerPhoto(item.kind === "team" ? [] : playerIds).data ?? (item.kind === "player" ? item.follow.image_url : null);
+  const photo = usePlayerPhoto(item.kind === "team" || item.kind === "league" ? [] : playerIds).data ?? (item.kind === "player" ? item.follow.image_url : null);
+  // Teams you follow (and your own) stand out in a league's table.
+  const mine = useCallback(
+    (team: string) => items.some((it) => (it.kind === "team" && isOurs(it.follow, team)) || (it.kind === "you" && !!it.team && isSameTeam(team, it.team))),
+    [items],
+  );
 
   const markLoaded = useCallback((src: string) => setLoaded((cur) => (cur.has(src) ? cur : new Set(cur).add(src))), []);
   // Where a photo-backed card's text starts, so its photo can end just above it.
@@ -695,10 +938,11 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
     if (story.isLoading || (!story.data && !story.isError)) return null;
     let list: Slide[] = [];
     if (story.data?.kind === "team" && item.kind === "team") list = teamSlides(item, story.data.data, scores, markLoaded);
+    else if (story.data?.kind === "league") list = leagueSlides(story.data.data, scores, mine);
     else if (story.data?.kind === "player") list = playerSlides(story.data.data, photo ?? null, item.kind === "you" ? item.team : null, scores, markLoaded);
     if (!list.length) list = [{ id: "empty", ms: STANDARD_MS, body: <EmptyCard text="Nothing new yet this season." /> }];
     return list;
-  }, [story.isLoading, story.isError, story.data, item, scores, photo, markLoaded]);
+  }, [story.isLoading, story.isError, story.data, item, scores, photo, markLoaded, mine]);
 
   const at = slides ? Math.min(slideIdx, slides.length - 1) : 0;
   const slide = slides?.[at] ?? null;
@@ -840,10 +1084,16 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
   else if (item.kind === "player") {
     const latest = story.data?.kind === "player" ? story.data.data.games[0] : null;
     sub = latest?.team ? clubDisplayName(latest.team) : item.follow.subtitle ? withoutSeason(item.follow.subtitle) : null;
+  } else if (item.kind === "league") {
+    const comp = story.data?.kind === "league" ? story.data.data.comp : null;
+    sub = comp ? seasonOf(comp.name) : null;
   } else {
     const t = story.data?.kind === "team" ? story.data.data?.table : null;
     sub = t ? `${ordinal(t.at + 1)}${t.pool ? ` in ${t.pool}` : ""} · ${t.rows[t.at].w}–${t.rows[t.at].l}` : item.follow.subtitle ? withoutSeason(item.follow.subtitle) : null;
   }
+  // A league opens on this season's competition, its page in the app's banner.
+  const leagueComp = item.kind === "league" && story.data?.kind === "league" ? story.data.data.comp : null;
+  const href = leagueComp ? `/competition/${leagueComp.slug}` : itemHref(item);
 
   const enter = reduced || dir === 0 ? "" : dir > 0 ? "story-in-next" : "story-in-prev";
   const scale = drag ? Math.max(0.85, 1 - drag / 1600) : 1;
@@ -903,9 +1153,11 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
                 ))}
               </div>
               <div className="mt-3 flex items-center gap-3">
-                <span className={`h-9 w-9 shrink-0 overflow-hidden rounded-full flex items-center justify-center ${item.kind === "team" ? "bg-white" : "bg-[color:var(--ch-surface-3)]"}`}>
+                <span className={`h-9 w-9 shrink-0 overflow-hidden rounded-full flex items-center justify-center ${item.kind === "team" || (item.kind === "league" && item.follow.image_url) ? "bg-white" : "bg-[color:var(--ch-surface-3)]"}`}>
                   {item.kind === "team" ? (
                     <TeamLogo teamName={item.follow.label} leagueId={item.follow.league_id ?? ""} size={26} />
+                  ) : item.kind === "league" && item.follow.image_url ? (
+                    <img src={item.follow.image_url} alt="" className="h-[26px] w-[26px] object-contain" />
                   ) : photo ? (
                     <img src={photo} alt="" className="h-full w-full object-cover object-top" />
                   ) : (
@@ -940,7 +1192,7 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
 
             {/* Where to go next */}
             <div className={`absolute inset-x-0 bottom-0 flex gap-2 px-4 transition-opacity duration-200 ${held ? "opacity-0" : ""}`} style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 14px)" }}>
-              <Link href={itemHref(item)} onClick={onClose} className="flex-1 h-12 rounded-full bg-white text-black flex items-center justify-center text-[15px] font-semibold">
+              <Link href={href} onClick={onClose} className="flex-1 h-12 rounded-full bg-white text-black flex items-center justify-center text-[15px] font-semibold">
                 {itemLinkLabel(item)}
               </Link>
               {slide?.cta && (
@@ -954,7 +1206,7 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
                 onClick={async () => {
                   if (sharing) return;
                   setSharing(true);
-                  await shareLink(itemHref(item), name);
+                  await shareLink(href, name);
                   setSharing(false);
                 }}
                 aria-label={`Share ${name}`}

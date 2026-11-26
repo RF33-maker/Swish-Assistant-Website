@@ -9,7 +9,7 @@ import { useMyClaim } from "@/lib/playerClaims";
 import { formatTipOff, useScores, type ScoreGame, type ScoresPayload } from "@/lib/scores";
 import { type FinalScore } from "@/lib/leagueTables";
 import {
-  isOurs, leagueResults, scoresGame, secondsOf, ukNowMs, usePlayerIdentity, usePlayerPhoto,
+  isOurs, leagueResults, scoresGame, secondsOf, shortLeagueName, ukNowMs, useLeagueIds, useLeagueLatestFinal, usePlayerIdentity, usePlayerPhoto,
   type FollowItem, type Result,
 } from "@/lib/followStory";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -19,11 +19,11 @@ import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 
 /**
  * The app's Home starts with the people who opened it: a row of faces, your
- * own profile first (when you've claimed one), then every team and player you
- * follow, each with the one number that matters now (last game's points, a
- * live score, the next tip-off). A red ring means live, an orange one a game
- * you haven't looked at yet. Tap a face and its story plays full screen
- * (FollowingStories), then runs on through the rest of the row.
+ * own profile first (when you've claimed one), then every league, team and
+ * player you follow, each with the one number that matters now (last game's
+ * points, a live score, the next tip-off). A red ring means live, an orange
+ * one a game you haven't looked at yet. Tap a face and its story plays full
+ * screen (FollowingStories), then runs on through the rest of the row.
  */
 
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
@@ -128,6 +128,25 @@ function useFaceData(item: FollowItem, scores: ScoresPayload | undefined) {
   const player = usePlayerLatest(playerIds);
   const photo = usePlayerPhoto(item.kind === "you" || (item.kind === "player" && !item.follow.image_url) ? playerIds : []).data;
   const team = useTeamLatest(item);
+  const leagueFollow = item.kind === "league" ? item.follow : null;
+  const leagueIds = useLeagueIds(leagueFollow);
+  const leagueLatest = useLeagueLatestFinal(leagueFollow?.key, leagueIds).data ?? null;
+
+  if (item.kind === "league") {
+    const inLeague = (g: ScoreGame) => leagueIds.includes(g.league_id);
+    const liveGames = scores?.live.filter(inLeague) ?? [];
+    const upcoming = scores?.upcoming.games.find(inLeague);
+    return {
+      pts: null,
+      last: null,
+      photo: item.follow.image_url,
+      live: liveGames[0] ?? null,
+      liveCount: liveGames.length,
+      next: upcoming ? { date: upcoming.match_time } : null,
+      // A league's "latest" is when it last finished a game.
+      latest: leagueLatest ? { key: leagueLatest, date: leagueLatest } : null,
+    };
+  }
 
   let live: ScoreGame | null = null;
   let next: { date: string } | null = null;
@@ -150,12 +169,14 @@ function useFaceData(item: FollowItem, scores: ScoresPayload | undefined) {
     last: team.data?.last ?? null,
     photo: item.kind === "player" ? item.follow.image_url ?? photo : photo,
     live,
+    liveCount: live ? 1 : 0,
     next,
     latest,
   };
 }
 
-const faceName = (item: FollowItem) => (item.kind === "you" ? "You" : item.kind === "team" ? clubDisplayName(item.follow.label) : item.follow.label);
+const faceName = (item: FollowItem) =>
+  item.kind === "you" ? "You" : item.kind === "team" ? clubDisplayName(item.follow.label) : item.kind === "league" ? shortLeagueName(item.follow.label) : item.follow.label;
 
 /** One face on the rail: photo or crest, name, and the one number that matters now. */
 function RailFace({ item, scores, seenKey, onOpen }: { item: FollowItem; scores: ScoresPayload | undefined; seenKey: string | undefined; onOpen: () => void }) {
@@ -170,7 +191,11 @@ function RailFace({ item, scores, seenKey, onOpen }: { item: FollowItem; scores:
       : "ring-1 ring-[color:var(--ch-border-strong)]";
 
   let caption: ReactNode = null;
-  if (live) {
+  if (item.kind === "league") {
+    caption = live
+      ? <span className="text-red-600 dark:text-red-400">{data.liveCount} live</span>
+      : next ? `${tipDay(next.date)} ${formatTipOff(next.date)}` : null;
+  } else if (live) {
     const home = item.kind === "team" ? isOurs(item.follow, live.home_team) : item.kind === "you" && !!item.team && isSameTeam(live.home_team, item.team);
     caption = (
       <span className="text-red-600 dark:text-red-400">
@@ -196,9 +221,11 @@ function RailFace({ item, scores, seenKey, onOpen }: { item: FollowItem; scores:
       onClick={onOpen}
       className="w-[76px] shrink-0 snap-start flex flex-col items-center gap-2 pt-1"
     >
-      <span className={`h-[60px] w-[60px] overflow-hidden rounded-full flex items-center justify-center ${item.kind === "team" ? "bg-white" : "bg-[color:var(--ch-surface-3)]"} ${ring}`}>
+      <span className={`h-[60px] w-[60px] overflow-hidden rounded-full flex items-center justify-center ${item.kind === "team" || (item.kind === "league" && data.photo) ? "bg-white" : "bg-[color:var(--ch-surface-3)]"} ${ring}`}>
         {item.kind === "team" ? (
           <TeamLogo teamName={item.follow.label} leagueId={item.follow.league_id ?? ""} size={40} />
+        ) : item.kind === "league" && data.photo ? (
+          <img src={data.photo} alt="" className="h-[42px] w-[42px] object-contain" />
         ) : data.photo ? (
           <img src={data.photo} alt="" className="h-full w-full object-cover object-top" />
         ) : (
@@ -226,6 +253,8 @@ export default function FollowingSection() {
 
   const items: FollowItem[] = [
     ...(approvedClaim ? [{ id: "you", kind: "you" as const, playerId: approvedClaim.player_id, name: approvedClaim.player_name, team: approvedClaim.team_name }] : []),
+    // Your leagues first: one tap from Home to the whole competition.
+    ...follows.filter((f) => f.kind === "league").map((f) => ({ id: f.id, kind: "league" as const, follow: f })),
     ...follows.filter((f) => f.kind === "team").map((f) => ({ id: f.id, kind: "team" as const, follow: f })),
     ...follows.filter((f) => f.kind === "player").map((f) => ({ id: f.id, kind: "player" as const, follow: f })),
   ];
