@@ -753,6 +753,28 @@ function forBoards(data: AllTimeResponse): AllTimeResponse {
   return { ...data, careers: careers.filter((c) => keep.has(c)) };
 }
 
+/**
+ * The History page asks in two parts so its top can show at once:
+ *  - `part=top`: the league in numbers, every season, logos, the scoring record
+ *    and the five biggest careers (what the opening "quick look" shows), about a
+ *    fifth of the whole;
+ *  - `part=rest`: single-game records and careers, fetched straight after.
+ * No part: everything, trimmed for the boards (the League History tab).
+ */
+function forPart(data: AllTimeResponse, part: string): Partial<AllTimeResponse> {
+  if (part === "top") {
+    const { careers, records, ...top } = data;
+    return {
+      ...top,
+      records: { pts: (records.pts || []).slice(0, 5) } as AllTimeResponse["records"],
+      careers: [...careers].sort((a, b) => b.pts - a.pts || b.gp - a.gp).slice(0, 5),
+    };
+  }
+  const boards = forBoards(data);
+  if (part === "rest") return { careers: boards.careers, records: boards.records };
+  return boards;
+}
+
 function cronAuthorised(req: Request): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
@@ -772,7 +794,7 @@ export function registerAllTimeLeaderRoutes(app: Express) {
       const stored = await getAllTime(cacheKey);
       if (!stored) return res.status(404).json({ error: "No public competitions" });
       res.setHeader("Cache-Control", "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400");
-      res.json(req.query.full === "1" ? stored.data : forBoards(stored.data));
+      res.json(req.query.full === "1" ? stored.data : forPart(stored.data, String(req.query.part || "")));
     } catch (err: any) {
       res.status(500).json({ error: err?.message || "Could not load all-time leaders" });
     }

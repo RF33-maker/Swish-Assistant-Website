@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Helmet } from "react-helmet-async";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import AllTimeLeaders from "@/components/league/AllTimeLeaders";
@@ -101,10 +101,37 @@ function Figure({ value, label }: { value: number; label: string }) {
   );
 }
 
+function SectionSkeleton() {
+  return (
+    <div className="mt-8 space-y-3" aria-busy="true">
+      <div className="ch-skel h-14 rounded-[10px]" />
+      <div className="ch-skel h-56 rounded-[10px]" />
+    </div>
+  );
+}
+
+/** Mounts its children once they come within a screen or so of view, so the bottom of the page loads as the reader scrolls. */
+function WhenNear({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || near) return;
+    if (typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setNear(true); }, { rootMargin: "900px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
+  return <div ref={ref} className={near ? undefined : "min-h-[40vh]"}>{near ? children : null}</div>;
+}
+
 export default function BritishBasketballHistoryPage() {
   const initial = useMemo(readUrl, []);
   const [league, setLeague] = useState<LeagueOption>(initial.league);
+  // The top of the page (numbers, seasons, quick look) comes first; records and
+  // careers follow in a second request while the reader takes in the top.
   const [data, setData] = useState<HistoryData | null>(null);
+  const [rest, setRest] = useState<Pick<HistoryData, "careers" | "records"> | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<string | null>(initial.season);
@@ -118,13 +145,21 @@ export default function BritishBasketballHistoryPage() {
     setLoading(true);
     setFailed(false);
     setData(null);
-    const params = new URLSearchParams({ scope: "all" });
-    if (league.gender) params.set("gender", league.gender);
-    fetch(`/api/leagues/${league.brandId}/all-time?${params}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((json) => { if (!cancelled) setData(json); })
-      .catch(() => { if (!cancelled) setFailed(true); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+    setRest(null);
+    const url = (part: string) => {
+      const params = new URLSearchParams({ scope: "all", part });
+      if (league.gender) params.set("gender", league.gender);
+      return `/api/leagues/${league.brandId}/all-time?${params}`;
+    };
+    const get = (part: string) => fetch(url(part)).then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    get("top")
+      .then((json) => {
+        if (cancelled) return;
+        setData(json);
+        setLoading(false);
+        return get("rest").then((more) => { if (!cancelled) setRest(more); });
+      })
+      .catch(() => { if (!cancelled) { setFailed(true); setLoading(false); } });
     return () => { cancelled = true; };
   }, [league]);
 
@@ -167,6 +202,7 @@ export default function BritishBasketballHistoryPage() {
     requestAnimationFrame(() => scrollToSection("seasons"));
   }, [pickSeason]);
 
+  const full = useMemo<HistoryData | null>(() => (data && rest ? { ...data, ...rest } : null), [data, rest]);
   const hasRecords = !!data?.records?.pts?.length;
   const hasCareers = (data?.careers.length ?? 0) >= 5;
   const hasTrends = seasons.filter((s) => s.perTeamGame).length >= 3;
@@ -349,7 +385,7 @@ export default function BritishBasketballHistoryPage() {
                 title="Single-game records"
                 note="The most anyone has put up in one game, cups and play-offs included."
               />
-              <RecordBoard data={data} gender={league.gender} />
+              {full ? <RecordBoard data={full} gender={league.gender} /> : <SectionSkeleton />}
             </Reveal>
           </section>
         )}
@@ -363,7 +399,7 @@ export default function BritishBasketballHistoryPage() {
                 title="Career leaders"
                 note="Every season a player has on file, added up. The top five in each, drawn to scale against the leader."
               />
-              <CareerLadders data={data} gender={league.gender} />
+              {full ? <CareerLadders data={full} gender={league.gender} /> : <SectionSkeleton />}
             </Reveal>
           </section>
         )}
@@ -385,7 +421,9 @@ export default function BritishBasketballHistoryPage() {
         {/* Career averages, percentages and the full record boards. */}
         {data && (
           <div id="leaderboards" className="mt-14">
-            <AllTimeLeaders key={`leaders-${league.id}`} brandId={league.brandId} gender={league.gender} />
+            <WhenNear>
+              <AllTimeLeaders key={`leaders-${league.id}`} brandId={league.brandId} gender={league.gender} />
+            </WhenNear>
           </div>
         )}
       </main>
