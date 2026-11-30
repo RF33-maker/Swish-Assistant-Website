@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Award, BarChart3, CalendarClock, Circle, ClipboardList, Flag, Flame, Ghost, ImagePlus, Layers, Medal, ScatterChart, Shield, Star, Trophy, Users, type LucideIcon } from "lucide-react";
+import { Award, BarChart3, CalendarClock, Circle, ClipboardList, Flag, Flame, Ghost, ImagePlus, Layers, Clapperboard, Medal, ScatterChart, Shield, Star, Trophy, Users, type LucideIcon } from "lucide-react";
 import AdminPageShell from "@/components/layout/AdminPageShell";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import TopPerformancesStudio from "@/components/social/TopPerformancesStudio";
@@ -10,6 +10,7 @@ import LineupsStudio from "@/components/social/LineupsStudio";
 import LandscapeStudio from "@/components/social/LandscapeStudio";
 import VennStudio from "@/components/social/VennStudio";
 import RankedBarsStudio from "@/components/social/RankedBarsStudio";
+import ReelStudio from "@/components/social/ReelStudio";
 import ScoresStudio from "@/components/social/ScoresStudio";
 import { DuoTrioStudio, FinalScoreStudio, MilestoneStudio, PreGameStudio } from "@/components/social/SituationStudios";
 import { PlayerPhotoUploader } from "@/components/social/PlayerPhotoUploader";
@@ -18,7 +19,7 @@ import { FIELD, SELECT_MENU } from "@/components/social/studioUi";
 import { setSharedCardStyle, useCardStyle } from "@/components/social/CardStylePicker";
 import { isHalloweenSeason } from "@/lib/cardStyle";
 
-type SectionId = "performances" | "duo-trio" | "final-score" | "pre-game" | "milestone" | "d2-results" | "team-of-the-week" | "player-of-the-week" | "player-leaders" | "team-leaders" | "team-landscape" | "team-venn" | "ranked-bars" | "game-records" | "best-lineup" | "photos";
+type SectionId = "performances" | "duo-trio" | "final-score" | "pre-game" | "milestone" | "d2-results" | "team-of-the-week" | "player-of-the-week" | "player-leaders" | "team-leaders" | "team-landscape" | "team-venn" | "ranked-bars" | "reels" | "game-records" | "best-lineup" | "photos";
 
 type Group = "Game cards" | "Weekly awards" | "League leaders" | "Lineups" | "Tools";
 
@@ -46,6 +47,7 @@ const SECTIONS: Section[] = [
   { id: "team-landscape", group: "League leaders", label: "Team landscape", icon: ScatterChart },
   { id: "team-venn", group: "League leaders", label: "Team Venn", icon: Circle },
   { id: "ranked-bars", group: "League leaders", label: "Ranked bars", icon: BarChart3 },
+  { id: "reels", group: "League leaders", label: "Reels", icon: Clapperboard },
   { id: "game-records", group: "League leaders", label: "Single-game records", icon: Flame },
   { id: "best-lineup", group: "Lineups", label: "Best lineup", icon: Layers },
   { id: "photos", group: "Tools", label: "Player photos", icon: ImagePlus },
@@ -249,6 +251,11 @@ export default function SocialToolsPage() {
         {visited.has("ranked-bars") && (
           <div className={show("ranked-bars")}>
             <RankedBarsStudio />
+          </div>
+        )}
+        {visited.has("reels") && (
+          <div className={show("reels")}>
+            <ReelStudio />
           </div>
         )}
         {visited.has("game-records") && (
