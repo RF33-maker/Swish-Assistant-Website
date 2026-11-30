@@ -512,12 +512,12 @@ export async function renderPotwStack(
   let y = reading === "shortlist" ? 286 : 228;
   const headWidth = RIGHT - LEFT;
   const tracked = (text: string, top: number, size: number, weight: number, spacingEm: number, colour: string) => {
-    const fitted = fitTracked(ctx, text, headWidth, size, spacingEm, (s) => body(s, weight), 9);
+    const fitted = fitTracked(ctx, text, headWidth, size, spacingEm, (s) => body(s, weight), 13);
     const o = body(fitted, weight, { color: colour, align: "right" });
     drawSpaced(ctx, text, RIGHT, top, fitted * spacingEm, o);
     return capHeight(ctx, o);
   };
-  y += tracked(headerLine, y, 12, 700, 0.3, "rgba(255,255,255,0.55)") + 14;
+  y += tracked(headerLine, y, 19, 700, 0.24, "rgba(255,255,255,0.62)") + 16;
   const titleSize = fitTracked(ctx, "PLAYER OF THE WEEK", headWidth, 58, 0.02, (s) => poster(s), 40);
   const title = poster(titleSize, { color: "#ffffff", align: "right" });
   drawSpaced(ctx, "PLAYER OF THE WEEK", RIGHT, y, titleSize * 0.02, title);
@@ -526,11 +526,11 @@ export async function renderPotwStack(
   ctx.fillRect(RIGHT - 56, y, 56, 3);
   y += 3 + 18;
   if (reading === "shortlist") {
-    tracked("THE WEEK'S TOP FIVE BY SWISH SCORE", y - 2, 12, 600, 0.22, "rgba(255,255,255,0.36)");
+    tracked("THE WEEK'S TOP FIVE BY SWISH SCORE", y - 2, 18, 600, 0.16, "rgba(255,255,255,0.5)");
   } else {
-    y += tracked(winner.full_name.toUpperCase(), y, 18, 700, 0.14, "#ffffff") + 7;
+    y += tracked(winner.full_name.toUpperCase(), y, 28, 700, 0.1, "#ffffff") + 10;
     const club = cleanTeamLabel(winner.team_name).toUpperCase();
-    tracked([club, winner.shirt && `#${winner.shirt}`].filter(Boolean).join(" · "), y, 12, 600, 0.18, "rgba(255,255,255,0.62)");
+    tracked([club, winner.shirt && `#${winner.shirt}`].filter(Boolean).join(" · "), y, 19, 600, 0.14, "rgba(255,255,255,0.72)");
   }
 
   // ── the ladder ──
@@ -538,8 +538,8 @@ export async function renderPotwStack(
   const numSize = reading === "shortlist" ? 88 : 92;
   const numOpts = poster(numSize, { align: "right" });
   const numCap = capHeight(ctx, numOpts);
-  const rowH = Math.max(numCap, 16 + 7 + 12);
-  const subOpts = body(12, 600, { color: "rgba(255,255,255,0.62)", align: "right" });
+  const rowH = Math.max(numCap, 25 + 9 + 19);
+  const subOpts = body(19, 600, { color: "rgba(255,255,255,0.72)", align: "right" });
   let top = LADDER_TOP;
   rows.forEach((row, i) => {
     const cy = top + rowH / 2;
@@ -551,30 +551,30 @@ export async function renderPotwStack(
     // the label block to its left, shrunk (and the club abbreviated) when a long name would run off the card
     const labelRight = RIGHT - numW - ROW_GAP;
     const labelWidth = labelRight - LEFT;
-    const labelSize = fitTracked(ctx, row.label, labelWidth, 16, 0.14, (s) => body(s, 700), 11);
+    const labelSize = fitTracked(ctx, row.label, labelWidth, 25, 0.1, (s) => body(s, 700), 16);
     let sub = row.sub;
-    if (row.subShort && spacedWidth(ctx, sub, 12 * 0.18, subOpts) - 12 * 0.18 > labelWidth) sub = row.subShort;
-    const subSize = fitTracked(ctx, sub, labelWidth, 12, 0.18, (s) => body(s, 600), 9);
+    if (row.subShort && spacedWidth(ctx, sub, 19 * 0.12, subOpts) - 19 * 0.12 > labelWidth) sub = row.subShort;
+    const subSize = fitTracked(ctx, sub, labelWidth, 19, 0.12, (s) => body(s, 600), 14);
     const labelO = body(labelSize, 700, { color: "#ffffff", align: "right" });
-    const subO = body(subSize, 600, { color: "rgba(255,255,255,0.62)", align: "right" });
-    const blockH = capHeight(ctx, labelO) + 7 + capHeight(ctx, subO);
+    const subO = body(subSize, 600, { color: "rgba(255,255,255,0.72)", align: "right" });
+    const blockH = capHeight(ctx, labelO) + 9 + capHeight(ctx, subO);
     const blockTop = cy - blockH / 2;
-    drawSpaced(ctx, row.label, labelRight, blockTop, labelSize * 0.14, labelO);
-    drawSpaced(ctx, sub, labelRight, blockTop + capHeight(ctx, labelO) + 7, subSize * 0.18, subO);
+    drawSpaced(ctx, row.label, labelRight, blockTop, labelSize * 0.1, labelO);
+    drawSpaced(ctx, sub, labelRight, blockTop + capHeight(ctx, labelO) + 9, subSize * 0.12, subO);
     ctx.restore();
     if (i === 0 && ring) drawRing(ctx, RIGHT, cy, reading === "box" ? 380 : 440, accent);
     top += rowH + ROW_GAP;
   });
 
   // ── context ──
-  const italic: ItalicOpts = { size: 17, weight: 500, family: INTER_ITALIC, color: "rgba(255,255,255,0.88)", align: "center" };
+  const italic: ItalicOpts = { size: 25, weight: 500, family: INTER_ITALIC, color: "rgba(255,255,255,0.92)", align: "center" };
   const maxWidth = CARD_W - 120;
   const lines: string[] = [];
   contextLines(reading, awards, showGameScore).forEach((sentence) => {
     let line = "";
     sentence.split(/\s+/).forEach((word) => {
       const next = line ? `${line} ${word}` : word;
-      if (line && italicWidth(ctx, next, italic, 17 * 0.05) > maxWidth) {
+      if (line && italicWidth(ctx, next, italic, 25 * 0.03) > maxWidth) {
         lines.push(line);
         line = word;
       } else {
@@ -583,10 +583,12 @@ export async function renderPotwStack(
     });
     if (line) lines.push(line);
   });
-  let ly = 1194;
-  lines.slice(0, 3).forEach((line) => {
-    drawItalic(ctx, line, CARD_W / 2, ly, italic, 17 * 0.05);
-    ly += 17 * 1.75;
+  // Bottom-anchored, so two lines or three both end clear of the footer.
+  const shown = lines.slice(0, 3);
+  let ly = 1226 - (shown.length - 1) * 25 * 1.6;
+  shown.forEach((line) => {
+    drawItalic(ctx, line, CARD_W / 2, ly, italic, 25 * 0.03);
+    ly += 25 * 1.6;
   });
 
   // ── footer ──
@@ -594,16 +596,17 @@ export async function renderPotwStack(
   const club = cleanTeamLabel(winner.team_name).toUpperCase();
   const opp = cleanTeamLabel(winner.opponent_name).toUpperCase();
   const footer = [sc && opp ? `${club} ${sc[0]} – ${sc[1]} ${opp}` : club, shortDate(winner.game_date)].filter(Boolean).join(" · ");
-  const footOpts = body(12, 600, { color: "rgba(255,255,255,0.42)" });
-  const footW = spacedWidth(ctx, footer, 12 * 0.22, footOpts) - 12 * 0.22;
-  const crestW = crest ? 22 + 12 : 0;
+  const footSize = fitTracked(ctx, footer, CARD_W - 120 - 44, 18, 0.14, (s) => body(s, 600), 13);
+  const footOpts = body(footSize, 600, { color: "rgba(255,255,255,0.58)" });
+  const footW = spacedWidth(ctx, footer, footSize * 0.14, footOpts) - footSize * 0.14;
+  const crestW = crest ? 32 + 12 : 0;
   let fx = (CARD_W - footW - crestW) / 2;
-  const fcy = CARD_H - 40 - 11;
+  const fcy = CARD_H - 34 - 16;
   if (crest) {
-    drawContain(ctx, crest, fx, fcy - 11, 22, 22);
+    drawContain(ctx, crest, fx, fcy - 16, 32, 32);
     fx += crestW;
   }
-  drawSpaced(ctx, footer, fx, fcy - capHeight(ctx, footOpts) / 2, 12 * 0.22, footOpts);
+  drawSpaced(ctx, footer, fx, fcy - capHeight(ctx, footOpts) / 2, footSize * 0.14, footOpts);
 
   drawMottle(ctx);
   drawGrain(ctx, 0.3);
