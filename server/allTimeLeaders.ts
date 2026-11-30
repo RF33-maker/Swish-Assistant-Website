@@ -17,6 +17,7 @@
  */
 
 import type { Express, Request, Response } from "express";
+import { timingSafeEqual } from "crypto";
 import { supabaseAdmin } from "./supabaseServiceClient";
 import { playerPath } from "../shared/seo";
 import { identityKey } from "../shared/teamIdentity";
@@ -656,7 +657,109 @@ export async function buildAllTime(brandId: string, gender: string, scope: "all"
   };
 }
 
-const cache = new Map<string, { at: number; value: Promise<AllTimeResponse | null> }>();
+// ── Built ahead of time ──────────────────────────────────────────────────────
+// A build reads every box score the brand has (22-35 s for Super League), so the
+// result is stored in all_time_boards and served from there. The cron below
+// rebuilds the oldest entries; a brand nobody has opened yet is built on its
+// first visit.
+
+/** Older than this, a stored build is rebuilt by the cron (and served meanwhile). */
+const STALE_MS = 6 * 60 * 60 * 1000;
+/** The cron stops starting new builds after this, inside the 60 s function limit. */
+const CRON_BUDGET_MS = 35 * 1000;
+
+type Stored = { data: AllTimeResponse; builtAt: number };
+
+const cache = new Map<string, { at: number; value: Promise<Stored | null> }>();
+const building = new Map<string, Promise<Stored | null>>();
+
+function parseKey(cacheKey: string) {
+  const [brandId, gender, scope] = cacheKey.split("|");
+  return { brandId, gender: gender || "", scope: (scope === "league" ? "league" : "all") as "all" | "league" };
+}
+
+async function readStored(cacheKey: string): Promise<Stored | null> {
+  const { data, error } = await supabaseAdmin.from("all_time_boards").select("data, built_at").eq("cache_key", cacheKey).maybeSingle();
+  if (error || !data) return null;
+  return { data: data.data as AllTimeResponse, builtAt: new Date(data.built_at).getTime() };
+}
+
+/** Build one entry and store it (one build per key at a time on this instance). */
+function rebuild(cacheKey: string): Promise<Stored | null> {
+  const running = building.get(cacheKey);
+  if (running) return running;
+  const { brandId, gender, scope } = parseKey(cacheKey);
+  const job = (async () => {
+    const data = await buildAllTime(brandId, gender, scope);
+    if (!data) return null;
+    const builtAt = Date.now();
+    const { error } = await supabaseAdmin
+      .from("all_time_boards")
+      .upsert({ cache_key: cacheKey, data, built_at: new Date(builtAt).toISOString() });
+    if (error) console.error("[AllTime] could not store", cacheKey, error.message);
+    cache.set(cacheKey, { at: builtAt, value: Promise.resolve({ data, builtAt }) });
+    return { data, builtAt };
+  })().finally(() => building.delete(cacheKey));
+  building.set(cacheKey, job);
+  return job;
+}
+
+async function getAllTime(cacheKey: string): Promise<Stored | null> {
+  let hit = cache.get(cacheKey);
+  if (!hit || Date.now() - hit.at > CACHE_MS) {
+    hit = { at: Date.now(), value: readStored(cacheKey).then((stored) => stored ?? rebuild(cacheKey)) };
+    cache.set(cacheKey, hit);
+    hit.value.catch(() => cache.delete(cacheKey));
+  }
+  return hit.value;
+}
+
+/**
+ * The pages show at most BOARD_DEPTH names a board (History: 10, then Show more
+ * in tens), so only careers that reach the top BOARD_DEPTH of some board are
+ * sent: each total, per-game average and percentage board at each
+ * minimum-games line the page offers. Keep these lists in step with the
+ * boards in client/src/components/league/AllTimeLeaders.tsx. `?full=1` sends every career.
+ */
+const BOARD_DEPTH = 50;
+/** The minimum-games lines the History tab offers (client AllTimeLeaders MIN_GAME_OPTIONS). */
+const BOARD_MIN_GAMES = [10, 25, 50, 100];
+/** Its boards: totals of these, and per-game averages of the same less games and seasons. */
+const TOTAL_FIELDS = ["pts", "reb", "ast", "stl", "blk", "tpm", "gp", "seasons"] as const;
+const AVERAGE_FIELDS = ["pts", "reb", "ast", "stl", "blk", "tpm"] as const;
+const PERCENTAGES: Array<[made: keyof AllTimeCareer, att: keyof AllTimeCareer, minAtt: number]> = [
+  ["fgm", "fga", 100], ["fgm", "fga", 250], ["tpm", "tpa", 100], ["ftm", "fta", 100],
+];
+
+function forBoards(data: AllTimeResponse): AllTimeResponse {
+  const careers = data.careers;
+  if (careers.length <= BOARD_DEPTH) return data;
+  const keep = new Set<AllTimeCareer>();
+  const top = (pool: AllTimeCareer[], value: (c: AllTimeCareer) => number) =>
+    pool
+      .map((c) => ({ c, v: value(c) }))
+      .filter((r) => Number.isFinite(r.v) && r.v > 0)
+      .sort((a, b) => b.v - a.v || b.c.gp - a.c.gp)
+      .slice(0, BOARD_DEPTH)
+      .forEach((r) => keep.add(r.c));
+  for (const f of TOTAL_FIELDS) top(careers, (c) => Number(c[f]) || 0);
+  for (const m of BOARD_MIN_GAMES) {
+    const pool = careers.filter((c) => c.gp >= m);
+    for (const f of AVERAGE_FIELDS) top(pool, (c) => (Number(c[f]) || 0) / c.gp);
+    for (const [made, att, minAtt] of PERCENTAGES) {
+      top(pool.filter((c) => (Number(c[att]) || 0) >= minAtt), (c) => (Number(c[made]) || 0) / (Number(c[att]) || 1));
+    }
+  }
+  return { ...data, careers: careers.filter((c) => keep.has(c)) };
+}
+
+function cronAuthorised(req: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const given = Buffer.from(String(req.headers.authorization ?? ""));
+  const expected = Buffer.from(`Bearer ${secret}`);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
 
 export function registerAllTimeLeaderRoutes(app: Express) {
   app.get("/api/leagues/:brandId/all-time", async (req: Request, res: Response) => {
@@ -666,18 +769,38 @@ export function registerAllTimeLeaderRoutes(app: Express) {
     const scope = req.query.scope === "league" ? "league" : "all";
     const cacheKey = `${brandId}|${gender}|${scope}`;
     try {
-      let hit = cache.get(cacheKey);
-      if (!hit || Date.now() - hit.at > CACHE_MS) {
-        hit = { at: Date.now(), value: buildAllTime(brandId, gender, scope) };
-        cache.set(cacheKey, hit);
-        hit.value.catch(() => cache.delete(cacheKey));
-      }
-      const data = await hit.value;
-      if (!data) return res.status(404).json({ error: "No public competitions" });
+      const stored = await getAllTime(cacheKey);
+      if (!stored) return res.status(404).json({ error: "No public competitions" });
       res.setHeader("Cache-Control", "public, max-age=600, s-maxage=3600, stale-while-revalidate=86400");
-      res.json(data);
+      res.json(req.query.full === "1" ? stored.data : forBoards(stored.data));
     } catch (err: any) {
       res.status(500).json({ error: err?.message || "Could not load all-time leaders" });
     }
+  });
+
+  // GET /api/cron/all-time — every half hour, rebuild the stalest stored boards.
+  // Vercel sends CRON_SECRET as a bearer token.
+  app.get("/api/cron/all-time", async (req: Request, res: Response) => {
+    if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });
+    if (!cronAuthorised(req)) return res.status(401).json({ error: "Unauthorised" });
+    const started = Date.now();
+    const { data, error } = await supabaseAdmin
+      .from("all_time_boards")
+      .select("cache_key, built_at")
+      .lt("built_at", new Date(started - STALE_MS).toISOString())
+      .order("built_at", { ascending: true })
+      .limit(20);
+    if (error) return res.status(500).json({ error: error.message });
+    const rebuilt: Array<{ key: string; ms: number; ok: boolean }> = [];
+    for (const row of data ?? []) {
+      if (Date.now() - started > CRON_BUDGET_MS) break;
+      const t = Date.now();
+      const ok = await rebuild(row.cache_key).then((r) => !!r).catch((err) => {
+        console.error("[AllTime] rebuild failed", row.cache_key, err?.message);
+        return false;
+      });
+      rebuilt.push({ key: row.cache_key, ms: Date.now() - t, ok });
+    }
+    res.json({ stale: data?.length ?? 0, rebuilt });
   });
 }
