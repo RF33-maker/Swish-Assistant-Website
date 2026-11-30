@@ -33,7 +33,8 @@ import type { LineupMetric } from "@/types/lineups";
 type View = "players" | "teams" | "lineups";
 type Mode = "pg" | "tot" | "p40";
 
-const PAGE_SIZE = 50;
+/** Rows shown at first; "Show more" adds the same again (the URL's page counts the blocks). */
+const PAGE_SIZE = 20;
 
 const MODES: { value: Mode; label: string }[] = [
   { value: "pg", label: "Per game" },
@@ -608,9 +609,9 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
     return sortLines(list, sortCol, mode, ascending);
   }, [lines, team, showAll, minGames, minAttempts, sortCol, mode, ascending]);
 
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const current = Math.min(page, pages);
-  const shown = rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const blocks = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const current = Math.min(page, blocks);
+  const shown = rows.slice(0, current * PAGE_SIZE);
 
   // In the app, look up the page's team colours ahead of a tap (they're kept
   // once found), so a player's sheet opens in their team's colour.
@@ -654,7 +655,7 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
         </div>
       )}
 
-      <Pager page={current} pages={pages} rows={rows.length} onPage={(p) => go({ page: String(p) })} note={qualifierNote} />
+      <Pager page={1} pages={1} rows={rows.length} onPage={() => {}} note={qualifierNote} />
 
       {rows.length === 0 ? (
         <Empty title="No players to show" detail={showAll ? undefined : "Nobody qualifies yet. Try All players under More filters."} />
@@ -672,7 +673,7 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
                   <tr key={l.key} onClick={isNativeApp ? () => setQuick(l) : undefined}>
                     <td className={`${stickyCell} border-b border-b-[color:var(--ch-border)] py-2 pl-4 pr-2`}>
                       <div className="flex w-[150px] items-start gap-2">
-                        <span className="w-6 shrink-0 pt-px text-right text-[12px] text-[color:var(--ch-muted)]">{(current - 1) * PAGE_SIZE + i + 1}</span>
+                        <span className="w-6 shrink-0 pt-px text-right text-[12px] text-[color:var(--ch-muted)]">{i + 1}</span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start gap-1">
                             {isNativeApp ? (
@@ -697,7 +698,16 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
         </div>
       )}
 
-      {pages > 1 && <Pager page={current} pages={pages} rows={rows.length} onPage={(p) => { go({ page: String(p) }); window.scrollTo(0, 0); }} />}
+      {current < blocks && (
+        <button
+          type="button"
+          onClick={() => go({ page: String(current + 1) })}
+          className="mx-auto mt-1 h-10 rounded-full border border-[color:var(--ch-border-strong)] px-5 text-[13px] font-semibold text-[color:var(--ch-text)]"
+        >
+          Show {Math.min(PAGE_SIZE, rows.length - shown.length)} more
+          <span className="font-normal text-[color:var(--ch-muted)]"> · {shown.length} of {rows.length}</span>
+        </button>
+      )}
 
       {isNativeApp && <StatsQuickView line={quick} competition={competition} heading={heading} onClose={() => setQuick(null)} />}
     </div>

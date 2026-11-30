@@ -237,13 +237,6 @@ export interface StatLine {
 const zero = (): Record<CountKey, number> =>
   Object.fromEntries(Object.keys(PLAYER_STATS).map((k) => [k, 0])) as Record<CountKey, number>;
 
-/** "32:15" → 32.25 minutes. */
-const minutesOf = (v: unknown): number => {
-  if (typeof v === "number") return v;
-  const m = /^(\d+):(\d+)/.exec(String(v ?? ""));
-  return m ? Number(m[1]) + Number(m[2]) / 60 : 0;
-};
-
 /** "j smith" → "J. Smith", as the leaders do. */
 const formatName = (name: string) => {
   const parts = name.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
@@ -259,47 +252,28 @@ export function usePlayerLines(competition: StatsCompetition | null) {
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<StatLine[]> => {
       const ids = competition!.leagueIds;
-      const cols = ["player_id", "full_name", "team_name", "game_key", "sminutes", ...Object.values(PLAYER_STATS)].join(",");
-      const rows = await fetchAll<Record<string, any>>((from, to) =>
-        supabase.from("player_stats").select(cols).in("league_id", ids).order("id").range(from, to),
-      );
+      // The database totals each player (supabase/migrations/20261130_stats_player_lines.sql),
+      // so one small response replaces every box-score row of the competition.
+      const { data, error } = await supabase.rpc("stats_player_lines", { p_league_ids: ids });
+      if (error) throw error;
       // An age group's stops are separate competitions with their own player
       // records, so there a player is their name and club.
       const merged = ids.length > 1;
-      const lines = new Map<string, StatLine & { ids: string[] }>();
-      const seen = new Set<string>();
-      for (const r of rows) {
-        if (!r.player_id) continue;
-        const playerGame = `${r.player_id}|${r.game_key}`;
-        if (seen.has(playerGame)) continue;
-        seen.add(playerGame);
-        const min = minutesOf(r.sminutes);
-        if (min <= 0 && !Object.values(PLAYER_STATS).some((c) => c !== "splusminuspoints" && num(r[c]) > 0)) continue;
-        const team = String(r.team_name || "");
-        const key = merged ? `${nameKey(String(r.full_name || ""))}|${clubSlug(team)}` : r.player_id;
+      const lines = new Map<string, StatLine>();
+      for (const r of (data ?? []) as Record<string, any>[]) {
+        const team = String(r.team || "");
+        const key = merged ? `${nameKey(String(r.name || ""))}|${clubSlug(team)}` : String(r.player_id);
         let line = lines.get(key);
         if (!line) {
-          line = { key, id: r.player_id, ids: [], name: String(r.full_name || "Unknown"), slug: null, team, gp: 0, min: 0, sums: zero() };
+          line = { key, id: r.player_id, name: formatName(String(r.name || "Unknown")), slug: r.slug ?? null, team, gp: 0, min: 0, sums: zero() };
           lines.set(key, line);
         }
-        if (!line.ids.includes(r.player_id)) line.ids.push(r.player_id);
-        line.gp += 1;
-        line.min += min;
+        line.gp += num(r.gp);
+        line.min += num(r.min);
         if (team) line.team = team;
-        for (const [k, c] of Object.entries(PLAYER_STATS)) line.sums[k as CountKey] += num(r[c]);
+        for (const k of Object.keys(PLAYER_STATS) as CountKey[]) line.sums[k] += num(r[k]);
       }
-
-      // Names and page links come from the player records.
-      const playerIds = Array.from(lines.values()).map((l) => l.id!);
-      const info = new Map<string, { slug: string | null; full_name: string | null }>();
-      for (let i = 0; i < playerIds.length; i += 150) {
-        const { data } = await supabase.from("players").select("id, slug, full_name").in("id", playerIds.slice(i, i + 150));
-        for (const p of data ?? []) info.set(p.id, p);
-      }
-      return Array.from(lines.values()).map(({ ids: _ids, ...line }) => {
-        const p = info.get(line.id!);
-        return { ...line, name: formatName(p?.full_name || line.name), slug: p?.slug ?? null };
-      });
+      return Array.from(lines.values());
     },
   });
 }
