@@ -15,6 +15,7 @@ import { getTeamCompetitions } from "./teamCompetitions";
 import { getLeagueSides } from "./teamSides";
 import { clubLeagueIds, clubSearchCore } from "@shared/clubLeagues";
 import { isSameTeam } from "@shared/teamIdentity";
+import { leagueReel, readGames, teamDive, type ReelEvent, type ReelMeta, type ReelTopic, type TeamGame } from "@shared/reelGames";
 import { registerScoutAgentRoutes } from "./scoutAgentRoutes";
 import { registerAskSwishRoutes } from "./askSwishRoutes";
 import { registerPlaybookRoutes } from "./playbookRoutes";
@@ -5044,6 +5045,114 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (err: any) {
       console.error("[LeagueLandscape] error", err?.message);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Reels: one side of the game across a league (comebacks, close games, quarters, style,
+  // blown leads), then one team up close. All of it is sums over the play-by-play, read once
+  // per competition and kept for ten minutes, so moving between topics and teams is quick.
+  // See shared/reelGames.ts.
+  const REEL_TOPICS: ReelTopic[] = ["comebacks", "blown", "closing", "quarters", "style"];
+  const reelCache = new Map<string, { at: number; data: Promise<{ games: TeamGame[]; meta: ReelMeta; latest: string | null; name: string; groups: { id: string; name: string }[] }> }>();
+
+  async function loadReelGames(slug: string) {
+    const family = await resolvePublicLeagueFamily(slug, "Reels");
+    if (!family) return null;
+    const key = family.leagueIds.slice().sort().join(",");
+    const hit = reelCache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.data;
+    const data = (async () => {
+      const statRows = await fetchAllLeagueRows("team_stats", "team_id, name, league_id, game_key", family.leagueIds);
+      const names: Record<string, string> = {};
+      const leagues: Record<string, string> = {};
+      for (const r of statRows) {
+        if (!r.team_id) continue;
+        if (r.name && !names[r.team_id]) names[r.team_id] = r.name;
+        if (r.league_id && !leagues[r.team_id]) leagues[r.team_id] = r.league_id;
+      }
+      const keys = Array.from(new Set(statRows.map((r) => r.game_key).filter(Boolean))) as string[];
+
+      const dates: Record<string, string | null> = {};
+      const live = new Set<string>();
+      for (let i = 0; i < keys.length; i += 300) {
+        const { data: rows } = await supabaseAdmin.from("game_schedule").select("game_key,status,matchtime").in("game_key", keys.slice(i, i + 300));
+        for (const s of (rows || []) as { game_key: string | null; status: string | null; matchtime: string | null }[]) {
+          if (!s.game_key) continue;
+          dates[s.game_key] = s.matchtime;
+          if (isHomeCurrentLive(s.status, s.matchtime)) live.add(s.game_key);
+        }
+      }
+      const finished = keys.filter((k) => !live.has(k));
+
+      // live_events has no league index, so rows come by game (which is indexed), a few games at a time.
+      const chunks: string[][] = [];
+      for (let i = 0; i < finished.length; i += 8) chunks.push(finished.slice(i, i + 8));
+      const events: ReelEvent[] = [];
+      for (let i = 0; i < chunks.length; i += 6) {
+        const batch = await Promise.all(
+          chunks.slice(i, i + 6).map(async (chunk) => {
+            const rows: ReelEvent[] = [];
+            for (let from = 0; from < 30000; from += 1000) {
+              const { data: page, error } = await supabaseAdmin
+                .from("live_events")
+                .select("game_key, action_number, team_no, team_id, period, period_type, clock, action_type, sub_type, qualifiers, success, score, player_name")
+                .in("game_key", chunk)
+                .order("game_key")
+                .order("action_number")
+                .range(from, from + 999);
+              if (error) throw new Error(error.message);
+              rows.push(...((page || []) as ReelEvent[]));
+              if ((page?.length || 0) < 1000) break;
+            }
+            return rows;
+          }),
+        );
+        batch.forEach((rows) => events.push(...rows));
+      }
+      const games = readGames(events, dates);
+      const played = games.map((g) => g.date).filter(Boolean) as string[];
+      const latest = played.sort().pop() ?? null;
+      const groups = family.leagueIds
+        .filter((id) => games.some((g) => leagues[g.teamId] === id))
+        .map((id) => ({ id, name: family.leagueNames[id] || family.name || slug }));
+      return { games, meta: { names, leagues, dates }, latest, name: family.name || slug, groups: groups.length > 1 ? groups : [] };
+    })();
+    reelCache.set(key, { at: Date.now(), data });
+    data.catch(() => reelCache.delete(key));
+    return data;
+  }
+
+  const reelParams = (req: Request) => {
+    const topic = REEL_TOPICS.includes(req.query.topic as ReelTopic) ? (req.query.topic as ReelTopic) : "comebacks";
+    const requested = Number(req.query.deficit);
+    const deficit = Number.isFinite(requested) && requested >= 3 && requested <= 40 ? Math.floor(requested) : 10;
+    return { topic, deficit };
+  };
+
+  app.get("/api/league/:slug/reels", async (req: Request, res: Response) => {
+    try {
+      const loaded = await loadReelGames(req.params.slug);
+      if (!loaded) return res.status(404).json({ error: "League not found or not public" });
+      const { topic, deficit } = reelParams(req);
+      const { games, meta, latest, name, groups } = loaded;
+      return res.json({ league: { name }, groups, latestGameAt: latest, ...leagueReel(topic, games, meta, deficit) });
+    } catch (err: any) {
+      console.error("[Reels] error", err?.message);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.get("/api/league/:slug/reels/:teamId", async (req: Request, res: Response) => {
+    try {
+      const loaded = await loadReelGames(req.params.slug);
+      if (!loaded) return res.status(404).json({ error: "League not found or not public" });
+      const { topic, deficit } = reelParams(req);
+      const dive = teamDive(topic, loaded.games, loaded.meta, req.params.teamId, deficit);
+      if (!dive) return res.status(404).json({ error: "Team not found in this competition" });
+      return res.json(dive);
+    } catch (err: any) {
+      console.error("[Reels] team error", err?.message);
       return res.status(500).json({ error: "Internal server error" });
     }
   });
