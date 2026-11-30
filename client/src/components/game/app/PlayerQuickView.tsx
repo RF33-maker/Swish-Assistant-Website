@@ -1,11 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { TeamLogo } from "@/components/TeamLogo";
 import { useHeadshotUrl } from "@/components/PlayerHeadshot";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { clubDisplayName } from "@shared/teamIdentity";
-import { heightLabel, nameCase, usePlayerQuickView, type CareerSeason } from "@/lib/playerQuickView";
+import { heightLabel, nameCase, usePlayerQuickView, useQuickViewPhoto, type CareerSeason } from "@/lib/playerQuickView";
 
 /**
  * The app's player quick view: a sheet from the bottom of a game, opened from
@@ -223,48 +223,68 @@ function Summary({ summary }: { summary: QuickViewSummary }) {
   const per = (v: number) => avg(v, gp);
   const shotPct = (m: number, a: number) => (a > 0 ? `${((m / a) * 100).toFixed(1)}%` : "–");
   const pm = gp > 0 ? sums.pm / gp : 0;
-  const big: Array<{ label: string; value: string; sub?: string }> = [
+  const madeOf = (m: number, a: number) => (a > 0 ? `${per(m)} of ${per(a)}` : null);
+  const big = [
     { label: "Pts", value: per(sums.pts) },
     { label: "Reb", value: per(sums.reb) },
     { label: "Ast", value: per(sums.ast) },
-    { label: "FG%", value: pct(sums.fgm, sums.fga), sub: sums.fga > 0 ? `${per(sums.fgm)} of ${per(sums.fga)}` : undefined },
-  ];
-  const cells: Array<{ label: string; value: ReactNode; sub?: ReactNode }> = [
     { label: "Min", value: per(summary.min) },
-    { label: "3PT", value: shotPct(sums.tpm, sums.tpa), sub: sums.tpa > 0 ? `${per(sums.tpm)} of ${per(sums.tpa)}` : null },
-    { label: "FT", value: shotPct(sums.ftm, sums.fta), sub: sums.fta > 0 ? `${per(sums.ftm)} of ${per(sums.fta)}` : null },
-    { label: "+/-", value: pm > 0 ? `+${pm.toFixed(1)}` : pm.toFixed(1) },
-    { label: "Off reb", value: per(sums.oreb) },
-    { label: "Def reb", value: per(sums.dreb) },
-    { label: "Stl", value: per(sums.stl) },
-    { label: "Blk", value: per(sums.blk) },
-    { label: "TO", value: per(sums.tov) },
-    { label: "Fouls", value: per(sums.pf) },
   ];
-  const rows: typeof cells[] = [];
-  for (let i = 0; i < cells.length; i += 4) rows.push(cells.slice(i, i + 4));
+  // Grouped like a box score reads: shooting, then the glass and defence, then the rest.
+  const groups: Array<{ title: string; cols: 3 | 4; cells: Array<{ label: string; value: ReactNode; sub?: ReactNode }> }> = [
+    {
+      title: "Shooting",
+      cols: 3,
+      cells: [
+        { label: "FG", value: shotPct(sums.fgm, sums.fga), sub: madeOf(sums.fgm, sums.fga) },
+        { label: "3PT", value: shotPct(sums.tpm, sums.tpa), sub: madeOf(sums.tpm, sums.tpa) },
+        { label: "FT", value: shotPct(sums.ftm, sums.fta), sub: madeOf(sums.ftm, sums.fta) },
+      ],
+    },
+    {
+      title: "Rebounds and defence",
+      cols: 4,
+      cells: [
+        { label: "Off reb", value: per(sums.oreb) },
+        { label: "Def reb", value: per(sums.dreb) },
+        { label: "Stl", value: per(sums.stl) },
+        { label: "Blk", value: per(sums.blk) },
+      ],
+    },
+    {
+      title: "Other",
+      cols: 3,
+      cells: [
+        { label: "TO", value: per(sums.tov) },
+        { label: "Fouls", value: per(sums.pf) },
+        { label: "+/-", value: pm > 0 ? `+${pm.toFixed(1)}` : pm.toFixed(1) },
+      ],
+    },
+  ];
   return (
     <div className="pt-4">
       <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">
-        {summary.heading} · {gp} {gp === 1 ? "game" : "games"}
+        {summary.heading}
+      </div>
+      <div className="mt-0.5 text-[12px] text-[color:var(--ch-text-2)]">
+        {gp} {gp === 1 ? "game" : "games"} · averages per game
       </div>
       <div className="mt-3 grid grid-cols-4 gap-3">
         {big.map((b) => (
           <div key={b.label} className="min-w-0">
             <div className="ch-display text-[30px] font-bold leading-none tabular-nums text-[color:var(--ch-text)]">{b.value}</div>
             <div className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">{b.label}</div>
-            {b.sub && <div className="mt-0.5 ch-num text-[12px] text-[color:var(--ch-text-2)] whitespace-nowrap">{b.sub}</div>}
           </div>
         ))}
       </div>
-      <h4 className="ch-section-title mt-7 mb-0">Per game</h4>
-      <div className="divide-y divide-[color:var(--ch-border)]">
-        {rows.map((row, i) => (
-          <div key={i} className="grid grid-cols-4 gap-3">
-            {row.map((c) => <StatCell key={c.label} {...c} />)}
+      {groups.map((g) => (
+        <section key={g.title} className="mt-6">
+          <h4 className="ch-section-title mb-0">{g.title}</h4>
+          <div className={`grid gap-3 border-t border-[color:var(--ch-border)] ${g.cols === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
+            {g.cells.map((c) => <StatCell key={c.label} {...c} />)}
           </div>
-        ))}
-      </div>
+        </section>
+      ))}
     </div>
   );
 }
@@ -307,7 +327,22 @@ export default function PlayerQuickView({
   useEffect(() => { if (player) setTab(firstTab(player)); }, [player?.playerId, player?.name, player?.line, player?.summary]);
 
   const { bio, career, careerLoading } = usePlayerQuickView(shown?.playerId ?? null);
-  const photo = useHeadshotUrl(bio?.photoUrl ?? null, "web");
+  // This record's own photo comes first (one quick read, often ready before the
+  // tap); the bio's, from the player's linked records, only when it has none.
+  const fastPhoto = useQuickViewPhoto(shown?.playerId ?? null);
+  const photoSource = fastPhoto.isLoading ? null : fastPhoto.data ?? (bio?.photoUrl ? { url: bio.photoUrl, cutout: bio.cutout } : null);
+  const photo = useHeadshotUrl(photoSource?.url ?? null, "web");
+  const [photoLoaded, setPhotoLoaded] = useState(false);
+  useEffect(() => setPhotoLoaded(false), [photo]);
+
+  // The sheet keeps the height it opened at when you switch tabs; a longer tab scrolls inside it.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const [lockedHeight, setLockedHeight] = useState<number | null>(null);
+  useEffect(() => setLockedHeight(null), [player?.playerId, player?.name]);
+  const pickTab = (next: QuickTab) => {
+    if (lockedHeight == null && sheetRef.current) setLockedHeight(sheetRef.current.offsetHeight);
+    setTab(next);
+  };
   const logoUrl = useLogoUrl(shown?.team ?? "", game?.leagueId ? [game.leagueId] : shown?.summary?.leagueIds ?? []);
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => setPhotoFailed(false), [photo]);
@@ -338,7 +373,9 @@ export default function PlayerQuickView({
       <Drawer.Portal>
         <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/55" />
         <Drawer.Content
+          ref={sheetRef}
           className="sa-pro fixed inset-x-0 bottom-0 z-[70] flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[26px] outline-none"
+          style={lockedHeight ? { height: lockedHeight } : undefined}
           aria-describedby={undefined}
           data-testid="player-quick-view"
         >
@@ -355,19 +392,21 @@ export default function PlayerQuickView({
                   <img src={logoUrl} alt="" className="h-[66%] w-[66%] object-contain" />
                 </div>
               )}
-              {showPhoto && (bio?.cutout ? (
+              {showPhoto && (photoSource?.cutout ? (
                 <img
                   src={photo!}
                   alt=""
+                  onLoad={() => setPhotoLoaded(true)}
                   onError={() => setPhotoFailed(true)}
-                  className="absolute bottom-0 right-1 h-[196px] w-[176px] object-contain object-bottom drop-shadow-[0_10px_18px_rgba(0,0,0,0.35)]"
+                  className={`absolute bottom-0 right-1 h-[196px] w-[176px] object-contain object-bottom drop-shadow-[0_10px_18px_rgba(0,0,0,0.35)] transition-opacity duration-200 ${photoLoaded ? "opacity-100" : "opacity-0"}`}
                 />
               ) : (
                 <img
                   src={photo!}
                   alt=""
+                  onLoad={() => setPhotoLoaded(true)}
                   onError={() => setPhotoFailed(true)}
-                  className="absolute bottom-5 right-7 h-[128px] w-[128px] rounded-full object-cover object-top ring-4 ring-white"
+                  className={`absolute bottom-5 right-7 h-[128px] w-[128px] rounded-full object-cover object-top ring-4 ring-white transition-opacity duration-200 ${photoLoaded ? "opacity-100" : "opacity-0"}`}
                 />
               ))}
               <div className="relative z-10 flex min-h-[204px] w-[58%] flex-col justify-end px-5 pb-5 pt-9">
@@ -418,7 +457,7 @@ export default function PlayerQuickView({
                     type="button"
                     role="tab"
                     aria-selected={tab === t.id}
-                    onClick={() => setTab(t.id)}
+                    onClick={() => pickTab(t.id)}
                     className={`relative flex-1 py-3 text-[15px] font-semibold transition-colors ${tab === t.id ? "text-[color:var(--ch-text)]" : "text-[color:var(--ch-text-2)]"}`}
                   >
                     {t.label}

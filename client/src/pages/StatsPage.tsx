@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Helmet } from "react-helmet-async";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
 import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, Star, Trophy } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
@@ -13,6 +14,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useFollows } from "@/lib/follows";
 import { useMyGames } from "@/lib/myGames";
 import { isNativeApp } from "@/lib/nativeApp";
+import { usePrefetchQuickViewPhotos, warmQuickViewPhoto } from "@/lib/playerQuickView";
 import { normalizeTeamName } from "@/lib/teamUtils";
 import {
   useLineups, usePlayerLines, useStatsCatalogue, useTeamLines,
@@ -615,6 +617,10 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
 
   // In the app, look up the page's team colours ahead of a tap (they're kept
   // once found), so a player's sheet opens in their team's colour.
+  // Their headshots, looked up ahead of a tap so the sheet opens with the photo.
+  usePrefetchQuickViewPhotos(isNativeApp ? shown.map((l) => l.id).filter((id): id is string => !!id) : []);
+  const queryClient = useQueryClient();
+
   const shownTeams = isNativeApp ? Array.from(new Set(shown.map((l) => l.team).filter(Boolean))).join("|") : "";
   const leagueKey = competition.leagueIds.join(",");
   useEffect(() => {
@@ -670,7 +676,11 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
                 const href = playerPath({ slug: l.slug, id: l.id, name: l.name });
                 const starred = (!!l.id && followedPlayerIds.has(l.id)) || isMyTeam(l.team);
                 return (
-                  <tr key={l.key} onClick={isNativeApp ? () => setQuick(l) : undefined}>
+                  <tr
+                    key={l.key}
+                    onPointerDown={isNativeApp ? () => warmQuickViewPhoto(queryClient, l.id) : undefined}
+                    onClick={isNativeApp ? () => setQuick(l) : undefined}
+                  >
                     <td className={`${stickyCell} border-b border-b-[color:var(--ch-border)] py-2 pl-4 pr-2`}>
                       <div className="flex w-[150px] items-start gap-2">
                         <span className="w-6 shrink-0 pt-px text-right text-[12px] text-[color:var(--ch-muted)]">{i + 1}</span>

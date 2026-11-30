@@ -1,4 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { headshotVariantUrl } from "@/components/PlayerHeadshot";
 import { supabase } from "@/lib/supabase";
 import { usePlayerIdentity, nameCase } from "@/lib/followStory";
 import { seasonOf } from "@/lib/statsHub";
@@ -141,6 +143,67 @@ async function loadCareer(ids: string[]): Promise<CareerSeason[]> {
     line.fga += Number(r.sfieldgoalsattempted) || 0;
   }
   return Array.from(bySeason.values()).sort((a, b) => b.order - a.order || b.key.localeCompare(a.key));
+}
+
+// ── The headshot, fast ──────────────────────────────────────────────────────
+// The bio waits for the player's linked records (a call to the site) before it
+// reads the players table, so the photo would arrive last. This reads the
+// tapped record's own photo straight away, and lists (the Stats tab) fill it in
+// for the rows on screen ahead of a tap.
+
+export interface QuickViewPhoto {
+  url: string;
+  cutout: boolean;
+}
+
+const photoOf = (r: { photo_path?: string | null; photo_path_bg_removed?: string | null }): QuickViewPhoto | null => {
+  const path = r.photo_path_bg_removed || r.photo_path;
+  return path ? { url: supabase.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl, cutout: !!r.photo_path_bg_removed } : null;
+};
+
+const photoKey = (playerId: string) => ["quick-view-photo", playerId];
+
+/** The photo on this player record, or null when it has none (the bio then looks at their linked records). */
+export function useQuickViewPhoto(playerId: string | null | undefined) {
+  return useQuery({
+    queryKey: photoKey(playerId ?? ""),
+    enabled: !!playerId,
+    staleTime: 30 * 60 * 1000,
+    queryFn: async (): Promise<QuickViewPhoto | null> => {
+      const { data } = await supabase.from("players").select("photo_path, photo_path_bg_removed").eq("id", playerId!).maybeSingle();
+      return data ? photoOf(data) : null;
+    },
+  });
+}
+
+/** Look up the photos for the rows on screen in one request, so a tap finds them ready. */
+export function usePrefetchQuickViewPhotos(playerIds: string[]) {
+  const client = useQueryClient();
+  const key = playerIds.join(",");
+  useEffect(() => {
+    const missing = key.split(",").filter((id) => id && client.getQueryData(photoKey(id)) === undefined);
+    if (!missing.length) return;
+    let live = true;
+    void supabase
+      .from("players")
+      .select("id, photo_path, photo_path_bg_removed")
+      .in("id", missing)
+      .then(({ data, error }) => {
+        if (!live || error) return;
+        const byId = new Map((data ?? []).map((r) => [r.id as string, r]));
+        for (const id of missing) client.setQueryData(photoKey(id), byId.has(id) ? photoOf(byId.get(id)!) : null);
+      });
+    return () => { live = false; };
+  }, [client, key]);
+}
+
+/** On a finger down: start loading the photo the sheet will show, before the tap lands. */
+export function warmQuickViewPhoto(client: QueryClient, playerId: string | null | undefined) {
+  if (!playerId) return;
+  const photo = client.getQueryData<QuickViewPhoto | null>(photoKey(playerId));
+  if (!photo) return;
+  const img = new Image();
+  img.src = headshotVariantUrl(photo.url, "web") ?? photo.url;
 }
 
 export function usePlayerQuickView(playerId: string | null | undefined) {
