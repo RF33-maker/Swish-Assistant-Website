@@ -299,6 +299,8 @@ async function buildPlayerPerformanceCardData(
   let leagueName = competition?.name || "";
   let leagueLogoUrl = competition?.logo_url || brand?.logo_url || "";
   let season = competition?.season || "";
+  let ownCompetitionLogo = Boolean(competition?.logo_url);
+  let brandSlug = brand?.slug || "";
   if (leagueId && !competition) {
     const { data: leagueData } = await supabase
       .from("competitions")
@@ -309,15 +311,23 @@ async function buildPlayerPerformanceCardData(
     leagueName = leagueData?.name || "";
     leagueLogoUrl = leagueData?.logo_url || "";
     season = leagueData?.season || "";
+    ownCompetitionLogo = Boolean(leagueData?.logo_url);
 
-    if (!leagueLogoUrl && leagueData?.competition_id) {
+    if (leagueData?.competition_id) {
       const { data: parentData } = await supabase
         .from("leagues")
-        .select("logo_url")
+        .select("logo_url, slug")
         .eq("id", leagueData.competition_id)
         .maybeSingle();
-      leagueLogoUrl = parentData?.logo_url || "";
+      brandSlug = parentData?.slug || "";
+      if (!leagueLogoUrl) leagueLogoUrl = parentData?.logo_url || "";
     }
+  }
+
+  // BCB's history pages hold the old NBL Division One / Trophy seasons, which were
+  // played under the NBL, so those games carry the NBL logo, not BCB's.
+  if (!ownCompetitionLogo && isNblEraBcbSeason(brandSlug, season)) {
+    leagueLogoUrl = (await fetchNblLogoUrl()) || leagueLogoUrl;
   }
 
   let photoUrl = "";
@@ -391,6 +401,26 @@ async function buildPlayerPerformanceCardData(
     season,
     points_rank: pointsRank,
   };
+}
+
+const BCB_BRAND_SLUG = "british-championship-basketball";
+const NBL_BRAND_SLUG = "nbl-division-one";
+/** BCB's first season; anything earlier under the BCB brand was an NBL competition. */
+const BCB_FIRST_SEASON_START = 2025;
+
+function isNblEraBcbSeason(brandSlug: string, season?: string | null): boolean {
+  if (brandSlug !== BCB_BRAND_SLUG) return false;
+  const startYear = Number(season?.match(/\d{4}/)?.[0]);
+  return Number.isFinite(startYear) && startYear > 0 && startYear < BCB_FIRST_SEASON_START;
+}
+
+let nblLogoRequest: Promise<string> | null = null;
+function fetchNblLogoUrl(): Promise<string> {
+  nblLogoRequest ||= (async () => {
+    const { data } = await supabase.from("leagues").select("logo_url").eq("slug", NBL_BRAND_SLUG).maybeSingle();
+    return data?.logo_url || "";
+  })().catch(() => "");
+  return nblLogoRequest;
 }
 
 const TEMPLATES = [
