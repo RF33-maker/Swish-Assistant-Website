@@ -38,7 +38,10 @@ export type PlayerPerformanceV1Data = {
   photo_mode?: "auto" | "photo";
   /** Accent colour of the canvas styles (#rrggbb); Swish orange when unset. */
   accent_hex?: string;
+  /** Tip-off time (UK wall-clock stored as UTC); the historic overlay's date tab reads it. */
   game_date?: string;
+  /** Competition season label, e.g. "2016/17", for the historic overlay's date tab. */
+  season?: string;
   /** Where this game's points rank among the competition's games this season, for the Ranked style. */
   points_rank?: PerformanceRank;
 };

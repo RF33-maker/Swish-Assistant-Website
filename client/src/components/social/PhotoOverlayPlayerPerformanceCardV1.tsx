@@ -15,9 +15,30 @@ type Props = {
   reel?: boolean;
   /** Seasonal: faint white cobwebs in the stats panel's corners. */
   halloween?: boolean;
+  /** Archive look: monochrome photo, gold accents and a date tab on the panel. */
+  historic?: boolean;
 };
 
 const ORANGE = "#f58220";
+const GOLD = "#d6b25e";
+// Grayscale with a touch of warmth so the photo reads as archive, not broken.
+// Exports bake the same look into the photo (see bakeArchivePhoto), since html2canvas skips CSS filters.
+const HISTORIC_PHOTO_FILTER = "grayscale(1) sepia(.16) contrast(1.08) brightness(.94)";
+
+function formatGameDate(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  // matchtime is UK wall-clock stored as UTC, so read it back in UTC.
+  return date
+    .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    .toUpperCase();
+}
+
+function formatSeason(value?: string): string {
+  const match = value?.match(/\d{4}\s*[/-]\s*\d{2,4}/);
+  return match ? `${match[0].replace(/\s+/g, "").replace("-", "/")} SEASON` : "";
+}
 
 const statLabelStyle: CSSProperties = {
   color: "rgba(255,255,255,.48)",
@@ -175,7 +196,12 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
  * Share-ready, photographic performance card. The fixed canvas is intentional:
  * social-tools captures each variant at its native export dimensions.
  */
-export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false }: Props) {
+export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, historic = false }: Props) {
+  const accent = historic ? GOLD : ORANGE;
+  const photoFilter = historic ? HISTORIC_PHOTO_FILTER : undefined;
+  const historicTab = historic
+    ? [formatGameDate(data.game_date), formatSeason(data.season)].filter(Boolean).join("  ·  ")
+    : "";
   const overlayData = data as PhotoOverlayData;
   const photo = overlayData.background_photo_url || overlayData.photo_url;
   const won = Boolean(data.didWin);
@@ -233,7 +259,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
             alt=""
             aria-hidden="true"
             style={{
-              filter: "blur(28px)",
+              filter: photoFilter ? `blur(28px) ${photoFilter}` : "blur(28px)",
               height: "calc(100% + 64px)",
               inset: -32,
               objectFit: "cover",
@@ -265,6 +291,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
               backgroundPosition: "center",
               backgroundRepeat: "no-repeat",
               backgroundSize: "contain",
+              filter: photoFilter,
               inset: 0,
               position: "absolute",
               transform: `translate(${translateX}%, ${translateY}%) scale(${photoZoom})`,
@@ -305,7 +332,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
       </div>
       <div
         style={{
-          background: ORANGE,
+          background: accent,
           height: 4,
           left: 62,
           position: "absolute",
@@ -314,11 +341,38 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
         }}
       />
 
+      {historic && historicTab && (
+        <div
+          data-testid="photo-overlay-historic-tab"
+          style={{
+            background: GOLD,
+            borderRadius: "10px 10px 0 0",
+            bottom: panelBottom + panelHeight - 1,
+            boxSizing: "border-box",
+            color: "#16130d",
+            fontFamily: "Arial, Helvetica, sans-serif",
+            fontSize: 15,
+            fontWeight: 900,
+            height: 40,
+            left: panelLeft + 28,
+            letterSpacing: ".14em",
+            lineHeight: "40px",
+            maxWidth: panelWidth - 56,
+            overflow: "hidden",
+            padding: "0 18px",
+            position: "absolute",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {historicTab}
+        </div>
+      )}
+
       <section
         data-testid="photo-overlay-performance-panel"
         style={{
-          background: "rgba(15,15,15,.96)",
-          border: "1px solid rgba(255,255,255,.13)",
+          background: historic ? "rgba(16,15,13,.96)" : "rgba(15,15,15,.96)",
+          border: historic ? `1px solid ${GOLD}` : "1px solid rgba(255,255,255,.13)",
           borderRadius: 18,
           bottom: panelBottom,
           boxSizing: "border-box",
@@ -343,8 +397,8 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <div style={{ ...statLabelStyle, color: ORANGE, fontSize: 13, letterSpacing: ".14em" }}>
-              TRENDING PERFORMANCE
+            <div style={{ ...statLabelStyle, color: accent, fontSize: 13, letterSpacing: ".14em" }}>
+              {historic ? "HISTORIC PERFORMANCE" : "TRENDING PERFORMANCE"}
             </div>
             <div
               data-testid="text-overlay-player-name"
@@ -365,7 +419,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
           <div
             style={{
               alignItems: "baseline",
-              color: ORANGE,
+              color: accent,
               display: "flex",
               fontFamily: "Arial, Helvetica, sans-serif",
               fontWeight: 900,
