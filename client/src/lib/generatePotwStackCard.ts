@@ -103,10 +103,14 @@ function clubInitials(name: string): string {
   return words.length >= 2 ? words.map((w) => w[0].toUpperCase()).join("") : name;
 }
 
-/** The largest size, stepping down to `min`, at which tracked text fits `maxWidth`. */
+/** The largest size, stepping down to `min`, at which tracked text fits `maxWidth`.
+ *  `min` is a readability floor, not a licence to overflow: if the text still does not
+ *  fit there it keeps shrinking (to 8px) rather than run off the card. */
 function fitTracked(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, size: number, spacingEm: number, make: (size: number) => TextOptsLike, min: number): number {
+  const fits = (s: number) => spacedWidth(ctx, text, s * spacingEm, make(s)) - s * spacingEm <= maxWidth;
   let s = size;
-  while (s > min && spacedWidth(ctx, text, s * spacingEm, make(s)) - s * spacingEm > maxWidth) s -= 1;
+  while (s > min && !fits(s)) s -= 1;
+  while (s > 8 && !fits(s)) s -= 1;
   return s;
 }
 
@@ -509,15 +513,28 @@ export async function renderPotwStack(
   // ── header, hanging off the ladder's right edge ──
   const competition = competitionShort(brand.leagueName);
   const headerLine = [competition, weekLabel.toUpperCase()].filter(Boolean).join(" · ");
-  let y = reading === "shortlist" ? 286 : 228;
   const headWidth = RIGHT - LEFT;
+  const headerColour = "rgba(255,255,255,0.62)";
+  // A long name ("BRITISH CHAMPIONSHIP BASKETBALL") gets its own line instead of shrinking to a
+  // whisper; the block then starts one line higher so everything under it keeps its place.
+  const splitHeader =
+    Boolean(competition && weekLabel) &&
+    fitTracked(ctx, headerLine, headWidth, 19, 0.24, (s) => body(s, 700), 8) < 16;
+  let y = reading === "shortlist" ? 286 : 228;
   const tracked = (text: string, top: number, size: number, weight: number, spacingEm: number, colour: string) => {
     const fitted = fitTracked(ctx, text, headWidth, size, spacingEm, (s) => body(s, weight), 13);
     const o = body(fitted, weight, { color: colour, align: "right" });
     drawSpaced(ctx, text, RIGHT, top, fitted * spacingEm, o);
     return capHeight(ctx, o);
   };
-  y += tracked(headerLine, y, 19, 700, 0.24, "rgba(255,255,255,0.62)") + 16;
+  if (splitHeader) {
+    const competitionSize = fitTracked(ctx, competition, headWidth, 19, 0.24, (s) => body(s, 700), 13);
+    y -= capHeight(ctx, body(competitionSize, 700)) + 10;
+    y += tracked(competition, y, 19, 700, 0.24, headerColour) + 10;
+    y += tracked(weekLabel.toUpperCase(), y, 19, 700, 0.24, headerColour) + 16;
+  } else {
+    y += tracked(headerLine, y, 19, 700, 0.24, headerColour) + 16;
+  }
   const titleSize = fitTracked(ctx, "PLAYER OF THE WEEK", headWidth, 58, 0.02, (s) => poster(s), 40);
   const title = poster(titleSize, { color: "#ffffff", align: "right" });
   drawSpaced(ctx, "PLAYER OF THE WEEK", RIGHT, y, titleSize * 0.02, title);
