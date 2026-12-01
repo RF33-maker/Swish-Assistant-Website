@@ -9,7 +9,7 @@ import { normalizeTeamName } from "@/lib/teamUtils";
 import { fetchLeagueChildren } from "@/lib/leagueChildren";
 import { generateMaskedPhoto } from "@/lib/photoMasking";
 import { photoChangeReaches, playerPhotoUrl, usePlayerPhotoChange } from "@/lib/playerPhotos";
-import { HALLOWEEN_SUFFIX, renderSocialCardToBlob } from "@/lib/socialCardCapture";
+import { HALLOWEEN_SUFFIX, isReelTemplate, renderSocialCardToBlob } from "@/lib/socialCardCapture";
 import { isHalloweenSeason } from "@/lib/cardStyle";
 import { shareImageFile, supportsFileSharing } from "@/lib/shareImage";
 import { DEFAULT_ACCENT, PERFORMANCE_STYLES, isPerformanceStyle } from "@/lib/generatePerformanceStyles";
@@ -298,15 +298,17 @@ async function buildPlayerPerformanceCardData(
 
   let leagueName = competition?.name || "";
   let leagueLogoUrl = competition?.logo_url || brand?.logo_url || "";
+  let season = competition?.season || "";
   if (leagueId && !competition) {
     const { data: leagueData } = await supabase
       .from("competitions")
-      .select("name, logo_url, competition_id")
+      .select("name, logo_url, competition_id, season")
       .eq("league_id", leagueId)
       .maybeSingle();
 
     leagueName = leagueData?.name || "";
     leagueLogoUrl = leagueData?.logo_url || "";
+    season = leagueData?.season || "";
 
     if (!leagueLogoUrl && leagueData?.competition_id) {
       const { data: parentData } = await supabase
@@ -386,6 +388,7 @@ async function buildPlayerPerformanceCardData(
     league_name: leagueName,
     league_logo_url: leagueLogoUrl,
     game_date: gameDate,
+    season,
     points_rank: pointsRank,
   };
 }
@@ -396,6 +399,8 @@ const TEMPLATES = [
   ...PERFORMANCE_STYLES.map((style) => ({ value: style.id, label: style.label })),
   { value: "photo-overlay", label: "Photo Overlay" },
   { value: "photo-overlay-reel", label: "Photo Overlay · Reel Cover" },
+  { value: "photo-overlay-historic", label: "Photo Overlay · Historic" },
+  { value: "photo-overlay-historic-reel", label: "Photo Overlay · Historic Reel" },
 ];
 
 const TIME_FILTERS = [
@@ -1167,7 +1172,7 @@ export default function TopPerformancesStudio() {
     }
   };
 
-  const overlayTemplate = selectedTemplate === "photo-overlay" || selectedTemplate === "photo-overlay-reel";
+  const overlayTemplate = selectedTemplate.startsWith("photo-overlay");
   const styleTemplate = isPerformanceStyle(selectedTemplate);
   const drawing = building || previewGenerating;
   // While a newly picked card is still being gathered, selectedData belongs to the previous one.
@@ -1631,7 +1636,7 @@ export default function TopPerformancesStudio() {
             )}
 
             <p className={`text-center ${HINT}`}>
-              Card size: {selectedTemplate === "photo-overlay-reel" ? "1080×1920px (9:16 Reel cover)" : "1080×1350px (Instagram portrait)"}
+              Card size: {isReelTemplate(selectedTemplate) ? "1080×1920px (9:16 Reel cover)" : "1080×1350px (Instagram portrait)"}
             </p>
           </Panel>
         </div>

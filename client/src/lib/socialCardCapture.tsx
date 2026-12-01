@@ -3,10 +3,17 @@ import html2canvas from "html2canvas";
 import { PlayerPerformanceCardV1 } from "@/components/social/PlayerPerformanceCardV1";
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
 import { isPerformanceStyle, renderPerformanceStyleBlob } from "@/lib/generatePerformanceStyles";
+import { bakeArchivePhoto } from "@/lib/archivePhoto";
 
 /** Seasonal layers ride along on the template key ("photo-overlay+halloween"), so every
  *  caller that already passes a template carries them through untouched. */
 export const HALLOWEEN_SUFFIX = "+halloween";
+
+/** Reel-cover (9:16) templates: "photo-overlay-reel" and "photo-overlay-historic-reel". */
+export function isReelTemplate(template: string): boolean {
+  const { base } = parseCardTemplate(template);
+  return base.startsWith("photo-overlay") && base.endsWith("-reel");
+}
 
 export function parseCardTemplate(template: string): { base: string; halloween: boolean } {
   const halloween = template.endsWith(HALLOWEEN_SUFFIX);
@@ -83,7 +90,15 @@ export async function renderSocialCardToBlob(
   const { base } = parseCardTemplate(template);
   // The canvas styles draw their own pixels; nothing to capture.
   if (isPerformanceStyle(base)) return renderPerformanceStyleBlob(data, base);
-  const height = base === "photo-overlay-reel" ? REEL_CARD_HEIGHT : CARD_HEIGHT;
+  const height = isReelTemplate(base) ? REEL_CARD_HEIGHT : CARD_HEIGHT;
+  if (base.startsWith("photo-overlay-historic")) {
+    // html2canvas ignores CSS filters, so bake the archive look into the photo itself.
+    const [photo, background] = await Promise.all([
+      bakeArchivePhoto(data.photo_url),
+      bakeArchivePhoto(data.background_photo_url),
+    ]);
+    data = { ...data, photo_url: photo, background_photo_url: background };
+  }
   const hiddenContainer = document.createElement("div");
   hiddenContainer.setAttribute("aria-hidden", "true");
   hiddenContainer.style.cssText = [
