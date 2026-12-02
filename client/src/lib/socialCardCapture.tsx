@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import html2canvas from "html2canvas";
 import { PlayerPerformanceCardV1 } from "@/components/social/PlayerPerformanceCardV1";
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
-import { isPerformanceStyle, renderPerformanceStyleBlob } from "@/lib/generatePerformanceStyles";
+import { ensureFonts, isPerformanceStyle, renderPerformanceStyleBlob } from "@/lib/generatePerformanceStyles";
 import { bakeArchivePhoto } from "@/lib/archivePhoto";
 
 /** Seasonal layers ride along on the template key ("photo-overlay+halloween"), so every
@@ -93,9 +93,11 @@ export async function renderSocialCardToBlob(
   const height = isReelTemplate(base) ? REEL_CARD_HEIGHT : CARD_HEIGHT;
   if (base.startsWith("photo-overlay-historic")) {
     // html2canvas ignores CSS filters, so bake the archive look into the photo itself.
+    // The banner and date are drawn in the poster faces, so load those first too.
     const [photo, background] = await Promise.all([
       bakeArchivePhoto(data.photo_url),
       bakeArchivePhoto(data.background_photo_url),
+      ensureFonts(),
     ]);
     data = { ...data, photo_url: photo, background_photo_url: background };
   }

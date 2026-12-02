@@ -5,6 +5,7 @@ import { BTN_GHOST, ERROR, FIELD, HINT, Panel, RangeField, SaveActions, SELECT_M
 import type { PerformanceRank, PlayerPerformanceV1Data } from "@/types/socialCards";
 import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
+import { trimLogo } from "@/lib/trimLogo";
 import { normalizeTeamName } from "@/lib/teamUtils";
 import { fetchLeagueChildren } from "@/lib/leagueChildren";
 import { generateMaskedPhoto } from "@/lib/photoMasking";
@@ -299,6 +300,8 @@ async function buildPlayerPerformanceCardData(
   let leagueName = competition?.name || "";
   let leagueLogoUrl = competition?.logo_url || brand?.logo_url || "";
   let season = competition?.season || "";
+  let ownCompetitionLogo = Boolean(competition?.logo_url);
+  let brandSlug = brand?.slug || "";
   if (leagueId && !competition) {
     const { data: leagueData } = await supabase
       .from("competitions")
@@ -309,16 +312,31 @@ async function buildPlayerPerformanceCardData(
     leagueName = leagueData?.name || "";
     leagueLogoUrl = leagueData?.logo_url || "";
     season = leagueData?.season || "";
+    ownCompetitionLogo = Boolean(leagueData?.logo_url);
 
-    if (!leagueLogoUrl && leagueData?.competition_id) {
+    if (leagueData?.competition_id) {
       const { data: parentData } = await supabase
         .from("leagues")
-        .select("logo_url")
+        .select("logo_url, slug")
         .eq("id", leagueData.competition_id)
         .maybeSingle();
-      leagueLogoUrl = parentData?.logo_url || "";
+      brandSlug = parentData?.slug || "";
+      if (!leagueLogoUrl) leagueLogoUrl = parentData?.logo_url || "";
     }
   }
+
+  // Old seasons filed under today's brands carry the logo of the league the
+  // game was actually played in (BBL, WBBL, NBL), not today's brand logo.
+  if (!ownCompetitionLogo) {
+    leagueLogoUrl = (await eraLeagueLogoUrl(leagueName, brandSlug, season)) || leagueLogoUrl;
+  }
+
+  // Cropped to their artwork so padded files don't look smaller in the footer.
+  const [homeLogo, awayLogo, leagueLogo] = await Promise.all([
+    trimLogo(playerTeamLogo || ""),
+    trimLogo(opponentLogo || ""),
+    trimLogo(leagueLogoUrl),
+  ]);
 
   let photoUrl = "";
   let photoFocusY = 50;
@@ -376,8 +394,8 @@ async function buildPlayerPerformanceCardData(
     home_score: perf.player_team_score,
     away_score: perf.opponent_score,
     didWin: perf.player_team_score > perf.opponent_score,
-    home_logo_url: playerTeamLogo || "",
-    away_logo_url: opponentLogo || "",
+    home_logo_url: homeLogo,
+    away_logo_url: awayLogo,
     photo_url: maskedPhotoUrl,
     background_photo_url: photoUrl,
     cutout_photo_url: cutoutUrl,
@@ -386,11 +404,46 @@ async function buildPlayerPerformanceCardData(
     photo_position_x: 50,
     photo_position_y: photoFocusY,
     league_name: leagueName,
-    league_logo_url: leagueLogoUrl,
+    league_logo_url: leagueLogo,
     game_date: gameDate,
     season,
     points_rank: pointsRank,
   };
+}
+
+const BCB_BRAND_SLUG = "british-championship-basketball";
+const NBL_BRAND_SLUG = "nbl-division-one";
+/** BCB's first season; anything earlier under the BCB brand was an NBL competition. */
+const BCB_FIRST_SEASON_START = 2025;
+/** BBL and WBBL seasons sit under Super League Basketball but were played before it. */
+const historyLogoUrl = (file: string) =>
+  supabase.storage.from("league-banners").getPublicUrl(`history/${file}`).data.publicUrl;
+
+function isNblEraBcbSeason(brandSlug: string, season?: string | null): boolean {
+  if (brandSlug !== BCB_BRAND_SLUG) return false;
+  const startYear = Number(season?.match(/\d{4}/)?.[0]);
+  return Number.isFinite(startYear) && startYear > 0 && startYear < BCB_FIRST_SEASON_START;
+}
+
+/** The logo of the league a past competition was played in, when it differs from its brand. */
+async function eraLeagueLogoUrl(
+  competitionName: string,
+  brandSlug: string,
+  season?: string | null,
+): Promise<string> {
+  if (/^(betty codona )?wbbl\b/i.test(competitionName.trim())) return historyLogoUrl("wbbl-2014-2023.png");
+  if (/^bbl\b/i.test(competitionName.trim())) return historyLogoUrl("bbl-2015-2024.png");
+  if (isNblEraBcbSeason(brandSlug, season)) return fetchNblLogoUrl();
+  return "";
+}
+
+let nblLogoRequest: Promise<string> | null = null;
+function fetchNblLogoUrl(): Promise<string> {
+  nblLogoRequest ||= (async () => {
+    const { data } = await supabase.from("leagues").select("logo_url").eq("slug", NBL_BRAND_SLUG).maybeSingle();
+    return data?.logo_url || "";
+  })().catch(() => "");
+  return nblLogoRequest;
 }
 
 const TEMPLATES = [
