@@ -15,7 +15,10 @@ type Props = {
   reel?: boolean;
   /** Seasonal: faint white cobwebs in the stats panel's corners. */
   halloween?: boolean;
-  /** Archive look: monochrome photo, gold accents and a date tab on the panel. */
+  /**
+   * Archive look: monochrome photo and gold accents, a gold band across the top with
+   * HISTORIC PERFORMANCE and the date, and the year in gold sitting on the panel.
+   */
   historic?: boolean;
 };
 
@@ -33,6 +36,46 @@ function formatGameDate(value?: string): string {
   return date
     .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
     .toUpperCase();
+}
+
+/** The year the game was played, falling back to the season's start year. */
+function gameYear(gameDate?: string, season?: string): string {
+  const date = gameDate ? new Date(gameDate) : null;
+  if (date && Number.isFinite(date.getTime())) return String(date.getUTCFullYear());
+  return season?.match(/\d{4}/)?.[0] || "";
+}
+
+const yearImages = new Map<string, { src: string; width: number; height: number }>();
+/**
+ * The historic card's year as an image cropped tight to the digits. html2canvas lays out big
+ * text with its own line-height maths, so live text would not land where the CSS puts it;
+ * an image sits in the same place on screen and in the export.
+ */
+function yearNumeralImage(year: string, fontSize: number): { src: string; width: number; height: number } | null {
+  const key = `${year}@${fontSize}`;
+  const cached = yearImages.get(key);
+  if (cached) return cached;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const font = `900 ${fontSize}px "Arial Black", Arial, sans-serif`;
+  ctx.font = font;
+  const m = ctx.measureText(year);
+  const pad = Math.round(fontSize * 0.25); // room for the shadow
+  const glyphW = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight);
+  const glyphH = Math.ceil(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
+  canvas.width = glyphW + pad * 2;
+  canvas.height = glyphH + pad * 2;
+  ctx.font = font;
+  ctx.fillStyle = GOLD;
+  ctx.shadowColor = "rgba(0,0,0,.55)";
+  ctx.shadowBlur = Math.round(fontSize * 0.22);
+  ctx.shadowOffsetY = Math.round(fontSize * 0.05);
+  ctx.fillText(year, pad + m.actualBoundingBoxLeft, pad + m.actualBoundingBoxAscent);
+  const image = { src: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height };
+  yearImages.set(key, image);
+  return image;
 }
 
 function formatSeason(value?: string): string {
@@ -199,9 +242,14 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
 export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, historic = false }: Props) {
   const accent = historic ? GOLD : ORANGE;
   const photoFilter = historic ? HISTORIC_PHOTO_FILTER : undefined;
-  const historicTab = historic
+  const historicDate = historic
     ? [formatGameDate(data.game_date), formatSeason(data.season)].filter(Boolean).join("  ·  ")
     : "";
+  const year = historic ? gameYear(data.game_date, data.season) : "";
+  const yearFontSize = reel ? 140 : 120;
+  const yearImage = year ? yearNumeralImage(year, yearFontSize) : null;
+  const yearPad = Math.round(yearFontSize * 0.25);
+  const panelLabel = historic ? "HISTORIC PERFORMANCE" : "TRENDING PERFORMANCE";
   const overlayData = data as PhotoOverlayData;
   const photo = overlayData.background_photo_url || overlayData.photo_url;
   const won = Boolean(data.didWin);
@@ -316,56 +364,80 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
           position: "absolute",
         }}
       />
-      <div
-        style={{
-          color: ORANGE,
-          fontFamily: "Arial Black, Arial, sans-serif",
-          fontSize: 18,
-          left: 62,
-          letterSpacing: ".2em",
-          position: "absolute",
-          textTransform: "uppercase",
-          top: 58,
-        }}
-      >
-        SWISH ASSISTANT
-      </div>
-      <div
-        style={{
-          background: accent,
-          height: 4,
-          left: 62,
-          position: "absolute",
-          top: 91,
-          width: 92,
-        }}
-      />
-
-      {historic && historicTab && (
+      {historic ? (
         <div
-          data-testid="photo-overlay-historic-tab"
+          data-testid="photo-overlay-historic-banner"
           style={{
+            alignItems: "center",
             background: GOLD,
-            borderRadius: "10px 10px 0 0",
-            bottom: panelBottom + panelHeight - 1,
             boxSizing: "border-box",
             color: "#16130d",
+            display: "flex",
             fontFamily: "Arial, Helvetica, sans-serif",
-            fontSize: 15,
             fontWeight: 900,
-            height: 40,
-            left: panelLeft + 28,
-            letterSpacing: ".14em",
-            lineHeight: "40px",
-            maxWidth: panelWidth - 56,
-            overflow: "hidden",
-            padding: "0 18px",
+            gap: 24,
+            height: 84,
+            justifyContent: "space-between",
+            left: 0,
+            padding: "0 62px",
             position: "absolute",
+            right: 0,
+            top: reel ? 150 : 0,
             whiteSpace: "nowrap",
           }}
         >
-          {historicTab}
+          <span style={{ fontFamily: "Arial Black, Arial, sans-serif", fontSize: 24, letterSpacing: ".18em" }}>
+            HISTORIC PERFORMANCE
+          </span>
+          <span style={{ fontSize: 16, letterSpacing: ".14em", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {historicDate}
+          </span>
         </div>
+      ) : (
+        <>
+          <div
+            style={{
+              color: ORANGE,
+              fontFamily: "Arial Black, Arial, sans-serif",
+              fontSize: 18,
+              left: 62,
+              letterSpacing: ".2em",
+              position: "absolute",
+              textTransform: "uppercase",
+              top: 58,
+            }}
+          >
+            SWISH ASSISTANT
+          </div>
+          <div
+            style={{
+              background: accent,
+              height: 4,
+              left: 62,
+              position: "absolute",
+              top: 91,
+              width: 92,
+            }}
+          />
+        </>
+      )}
+
+      {yearImage && (
+        // Padded image: its bottom padding (the shadow's room) hangs behind the panel,
+        // so the digits themselves sit just on the panel's top edge.
+        <img
+          src={yearImage.src}
+          alt={year}
+          data-testid="photo-overlay-historic-year"
+          style={{
+            bottom: panelBottom + panelHeight - yearPad + 4,
+            display: "block",
+            height: yearImage.height,
+            left: panelLeft + 18 - yearPad,
+            position: "absolute",
+            width: yearImage.width,
+          }}
+        />
       )}
 
       <section
@@ -398,7 +470,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
         >
           <div style={{ minWidth: 0 }}>
             <div style={{ ...statLabelStyle, color: accent, fontSize: 13, letterSpacing: ".14em" }}>
-              {historic ? "HISTORIC PERFORMANCE" : "TRENDING PERFORMANCE"}
+              {panelLabel}
             </div>
             <div
               data-testid="text-overlay-player-name"
