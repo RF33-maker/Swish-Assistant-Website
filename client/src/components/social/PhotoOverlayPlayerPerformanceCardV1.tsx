@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
 import swishAssistantLogo from "@/assets/Swish Assistant Logo.png";
 import { HalloweenPanelWebs } from "./HalloweenCardOverlay";
@@ -230,6 +230,21 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
   const logoGap = totalLogoCount <= 4 ? 52 : totalLogoCount <= 6 ? 32 : 20;
   const logoMaxWidth = totalLogoCount <= 4 ? 150 : totalLogoCount <= 6 ? 120 : 94;
   const logoHeight = totalLogoCount <= 4 ? 68 : totalLogoCount <= 6 ? 58 : 50;
+  // Width ÷ height of each loaded logo, so they can share one visual size.
+  const [aspects, setAspects] = useState<Record<string, number>>({});
+
+  /** Same area for every logo: a tall crest grows, a wide wordmark shrinks. */
+  const boxFor = (src: string | undefined, base: number) => {
+    const aspect = src ? aspects[src] : undefined;
+    if (!aspect) return { height: base, width: undefined as number | undefined };
+    let height = Math.min(base * 1.22, base / Math.sqrt(aspect));
+    let width = height * aspect;
+    if (width > logoMaxWidth) {
+      width = logoMaxWidth;
+      height = width / aspect;
+    }
+    return { height: Math.round(height), width: Math.round(width) };
+  };
 
   return (
     <div
@@ -244,30 +259,43 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
         width: "100%",
       }}
     >
-      {logos.map((logo, index) => (
-        <div
-          key={`${logo.src}-${index}`}
-          style={{
-            alignItems: "center",
-            display: "flex",
-            height: logo.kind === "sponsor" ? Math.max(40, logoHeight - 6) : logoHeight,
-            justifyContent: "center",
-            maxWidth: logo.kind === "sponsor" ? logoMaxWidth - 4 : logoMaxWidth,
-            minWidth: 0,
-          }}
-        >
-          {logo.kind === "stats-thread" ? (
-            <StatsThreadMark />
-          ) : (
-            <img
-              src={logo.src}
-              alt={logo.alt}
-              style={{ display: "block", height: "100%", maxWidth: "100%", objectFit: "contain", width: "auto" }}
-              data-testid={`img-overlay-logo-${index}`}
-            />
-          )}
-        </div>
-      ))}
+      {logos.map((logo, index) => {
+        const base = logo.kind === "sponsor" ? Math.max(40, logoHeight - 6) : logoHeight;
+        const box = boxFor(logo.src, base);
+        return (
+          <div
+            key={`${logo.src}-${index}`}
+            style={{
+              alignItems: "center",
+              display: "flex",
+              flex: "none",
+              height: logo.kind === "stats-thread" ? logoHeight : box.height,
+              justifyContent: "center",
+              maxWidth: logo.kind === "sponsor" ? logoMaxWidth - 4 : logoMaxWidth,
+              minWidth: 0,
+              width: box.width,
+            }}
+          >
+            {logo.kind === "stats-thread" ? (
+              <StatsThreadMark />
+            ) : (
+              <img
+                src={logo.src}
+                alt={logo.alt}
+                onLoad={(event) => {
+                  const { naturalWidth, naturalHeight } = event.currentTarget;
+                  const src = logo.src;
+                  if (!src || !naturalWidth || !naturalHeight) return;
+                  const aspect = naturalWidth / naturalHeight;
+                  setAspects((current) => (current[src] === aspect ? current : { ...current, [src]: aspect }));
+                }}
+                style={{ display: "block", height: "100%", maxWidth: "100%", objectFit: "contain", width: "auto" }}
+                data-testid={`img-overlay-logo-${index}`}
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
