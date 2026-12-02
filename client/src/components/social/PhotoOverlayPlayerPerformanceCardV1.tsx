@@ -28,7 +28,8 @@ const GOLD = "#d6b25e";
 // Exports bake the same look into the photo (see bakeArchivePhoto), since html2canvas skips CSS filters.
 const HISTORIC_PHOTO_FILTER = "grayscale(1) sepia(.16) contrast(1.08) brightness(.94)";
 
-function formatGameDate(value?: string): string {
+/** "10 NOVEMBER 2018": the game's full date, shown after the competition in the footer. */
+function formatLongDate(value?: string): string {
   if (!value) return "";
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "";
@@ -38,49 +39,16 @@ function formatGameDate(value?: string): string {
     .toUpperCase();
 }
 
-/** The year the game was played, falling back to the season's start year. */
-function gameYear(gameDate?: string, season?: string): string {
-  const date = gameDate ? new Date(gameDate) : null;
-  if (date && Number.isFinite(date.getTime())) return String(date.getUTCFullYear());
-  return season?.match(/\d{4}/)?.[0] || "";
-}
+// The banner's face comes from the poster set the canvas card styles load (ensureFonts); the
+// export waits for it, and an on-screen preview that beats it falls back and redraws later.
+const BANNER_FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 
-const yearImages = new Map<string, { src: string; width: number; height: number }>();
-/**
- * The historic card's year as an image cropped tight to the digits. html2canvas lays out big
- * text with its own line-height maths, so live text would not land where the CSS puts it;
- * an image sits in the same place on screen and in the export.
- */
-function yearNumeralImage(year: string, fontSize: number): { src: string; width: number; height: number } | null {
-  const key = `${year}@${fontSize}`;
-  const cached = yearImages.get(key);
-  if (cached) return cached;
-  if (typeof document === "undefined") return null;
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  const font = `900 ${fontSize}px "Arial Black", Arial, sans-serif`;
-  ctx.font = font;
-  const m = ctx.measureText(year);
-  const pad = Math.round(fontSize * 0.25); // room for the shadow
-  const glyphW = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight);
-  const glyphH = Math.ceil(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent);
-  canvas.width = glyphW + pad * 2;
-  canvas.height = glyphH + pad * 2;
-  ctx.font = font;
-  ctx.fillStyle = GOLD;
-  ctx.shadowColor = "rgba(0,0,0,.55)";
-  ctx.shadowBlur = Math.round(fontSize * 0.22);
-  ctx.shadowOffsetY = Math.round(fontSize * 0.05);
-  ctx.fillText(year, pad + m.actualBoundingBoxLeft, pad + m.actualBoundingBoxAscent);
-  const image = { src: canvas.toDataURL("image/png"), width: canvas.width, height: canvas.height };
-  yearImages.set(key, image);
-  return image;
-}
-
-function formatSeason(value?: string): string {
-  const match = value?.match(/\d{4}\s*[/-]\s*\d{2,4}/);
-  return match ? `${match[0].replace(/\s+/g, "").replace("-", "/")} SEASON` : "";
+function fontLoaded(font: string): boolean {
+  try {
+    return document.fonts.check(font);
+  } catch {
+    return false;
+  }
 }
 
 const statLabelStyle: CSSProperties = {
@@ -129,27 +97,67 @@ function measureTextWidth(
   return context.measureText(text).width + spacingWidth;
 }
 
-const BANNER_SIDE_PADDING = 62;
-const BANNER_GAP = 32;
-const BANNER_TITLE = "HISTORIC PERFORMANCE";
-const BANNER_TITLE_SIZE = 24;
-const BANNER_TITLE_FONT = '"Arial Black", Arial, sans-serif';
+// The historic banner is a thin strip like a broadcast ticker: HISTORIC PERFORMANCE repeated
+// edge to edge, a dot between each, the gaps shared out evenly. Drawn as one image so the
+// words are centred on their cap height; html2canvas would set live text a few px low.
+const BANNER_HEIGHT = 58;
+const BANNER_SIDE_PADDING = 28;
+const BANNER_FONT_SIZE = 28;
+const BANNER_TRACKING = BANNER_FONT_SIZE * 0.08;
+const BANNER_TEXT = "HISTORIC PERFORMANCE";
+const BANNER_MIN_GAP = 26; // each side of a dot
+const BANNER_DOT_RADIUS = 3.5;
+const BANNER_INK = "#16130d";
 
-/**
- * Size for the banner's date so it fits beside the title, from 16px down to 11px; past
- * that the season is dropped. Measured rather than clipped: html2canvas draws text a few
- * px lower than the browser, so an overflow-hidden box shaved the bottom off the letters.
- */
-function fitBannerDate(date: string, season: string): { text: string; fontSize: number } {
-  const titleWidth = measureTextWidth(BANNER_TITLE, BANNER_TITLE_SIZE, 900, BANNER_TITLE_SIZE * 0.18, BANNER_TITLE_FONT);
-  const room = 1080 - BANNER_SIDE_PADDING * 2 - BANNER_GAP - titleWidth;
-  const candidates = [[date, season].filter(Boolean).join("  ·  "), date || season];
-  for (const text of candidates) {
-    for (let fontSize = 16; fontSize >= 11; fontSize -= 1) {
-      if (measureTextWidth(text, fontSize, 900, fontSize * 0.14) <= room) return { text, fontSize };
+const bannerImages = new Map<number, string>();
+function bannerStripImage(width = 1080): string | null {
+  const cached = bannerImages.get(width);
+  if (cached) return cached;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = BANNER_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const font = `700 ${BANNER_FONT_SIZE}px ${BANNER_FONT}`;
+  ctx.font = font;
+  const chars = [...BANNER_TEXT];
+  const advances = chars.map((ch) => ctx.measureText(ch).width);
+  const textWidth = advances.reduce((sum, w) => sum + w, 0) + BANNER_TRACKING * (chars.length - 1);
+  const capHeight = ctx.measureText("H").actualBoundingBoxAscent;
+
+  // As many whole copies as fit with at least the minimum gap round each dot, then share out the slack.
+  const room = width - BANNER_SIDE_PADDING * 2;
+  const dotSpan = BANNER_DOT_RADIUS * 2;
+  let count = 1;
+  while ((count + 1) * textWidth + count * (dotSpan + BANNER_MIN_GAP * 2) <= room) count += 1;
+  const gap = count > 1 ? (room - count * textWidth - (count - 1) * dotSpan) / (2 * (count - 1)) : 0;
+
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, 0, width, BANNER_HEIGHT);
+  const mid = BANNER_HEIGHT / 2;
+  const baseline = mid + capHeight / 2;
+  let x = count > 1 ? BANNER_SIDE_PADDING : (width - textWidth) / 2;
+  for (let i = 0; i < count; i += 1) {
+    if (i > 0) {
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = BANNER_INK;
+      ctx.beginPath();
+      ctx.arc(x + gap + BANNER_DOT_RADIUS, mid, BANNER_DOT_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      x += gap * 2 + dotSpan;
     }
+    ctx.fillStyle = BANNER_INK;
+    chars.forEach((ch, k) => {
+      ctx.fillText(ch, x, baseline);
+      x += advances[k] + BANNER_TRACKING;
+    });
+    x -= BANNER_TRACKING;
   }
-  return { text: candidates[1], fontSize: 11 };
+  const src = canvas.toDataURL("image/png");
+  if (fontLoaded(font)) bannerImages.set(width, src);
+  return src;
 }
 
 function truncateTextToWidth(
@@ -271,11 +279,8 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
 export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, historic = false }: Props) {
   const accent = historic ? GOLD : ORANGE;
   const photoFilter = historic ? HISTORIC_PHOTO_FILTER : undefined;
-  const bannerDate = historic ? fitBannerDate(formatGameDate(data.game_date), formatSeason(data.season)) : null;
-  const year = historic ? gameYear(data.game_date, data.season) : "";
-  const yearFontSize = reel ? 140 : 120;
-  const yearImage = year ? yearNumeralImage(year, yearFontSize) : null;
-  const yearPad = Math.round(yearFontSize * 0.25);
+  const bannerImage = historic ? bannerStripImage() : null;
+  const gameDate = historic ? formatLongDate(data.game_date) : "";
   const panelLabel = historic ? "HISTORIC PERFORMANCE" : "TRENDING PERFORMANCE";
   const overlayData = data as PhotoOverlayData;
   const photo = overlayData.background_photo_url || overlayData.photo_url;
@@ -296,13 +301,15 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
   const opponentWidth = matchupLabelWidth - teamWidth;
   const teamName = truncateTextToWidth(data.team_name, teamWidth, 16, 700);
   const opponentName = truncateTextToWidth(data.opponent_name, opponentWidth, 16, 400);
-  const leagueLabel = truncateTextToWidth(
+  // Historic cards add the game's date after the competition; only the competition shortens.
+  const dateSuffix = gameDate ? `  ·  ${gameDate}` : "";
+  const leagueLabel = `${truncateTextToWidth(
     overlayData.league_name?.trim().toUpperCase() || "COMPETITION",
-    820,
+    820 - (dateSuffix ? Math.ceil(measureTextWidth(dateSuffix, 14, 700, 1.4)) : 0),
     14,
     700,
     1.4,
-  );
+  )}${dateSuffix}`;
   // The reel cover keeps the same visual system, but gives the image more
   // breathing room and moves every decision-critical element into the center
   // safe area used by social apps when they crop previews.
@@ -392,39 +399,14 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
         }}
       />
       {historic ? (
-        <div
-          data-testid="photo-overlay-historic-banner"
-          style={{
-            alignItems: "center",
-            background: GOLD,
-            boxSizing: "border-box",
-            color: "#16130d",
-            display: "flex",
-            fontFamily: "Arial, Helvetica, sans-serif",
-            fontWeight: 900,
-            gap: BANNER_GAP,
-            height: 84,
-            justifyContent: "space-between",
-            left: 0,
-            padding: `0 ${BANNER_SIDE_PADDING}px`,
-            position: "absolute",
-            right: 0,
-            top: reel ? 150 : 0,
-            whiteSpace: "nowrap",
-          }}
-        >
-          <span style={{ fontFamily: BANNER_TITLE_FONT, fontSize: BANNER_TITLE_SIZE, letterSpacing: ".18em", lineHeight: 1.2 }}>
-            {BANNER_TITLE}
-          </span>
-          {bannerDate?.text && (
-            <span
-              data-testid="photo-overlay-historic-banner-date"
-              style={{ fontSize: bannerDate.fontSize, letterSpacing: ".14em", lineHeight: 1.2 }}
-            >
-              {bannerDate.text}
-            </span>
-          )}
-        </div>
+        bannerImage && (
+          <img
+            src={bannerImage}
+            alt="Historic performance"
+            data-testid="photo-overlay-historic-banner"
+            style={{ display: "block", height: BANNER_HEIGHT, left: 0, position: "absolute", top: reel ? 150 : 0, width: 1080 }}
+          />
+        )
       ) : (
         <>
           <div
@@ -452,24 +434,6 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
             }}
           />
         </>
-      )}
-
-      {yearImage && (
-        // Padded image: its bottom padding (the shadow's room) hangs behind the panel,
-        // so the digits themselves sit just on the panel's top edge.
-        <img
-          src={yearImage.src}
-          alt={year}
-          data-testid="photo-overlay-historic-year"
-          style={{
-            bottom: panelBottom + panelHeight - yearPad + 4,
-            display: "block",
-            height: yearImage.height,
-            left: panelLeft + 18 - yearPad,
-            position: "absolute",
-            width: yearImage.width,
-          }}
-        />
       )}
 
       <section
