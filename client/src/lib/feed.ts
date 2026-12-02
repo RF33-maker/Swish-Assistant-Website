@@ -9,6 +9,7 @@ import { heatPost, hotShooting, shootingPost, teamHeat, type TeamGameLine, type 
 import { clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
+import { fetchTags, PHOTO_COLUMNS, PHOTOGRAPHER_COLUMNS, weekStart, type Photo, type Photographer, type Spotlight } from "@/lib/mediaSpotlight";
 
 /**
  * Team names as fans say them, inside running text: "Gloucester City Kings
@@ -34,12 +35,13 @@ export function tidyTeamNames(text: string): string {
 
 const WINDOW_DAYS = 10;
 
-export type FeedPostKind = "final" | "performance" | "streak" | "hot" | "preview" | "onoff" | "landscape" | "leaders" | "news";
+export type FeedPostKind = "final" | "performance" | "streak" | "hot" | "preview" | "onoff" | "landscape" | "leaders" | "news" | "photos" | "spotlight";
 
 /** Each kind's label in a post's header, unless the post has its own badge. */
 export const FEED_KIND_LABEL: Record<FeedPostKind, string> = {
   final: "Final", performance: "Big game", streak: "Win streak", hot: "On a run", preview: "Preview",
   onoff: "On/off", landscape: "League landscape", leaders: "Leaders", news: "News",
+  photos: "New photos", spotlight: "Photographer of the week",
 };
 
 /** The stat a leaders post ranks, rotating round by round. */
@@ -130,7 +132,12 @@ export type FeedVisual =
   | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null }
   | { type: "onoff"; leagueId: string; players: Array<{ playerId: string; name: string; team: string; on: number; off: number; minutes: number }> }
   | { type: "landscape"; leagueId: string; teams: Array<{ team: string; ppg: number; oppg: number; games: number }> }
-  | { type: "leaders"; leagueId: string; stat: LeaderStat; rows: Array<{ name: string; team: string; value: number; games: number; playerId: string | null }> };
+  | { type: "leaders"; leagueId: string; stat: LeaderStat; rows: Array<{ name: string; team: string; value: number; games: number; playerId: string | null }> }
+  | { type: "photos"; photographer: FeedAuthor; photos: FeedPhoto[] };
+
+/** A photographer, for the posts that show their work. */
+export type FeedAuthor = Pick<Photographer, "slug" | "display_name" | "handle" | "avatar_path">;
+export type FeedPhoto = Pick<Photo, "id" | "web_path" | "variant_ext" | "dominant_color" | "caption" | "event_name">;
 
 export interface FeedPost {
   key: string;
@@ -150,6 +157,8 @@ export interface FeedPost {
   href: string;
   /** Who the post is about, for its avatar. */
   team: string | null;
+  /** The photographer behind a photos or spotlight post; their avatar replaces the team's logo. */
+  author?: FeedAuthor;
   imageUrl: string | null;
   visual?: FeedVisual;
   /** How much the post deserves a look, 0 (routine) up; orders posts within a day. */
@@ -238,10 +247,114 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
 const dayMonth = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString();
 
+const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+const asAuthor = (p: Photographer): FeedAuthor => ({ slug: p.slug, display_name: p.display_name, handle: p.handle, avatar_path: p.avatar_path });
+const asFeedPhoto = (p: Photo): FeedPhoto => ({ id: p.id, web_path: p.web_path, variant_ext: p.variant_ext, dominant_color: p.dominant_color, caption: p.caption, event_name: p.event_name });
+
+/** How many photos a post shows; the rest wait on the profile. */
+const PHOTOS_PER_POST = 6;
+
+/**
+ * Media Spotlight in the Feed: this week's Photographer of the Week, and a
+ * post for each batch of photos a photographer has added lately (one per
+ * event, or per day when the photos have no event). The teams tagged on the
+ * photos, or the ones the photographer covers, put the post in front of
+ * their followers.
+ */
+async function loadMediaPosts(since: string): Promise<FeedPost[]> {
+  const [{ data: spotlights }, { data: photoRows }] = await Promise.all([
+    supabase
+      .from("spotlights")
+      .select("id, photographer_id, week_start, blurb, highlight_photo_ids, created_at")
+      .lte("week_start", weekStart())
+      .gte("week_start", since.slice(0, 10))
+      .order("week_start", { ascending: false })
+      .limit(3),
+    supabase.from("photos").select(PHOTO_COLUMNS).eq("is_public", true).gte("created_at", since).order("created_at").limit(300),
+  ]);
+  const spots = (spotlights ?? []) as Spotlight[];
+  const photos = (photoRows ?? []) as Photo[];
+  const ids = Array.from(new Set([...spots.map((s) => s.photographer_id), ...photos.map((p) => p.photographer_id)]));
+  if (!ids.length) return [];
+
+  const highlightIds = spots.flatMap((s) => s.highlight_photo_ids).filter((id) => !photos.some((p) => p.id === id));
+  const [{ data: people }, { data: highlightRows }, tags] = await Promise.all([
+    supabase.from("photographers").select(PHOTOGRAPHER_COLUMNS).in("id", ids).neq("status", "hidden"),
+    highlightIds.length ? supabase.from("photos").select(PHOTO_COLUMNS).in("id", highlightIds).eq("is_public", true) : Promise.resolve({ data: [] as Photo[] }),
+    fetchTags(photos.map((p) => p.id)),
+  ]);
+  const byId = new Map(((people ?? []) as Photographer[]).map((p) => [p.id, p]));
+  const photoById = new Map([...photos, ...((highlightRows ?? []) as Photo[])].map((p) => [p.id, p]));
+  const teamsOf = (who: Photographer, batch: Photo[]) => {
+    const tagged = batch.flatMap((p) => (tags.get(p.id) ?? []).filter((t) => t.tag_type === "team").map((t) => t.tag_value));
+    return Array.from(new Set(tagged.length ? tagged : who.teams));
+  };
+  const posts: FeedPost[] = [];
+
+  for (const s of spots) {
+    const who = byId.get(s.photographer_id);
+    if (!who) continue;
+    const picks = s.highlight_photo_ids.map((id) => photoById.get(id)).filter((p): p is Photo => !!p);
+    const weekIso = `${s.week_start}T08:00:00.000Z`;
+    posts.push({
+      key: `spotlight:${s.id}`,
+      kind: "spotlight",
+      at: s.created_at > weekIso ? s.created_at : weekIso,
+      leagueKey: null,
+      leagueId: null,
+      competition: null,
+      teams: teamsOf(who, picks),
+      playerIds: [],
+      headline: who.display_name,
+      body: s.blurb || who.bio || `${firstName(who.display_name)}'s pictures are this week's pick.`,
+      href: `/media/photographers/${who.slug}`,
+      weight: 4,
+      team: null,
+      author: asAuthor(who),
+      imageUrl: null,
+      visual: picks.length ? { type: "photos", photographer: asAuthor(who), photos: picks.slice(0, PHOTOS_PER_POST).map(asFeedPhoto) } : undefined,
+    });
+  }
+
+  // Oldest first, so a batch's key (its first photo) holds as more are added.
+  const batches = new Map<string, Photo[]>();
+  for (const p of photos) {
+    const k = `${p.photographer_id}|${p.event_name?.trim().toLowerCase() || p.created_at.slice(0, 10)}`;
+    batches.set(k, [...(batches.get(k) ?? []), p]);
+  }
+  for (const batch of Array.from(batches.values())) {
+    const who = byId.get(batch[0].photographer_id);
+    if (!who) continue;
+    const n = batch.length;
+    const event = batch[0].event_name?.trim() || null;
+    const count = `${n} new ${n === 1 ? "photo" : "photos"}`;
+    const newest = batch[n - 1];
+    posts.push({
+      key: `photos:${batch[0].id}`,
+      kind: "photos",
+      at: newest.created_at,
+      leagueKey: null,
+      leagueId: null,
+      competition: null,
+      teams: teamsOf(who, batch),
+      playerIds: [],
+      headline: event ?? count,
+      body: event ? `${count} by ${who.display_name}.` : `By ${who.display_name}.`,
+      href: `/media/photographers/${who.slug}?photo=${newest.id}`,
+      weight: 3,
+      team: null,
+      author: asAuthor(who),
+      imageUrl: null,
+      visual: { type: "photos", photographer: asAuthor(who), photos: batch.slice(-PHOTOS_PER_POST).reverse().map(asFeedPhoto) },
+    });
+  }
+  return posts;
+}
+
 async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }> {
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
-  const [{ data: comps }, { data: brands }, { data: games }, { data: articles }, { data: upcoming }] = await Promise.all([
+  const [{ data: comps }, { data: brands }, { data: games }, { data: articles }, { data: upcoming }, mediaPosts] = await Promise.all([
     supabase.from("competitions").select(COMP_COLUMNS).eq("is_public", true),
     supabase.from("leagues").select(BRAND_COLUMNS),
     supabase
@@ -266,6 +379,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       .lte("matchtime", new Date(Date.now() + PREVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString())
       .order("matchtime")
       .limit(120),
+    loadMediaPosts(since),
   ]);
 
   const lk = leagueKeys((comps ?? []) as LeagueCompRow[], (brands ?? []) as LeagueBrandRow[]);
@@ -1069,6 +1183,8 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       imageUrl: a.image_url,
     });
   }
+
+  posts.push(...mediaPosts);
 
   // The leagues in the Feed, busiest first, for the pick-your-leagues chips.
   const leagues = new Map<string, FeedLeague>();

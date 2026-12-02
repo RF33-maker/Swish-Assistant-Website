@@ -4,6 +4,7 @@ import { Keyboard } from "@capacitor/keyboard";
 import { Share } from "@capacitor/share";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { toast } from "@/hooks/use-toast";
+import { saveFile, type SaveResult } from "@/lib/saveFile";
 
 export const SITE_ORIGIN = "https://swishassistant.com";
 
@@ -35,31 +36,49 @@ function blobToBase64(blob: Blob): Promise<string> {
 async function shareDownload(href: string, fileName: string) {
   try {
     const response = await webFetch(href);
-    const blob = await response.blob();
-    const data = await blobToBase64(blob);
-    const isImage = blob.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(fileName);
-    if (isImage) {
-      try {
-        await Photos.saveImage({ data });
-        toast({ title: "Saved to Photos" });
-        return;
-      } catch (err) {
-        if ((err as { code?: string }).code !== "DENIED") throw err;
+    await saveInApp(await response.blob(), fileName);
+  } catch (err) {
+    console.error("[nativeApp] share failed", err);
+  }
+}
+
+/** Into Photos for an image, the share sheet for anything else or when Photos access is refused. */
+async function saveInApp(blob: Blob, fileName: string): Promise<"photos" | "shared"> {
+  const data = await blobToBase64(blob);
+  const isImage = blob.type.startsWith("image/") || /\.(png|jpe?g|webp|gif)$/i.test(fileName);
+  if (isImage) {
+    try {
+      await Photos.saveImage({ data });
+      toast({ title: "Saved to Photos" });
+      return "photos";
+    } catch (err) {
+      // Refused: say how to turn it on. Anything else: the share sheet can still save it.
+      if ((err as { code?: string }).code === "DENIED") {
         toast({
           title: "Photos access is off",
           description: "Turn it on in Settings › Swish Assistant › Photos, or save from the share sheet.",
         });
+      } else {
+        console.error("[nativeApp] saving to Photos failed", err);
       }
     }
-    const { uri } = await Filesystem.writeFile({
-      path: fileName.replace(/[/\\]/g, "-"),
-      data,
-      directory: Directory.Cache,
-    });
-    await Share.share({ files: [uri] });
-  } catch (err) {
-    console.error("[nativeApp] share failed", err);
   }
+  const { uri } = await Filesystem.writeFile({
+    path: fileName.replace(/[/\\]/g, "-"),
+    data,
+    directory: Directory.Cache,
+  });
+  await Share.share({ files: [uri] });
+  return "shared";
+}
+
+/**
+ * Saves an image the page has just made. In the app it goes straight into
+ * Photos; on the web a phone gets its share sheet and a computer a download.
+ */
+export async function saveImage(blob: Blob, fileName: string): Promise<"photos" | SaveResult> {
+  if (isNativeApp) return saveInApp(blob, fileName);
+  return saveFile(blob, fileName);
 }
 
 /**

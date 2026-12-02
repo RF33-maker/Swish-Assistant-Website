@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -8,6 +9,8 @@ import { playerPhotoUrl } from "@/lib/playerPhotos";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { boxSeconds, swingCallouts, teamGameOnOff } from "@/lib/gameOnOff";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
+import { HoverExpand } from "@/components/ui/expand-on-hover";
+import { photoSrcSet, photoUrl } from "@/lib/mediaSpotlight";
 import type { FeedVisual, PreviewSide } from "@/lib/feed";
 
 /**
@@ -49,6 +52,8 @@ function SlideTrack({ slides, index, setIndex }: { slides: ReactNode[]; index: n
           setIndex(Math.round(el.scrollLeft / (el.clientWidth + 12)));
         }}
         className="flex gap-3 overflow-x-auto snap-x snap-mandatory scrollbar-hide rounded-xl"
+        // A saved picture of the post shows this slide alone.
+        data-slide-index={index}
       >
         {slides.map((s, i) => (
           <div key={i} className="snap-center shrink-0 w-full flex flex-col [&>*]:flex-1">
@@ -56,7 +61,7 @@ function SlideTrack({ slides, index, setIndex }: { slides: ReactNode[]; index: n
           </div>
         ))}
       </div>
-      <div className="mt-2 flex justify-center gap-1.5" aria-hidden="true">
+      <div className="mt-2 flex justify-center gap-1.5" aria-hidden="true" data-share-skip>
         {slides.map((_, i) => (
           <span key={i} className={`h-1.5 rounded-full transition-all ${i === index ? "w-4 bg-[color:var(--ch-accent)]" : "w-1.5 bg-[color:var(--ch-border-strong)]"}`} />
         ))}
@@ -770,6 +775,33 @@ function PerformanceVisual({ v }: { v: Extract<FeedVisual, { type: "performance"
   );
 }
 
+// ── Photos ─────────────────────────────────────────────────────────────────
+
+/**
+ * A photographer's photos as the expand-on-hover strip from Media Spotlight:
+ * tap one to open it, tap again to see it on their profile.
+ */
+function PhotosStrip({ v }: { v: Extract<FeedVisual, { type: "photos" }> }) {
+  const [, setLocation] = useLocation();
+  const href = `/media/photographers/${v.photographer.slug}`;
+  return (
+    <HoverExpand
+      images={v.photos.map((p) => ({
+        src: photoUrl(p, "medium"),
+        srcSet: photoSrcSet(p),
+        sizes: "(min-width: 672px) 420px, 70vw",
+        alt: p.caption || `Photo by ${v.photographer.display_name}`,
+        code: p.caption || undefined,
+        href: `${href}?photo=${p.id}`,
+        color: p.dominant_color,
+      }))}
+      expand={6}
+      itemClassName="h-64 min-[480px]:h-72 [&:nth-child(n+5)]:hidden min-[480px]:[&:nth-child(n+5)]:block"
+      onOpen={(img) => img.href && setLocation(img.href)}
+    />
+  );
+}
+
 export function FeedVisualView({ visual }: { visual: FeedVisual }) {
   switch (visual.type) {
     case "final":
@@ -792,5 +824,7 @@ export function FeedVisualView({ visual }: { visual: FeedVisual }) {
       return <LandscapeSlide v={visual} />;
     case "leaders":
       return <LeadersSlide v={visual} />;
+    case "photos":
+      return <PhotosStrip v={visual} />;
   }
 }

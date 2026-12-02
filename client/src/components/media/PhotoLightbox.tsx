@@ -68,17 +68,24 @@ export default function PhotoLightbox({
     }
   };
 
-  // Swipe between photos on a phone.
+  // On a phone: swipe sideways between photos, swipe down to close.
   let touchX: number | null = null;
+  let touchY: number | null = null;
   const onTouchStart = (e: React.TouchEvent) => {
     touchX = e.touches[0].clientX;
+    touchY = e.touches[0].clientY;
   };
   const onTouchEnd = (e: React.TouchEvent) => {
-    if (touchX === null) return;
+    if (touchX === null || touchY === null) return;
     const dx = e.changedTouches[0].clientX - touchX;
+    const dy = e.changedTouches[0].clientY - touchY;
+    touchX = touchY = null;
+    if (Math.abs(dy) > Math.abs(dx)) {
+      if (dy > 80) onClose();
+      return;
+    }
     if (dx > 60) prev();
     else if (dx < -60) next();
-    touchX = null;
   };
 
   return (
@@ -87,14 +94,15 @@ export default function PhotoLightbox({
       aria-modal="true"
       aria-label={photo.caption || `Photo by ${photographer.display_name}`}
       className="media-lightbox fixed inset-0 z-[100] flex flex-col bg-black/95 text-white"
+      style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
       onClick={onClose}
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3 md:px-6" onClick={(e) => e.stopPropagation()}>
         <div className="min-w-0 text-sm text-white/70">
           <span className="tabular-nums">{index + 1} / {photos.length}</span>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close" className="inline-flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/10">
-          <X className="h-5 w-5" aria-hidden="true" />
+        <button type="button" onClick={onClose} aria-label="Close" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/10 pl-3 pr-3.5 text-sm font-semibold hover:bg-white/20">
+          <X className="h-4 w-4" aria-hidden="true" /> Close
         </button>
       </div>
 

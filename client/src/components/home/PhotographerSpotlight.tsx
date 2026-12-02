@@ -1,5 +1,5 @@
 import { Link } from "wouter";
-import { ArrowRight, Camera } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import SectionHeader from "@/components/home/SectionHeader";
 import { Reveal } from "@/components/home/motion";
 import { HandleText, PhotographerAvatar, SocialLinks } from "@/components/media/PhotographerBits";
@@ -36,7 +36,7 @@ export default function PhotographerSpotlight() {
             <PhotographerAvatar photographer={photographer} size={44} />
             <span className="text-sm text-[color:var(--ch-text-2)] group-hover:text-[color:var(--ch-text)]">
               <HandleText handle={photographer.handle} className="font-medium" />
-              {!photographer.handle && <span className="inline-flex items-center gap-1"><Camera className="h-3.5 w-3.5" aria-hidden="true" /> View profile</span>}
+              {!photographer.handle && <span>View profile</span>}
             </span>
           </Link>
           <SocialLinks photographer={photographer} />

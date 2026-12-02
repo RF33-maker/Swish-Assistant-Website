@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import { Newspaper } from "lucide-react";
 import { HeartIcon } from "@/components/ui/animated-state-icons";
@@ -9,7 +9,9 @@ import { toast } from "@/hooks/use-toast";
 import { useFollows, useToggleFollow, type Follow } from "@/lib/follows";
 import { FeedVisualView } from "@/components/feed/FeedVisuals";
 import { CommentButton, CommentsSheet } from "@/components/feed/FeedComments";
+import { SavePostButton } from "@/components/feed/SavePostButton";
 import { useCommentCounts } from "@/lib/feedComments";
+import { HandleText, PhotographerAvatar } from "@/components/media/PhotographerBits";
 import { NewsStories } from "@/components/news/NewsStories";
 import { FEED_KIND_LABEL as kindLabel, tidyTeamNames, markFeedSeen, useFeed, useFeedLikes, useFeedPicks, useSetPick, useToggleLike, type FeedLeague, type FeedMode, type FeedPost, type PickSide, type PickState } from "@/lib/feed";
 import { clubDisplayName } from "@shared/teamIdentity";
@@ -196,6 +198,9 @@ function shortAgo(at: string) {
 }
 
 
+/** "22 Nov", for a saved picture: "20h" means nothing a week later. */
+const dayOf = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Europe/London" });
+
 /** "Fri 19:30" — match times are UK wall-clock, stored as UTC. */
 const tipOff = (at: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(at)).replace(",", "");
@@ -301,7 +306,7 @@ function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | u
     );
   };
   return (
-    <div className="mt-3" style={vars}>
+    <div className="mt-3" style={vars} data-share-skip>
       <div className="mb-1.5 text-[12px] text-[color:var(--ch-muted)]">
         {open ? (mine ? "Your pick is in. You can change it until tip-off." : "Who wins? Pick to see how everyone else called it.") : "Picks are closed."}
         {reveal && total > 0 ? ` ${total.toLocaleString("en-GB")} ${total === 1 ? "pick" : "picks"}.` : ""}
@@ -324,10 +329,15 @@ function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | u
 /** One post as the Feed draws it. Home's Trending reuses it, with `open` sending its text to the Feed rather than the game. */
 export function Post({ post, like, onLike, pick, onPick, comments, onComments, open }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void; pick?: PickState; onPick?: (side: PickSide) => void; comments?: number; onComments: () => void; open?: string }) {
   const ago = post.kind === "preview" ? tipOff(post.at) : shortAgo(post.at);
+  const article = useRef<HTMLElement>(null);
   return (
-    <article className="py-4 flex gap-3">
+    <article ref={article} className="py-4 flex gap-3">
       <div className="shrink-0 pt-0.5">
-        {post.team && post.leagueId ? (
+        {post.author ? (
+          <Link href={`/media/photographers/${post.author.slug}`} aria-label={post.author.display_name}>
+            <PhotographerAvatar photographer={post.author} size={32} />
+          </Link>
+        ) : post.team && post.leagueId ? (
           <TeamLogo teamName={post.team} leagueId={post.leagueId} size="sm" />
         ) : (
           <div className="h-8 w-8 rounded-full bg-[color:var(--ch-surface-2)] grid place-items-center text-[color:var(--ch-accent)]">
@@ -336,19 +346,32 @@ export function Post({ post, like, onLike, pick, onPick, comments, onComments, o
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="text-[12px] text-[color:var(--ch-muted)] truncate">
+        <div className="text-[12px] text-[color:var(--ch-muted)] truncate" data-share-wrap>
           <span className="font-semibold text-[color:var(--ch-accent)]">{post.badge ?? kindLabel[post.kind]}</span>
           {/* A preview's tip-off matters more than its league, so it comes first. */}
           {post.kind === "preview" ? ` · ${ago}` : ""}
           {post.competition ? ` · ${withoutSeason(post.competition)}` : ""}
-          {post.kind === "preview" ? "" : ` · ${ago}`}
+          {post.kind !== "preview" && (
+            <>
+              <span data-share-skip>{` · ${ago}`}</span>
+              {/* Only in the saved picture. */}
+              <span data-share-only hidden>{` · ${dayOf(post.at)}`}</span>
+            </>
+          )}
         </div>
         <Link href={open ?? post.href} className="block mt-1">
           {/* Our own posts are short and shown whole; an article's summary is a teaser. */}
-          <h2 className="text-[16px] font-bold leading-snug text-[color:var(--ch-text)]">{post.kind === "news" ? post.headline : tidyTeamNames(post.headline)}</h2>
+          <h2 className="text-[16px] font-bold leading-snug text-[color:var(--ch-text)]">
+            {post.kind === "news" ? post.headline : tidyTeamNames(post.headline)}
+            {post.kind === "spotlight" && post.author?.handle && (
+              <span className="ml-2 text-[14px] font-medium text-[color:var(--ch-muted)]">
+                <HandleText handle={post.author.handle} />
+              </span>
+            )}
+          </h2>
           {post.body && (
-            <p className={`mt-1 text-[14px] leading-relaxed text-[color:var(--ch-text-2)] ${post.kind === "news" ? "line-clamp-4" : ""}`}>
-              {post.kind === "news" ? post.body : tidyTeamNames(post.body)}
+            <p className={`mt-1 text-[14px] leading-relaxed text-[color:var(--ch-text-2)] ${post.kind === "news" || post.kind === "spotlight" ? "line-clamp-4" : ""}`}>
+              {post.kind === "news" || post.author ? post.body : tidyTeamNames(post.body)}
             </p>
           )}
           {post.imageUrl && (
@@ -361,9 +384,11 @@ export function Post({ post, like, onLike, pick, onPick, comments, onComments, o
             <FeedVisualView visual={post.visual} />
           </div>
         )}
-        <div className="mt-1.5 -ml-0.5 flex items-center gap-3">
+        <div className="mt-1.5 -ml-0.5 flex items-center gap-3" data-share-skip>
           <LikeButton like={like} onToggle={onLike} />
           <CommentButton count={comments} onOpen={onComments} />
+          {/* A photographer's pictures are theirs: not ours to stamp and hand out. */}
+          {!post.author && <SavePostButton target={article} headline={post.headline} />}
         </div>
       </div>
     </article>

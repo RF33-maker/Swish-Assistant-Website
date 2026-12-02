@@ -1,5 +1,4 @@
 import { Link } from "wouter";
-import { Camera } from "lucide-react";
 import { photoUrl, type Photo } from "@/lib/mediaSpotlight";
 
 /**
@@ -26,7 +25,6 @@ export default function PhotoStrip({
         className={`flex items-center gap-2 rounded-xl border border-dashed border-[color:var(--ch-border-strong)] px-4 text-sm text-[color:var(--ch-muted)] ${className}`}
         style={{ height }}
       >
-        <Camera className="h-4 w-4" aria-hidden="true" />
         No photos yet
       </div>
     );
