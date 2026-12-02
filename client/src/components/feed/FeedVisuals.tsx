@@ -11,7 +11,7 @@ import { boxSeconds, swingCallouts, teamGameOnOff } from "@/lib/gameOnOff";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 import { HoverExpand } from "@/components/ui/expand-on-hover";
 import { photoSrcSet, photoUrl } from "@/lib/mediaSpotlight";
-import type { FeedVisual, PreviewSide } from "@/lib/feed";
+import type { FeedVisual, PreviewSide, StreakSpells } from "@/lib/feed";
 
 /**
  * The pictures under Feed posts. Anything that needs another query (shots,
@@ -292,13 +292,20 @@ function CardSlide({ v, photo }: { v: Extract<FeedVisual, { type: "performance" 
 // ── Streaks ────────────────────────────────────────────────────────────────
 
 
+/** A streak post: the results, and — when there were games before the streak — the before-and-after. */
+function FormVisual({ v }: { v: Extract<FeedVisual, { type: "form" }> }) {
+  return <Slides>{[<FormSlide key="f" v={v} />, v.spells ? <SpellsSlide key="s" spells={v.spells} /> : null]}</Slides>;
+}
+
 function FormSlide({ v }: { v: Extract<FeedVisual, { type: "form" }> }) {
+  const streak = v.results.filter((r) => r.inStreak).length;
   return (
-    <Panel>
-      <Kicker>Last {v.results.length}</Kicker>
+    <Panel className="h-full">
+      <Kicker>{v.spells ? `The ${streak}-game streak and the ${v.spells.before.games} before` : `Last ${v.results.length}`}</Kicker>
       <div className="mt-3 flex gap-1.5">
         {v.results.map((r, i) => (
-          <div key={i} className="flex-1 min-w-0 text-center">
+          // With a before-and-after, the games before the streak sit back a little.
+          <div key={i} className={`flex-1 min-w-0 text-center ${v.spells && !r.inStreak ? "opacity-55" : ""}`}>
             <div
               className={`mx-auto h-9 w-9 rounded-full grid place-items-center ch-display text-[16px] text-white ${r.won ? "bg-[color:var(--ch-win)]" : "bg-[color:var(--ch-loss)]"}`}
             >
@@ -314,6 +321,41 @@ function FormSlide({ v }: { v: Extract<FeedVisual, { type: "form" }> }) {
         ))}
       </div>
     </Panel>
+  );
+}
+
+function SpellsSlide({ spells }: { spells: StreakSpells }) {
+  return (
+    <Panel className="h-full">
+      <Kicker>Before the streak → during it</Kicker>
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_4.5rem_1rem_4.5rem] items-baseline gap-x-2 gap-y-2 text-[13px]">
+        <span />
+        <span className="text-right text-[11px] text-[color:var(--ch-muted)]">
+          Before <span className="tabular-nums">{spells.before.record}</span>
+        </span>
+        <span />
+        <span className="text-right text-[11px] font-semibold text-[color:var(--ch-text)]">
+          Streak <span className="tabular-nums">{spells.during.record}</span>
+        </span>
+        {spells.rows.map((r) => (
+          <SpellRowView key={r.label} r={r} />
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+function SpellRowView({ r }: { r: StreakSpells["rows"][number] }) {
+  const tone = r.improved == null ? "text-[color:var(--ch-muted)]" : r.improved ? "text-[color:var(--ch-win)]" : "text-[color:var(--ch-loss)]";
+  return (
+    <>
+      <span className="truncate text-[color:var(--ch-text-2)]">{r.label}</span>
+      <span className="text-right tabular-nums text-[color:var(--ch-text-2)]">{r.before}</span>
+      <span className={`text-center text-[11px] ${tone}`} aria-hidden>
+        {r.up == null ? "=" : r.up ? "▲" : "▼"}
+      </span>
+      <span className="text-right tabular-nums font-semibold text-[color:var(--ch-text)]">{r.during}</span>
+    </>
   );
 }
 
@@ -809,7 +851,7 @@ export function FeedVisualView({ visual }: { visual: FeedVisual }) {
     case "performance":
       return <PerformanceVisual v={visual} />;
     case "form":
-      return <FormSlide v={visual} />;
+      return <FormVisual v={visual} />;
     case "hot":
       return <HotSlide v={visual} />;
     case "shooting":

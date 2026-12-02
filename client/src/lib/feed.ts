@@ -8,6 +8,8 @@ import { gameRecap } from "@shared/recaps";
 import { heatPost, hotShooting, shootingPost, teamHeat, type TeamGameLine, type TeamHeatVisual, type TeamShootingVisual } from "@/lib/feedTeamStats";
 import { clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
+import { toStatLine, type FormGame } from "@shared/teamForm";
+import { compareSpells, shiftSentence } from "@shared/teamSpells";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
 import { fetchTags, PHOTO_COLUMNS, PHOTOGRAPHER_COLUMNS, weekStart, type Photo, type Photographer, type Spotlight } from "@/lib/mediaSpotlight";
 
@@ -125,7 +127,7 @@ export interface RecordLadder {
 export type FeedVisual =
   | { type: "final"; gameKey: string; leagueId: string; home: string; away: string; homeScore: number; awayScore: number; quarters: Array<{ home: number; away: number }>; topHome: { name: string; pts: number } | null; topAway: { name: string; pts: number } | null }
   | { type: "performance"; gameKey: string; playerId: string; playerName: string; team: string; leagueId: string; line: FeedStatLine; records?: RecordLadder }
-  | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string; leagueId: string }> }
+  | { type: "form"; team: string; leagueId: string; results: Array<{ won: boolean; opponent: string; score: string; leagueId: string; inStreak?: boolean }>; spells?: StreakSpells }
   | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> }
   | TeamShootingVisual
   | TeamHeatVisual
@@ -134,6 +136,14 @@ export type FeedVisual =
   | { type: "landscape"; leagueId: string; teams: Array<{ team: string; ppg: number; oppg: number; games: number }> }
   | { type: "leaders"; leagueId: string; stat: LeaderStat; rows: Array<{ name: string; team: string; value: number; games: number; playerId: string | null }> }
   | { type: "photos"; photographer: FeedAuthor; photos: FeedPhoto[] };
+
+/** A win streak against the same number of games before it: the records and the stats that moved most. */
+export interface StreakSpells {
+  before: { games: number; record: string };
+  during: { games: number; record: string };
+  /** `up`: the number rose; `improved`: that was for the better (null for style stats). */
+  rows: Array<{ label: string; before: string; during: string; up: boolean | null; improved: boolean | null }>;
+}
 
 /** A photographer, for the posts that show their work. */
 export type FeedAuthor = Pick<Photographer, "slug" | "display_name" | "handle" | "avatar_path">;
@@ -190,9 +200,20 @@ interface SeasonTeamRow {
   tot_sfreethrowsattempted: number | null;
   tot_sreboundstotal: number | null;
   tot_sassists: number | null;
+  // The rest of the box, for a streak's before-and-after.
+  tot_sreboundsoffensive?: number | null;
+  tot_sreboundsdefensive?: number | null;
+  tot_sturnovers?: number | null;
+  tot_ssteals?: number | null;
+  tot_sblocks?: number | null;
+  tot_spointsinthepaint?: number | null;
+  tot_spointsfastbreak?: number | null;
+  tot_spointssecondchance?: number | null;
+  tot_spointsfromturnovers?: number | null;
+  tot_sbenchpoints?: number | null;
 }
 const SEASON_TEAM_COLUMNS =
-  "game_key, name, source_type, tot_spoints, tot_sfieldgoalsmade, tot_sfieldgoalsattempted, tot_sthreepointersmade, tot_sthreepointersattempted, tot_sfreethrowsmade, tot_sfreethrowsattempted, tot_sreboundstotal, tot_sassists";
+  "game_key, name, source_type, tot_spoints, tot_sfieldgoalsmade, tot_sfieldgoalsattempted, tot_sthreepointersmade, tot_sthreepointersattempted, tot_sfreethrowsmade, tot_sfreethrowsattempted, tot_sreboundstotal, tot_sassists, tot_sreboundsoffensive, tot_sreboundsdefensive, tot_sturnovers, tot_ssteals, tot_sblocks, tot_spointsinthepaint, tot_spointsfastbreak, tot_spointssecondchance, tot_spointsfromturnovers, tot_sbenchpoints";
 
 const fullName = (p: { firstName?: string; familyName?: string; name?: string }) =>
   [p.firstName?.trim(), p.familyName?.trim()].filter(Boolean).join(" ") || p.name || "";
@@ -445,7 +466,9 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     : [[], [], []];
   const seasonGameByKey = new Map(seasonGames.map((g) => [g.game_key, g]));
   const seasonSides = new Map<string, Array<{ name: string; pts: number }>>();
+  const seasonBoxes = new Map<string, SeasonTeamRow[]>();
   for (const t of seasonTeams) {
+    (seasonBoxes.get(t.game_key) ?? seasonBoxes.set(t.game_key, []).get(t.game_key)!).push(t);
     if (t.tot_spoints == null) continue;
     (seasonSides.get(t.game_key) ?? seasonSides.set(t.game_key, []).get(t.game_key)!).push({ name: t.name, pts: t.tot_spoints });
   }
@@ -662,7 +685,8 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     else if (n.seasonHigh) post.body += " It's a season high.";
   });
 
-  // Win streaks: four or more in a row, still alive after a game in the window.
+  // Win streaks: three or more in a row, still alive after a game in the window. When there are
+  // games before the streak, the post sets it against the same number of games before it.
   const windowStart = since;
   for (const leagueId of activeLeagues) {
     const comp = compById.get(leagueId);
@@ -682,12 +706,45 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       // An unknown result ends the run: better to miss a streak than claim a false one.
       let n = 0;
       while (n < results.length && results[n]?.won) n++;
-      if (n < 4) continue;
+      if (n < 3) continue;
       const run = results.slice(0, n) as NonNullable<(typeof results)[number]>[];
       const latest = run[0];
       const lastLoss = results[n];
       const avgMargin = run.reduce((s, r) => s + r.margin, 0) / n;
       const unbeaten = n === results.length;
+
+      // The streak against the same number of games before it (as many as there are), from the box scores.
+      let spells: StreakSpells | undefined;
+      let changed = "";
+      if (!unbeaten) {
+        const asGame = (g: (typeof played)[number]): FormGame | null => {
+          const boxes = seasonBoxes.get(g.game_key) ?? [];
+          const own = boxes.find((x) => isSameTeam(x.name, team));
+          const opp = boxes.find((x) => x !== own && !isSameTeam(x.name, team));
+          return own && opp ? { gameKey: g.game_key, date: g.matchtime, opponent: opp.name, side: 1, own: toStatLine(own), opp: toStatLine(opp) } : null;
+        };
+        const during = played.slice(0, n).map(asGame);
+        const before = played.slice(n, n * 2).map(asGame);
+        // Only with every game's box score: a gap would quietly change the numbers.
+        if (during.every(Boolean) && before.length > 0 && before.every(Boolean)) {
+          const cmp = compareSpells(before as FormGame[], during as FormGame[]);
+          // Shooting needs field goals recorded; a feed with scores only has nothing to say here.
+          if (cmp.during.metrics.efg != null && cmp.before.metrics.efg != null) {
+            const top = cmp.shifts.filter((r) => r.improved !== false && !r.neutral).slice(0, 2);
+            const show = [...top, ...cmp.rows.filter((r) => ["ortg", "drtg", "efg", "oppEfg", "tovPct"].includes(r.key) && !top.includes(r))].slice(0, 5);
+            spells = {
+              before: { games: cmp.before.games, record: `${cmp.before.wins}–${cmp.before.losses}` },
+              during: { games: cmp.during.games, record: `${cmp.during.wins}–${cmp.during.losses}` },
+              rows: show.map((r) => ({ label: r.label, before: r.beforeText, during: r.duringText, up: r.change == null || r.change === 0 ? null : r.change > 0, improved: r.improved })),
+            };
+            const k = cmp.before.games;
+            changed = top.length
+              ? ` Against the ${k === 1 ? "game" : `${k} games`} before it (${spells.before.record}): ${top.map((r) => shiftSentence(r).replace(/^./, (c) => c.toLowerCase())).join("; ")}.`
+              : ` The numbers are close to the ${k === 1 ? "game" : `${k} games`} before it (${spells.before.record}): the results have turned more than the stats.`;
+          }
+        }
+      }
+
       posts.push({
         key: `streak:${leagueId}:${clubSlug(team)}:${latest.gameKey}`,
         kind: "streak",
@@ -701,13 +758,22 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         body:
           `${unbeaten ? `Still unbeaten in ${comp?.name ?? "the league"}` : `${n} wins in a row in ${comp?.name ?? "the league"}`}, by an average of ${n1(avgMargin)} points. ` +
           `Latest: ${latest.score} against ${latest.opponent}.` +
-          (lastLoss ? ` The last loss was to ${lastLoss.opponent} on ${dayMonth(lastLoss.at)}.` : ""),
+          (lastLoss ? ` The last loss was to ${lastLoss.opponent} on ${dayMonth(lastLoss.at)}.` : "") +
+          changed,
         badge: unbeaten ? "Unbeaten" : "Win streak",
-        weight: 4,
+        weight: n >= 4 ? 4 : 3,
         href: gameHref(leagueId, latest.gameKey),
         team,
         imageUrl: null,
-        visual: { type: "form", team, leagueId, results: results.slice(0, Math.min(results.length, Math.max(n + 1, 5))).filter(Boolean).reverse() as Array<{ won: boolean; opponent: string; score: string; leagueId: string }> },
+        visual: {
+          type: "form", team, leagueId,
+          results: results
+            .slice(0, Math.min(results.length, spells ? Math.min(n + spells.before.games, 10) : Math.max(n + 1, 5)))
+            .map((r, i) => (r ? { ...r, inStreak: i < n } : null))
+            .filter(Boolean)
+            .reverse() as Array<{ won: boolean; opponent: string; score: string; leagueId: string; inStreak: boolean }>,
+          spells,
+        },
       });
     }
   }
