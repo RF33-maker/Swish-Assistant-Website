@@ -113,14 +113,43 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 
 let textMeasureCanvas: HTMLCanvasElement | null = null;
 
-function measureTextWidth(text: string, fontSize: number, fontWeight: number, letterSpacing = 0): number {
+function measureTextWidth(
+  text: string,
+  fontSize: number,
+  fontWeight: number,
+  letterSpacing = 0,
+  fontFamily = "Arial, Helvetica, sans-serif",
+): number {
   const spacingWidth = Math.max(0, text.length - 1) * letterSpacing;
   if (typeof document === "undefined") return text.length * fontSize * 0.7 + spacingWidth;
   textMeasureCanvas ||= document.createElement("canvas");
   const context = textMeasureCanvas.getContext("2d");
   if (!context) return text.length * fontSize * 0.7 + spacingWidth;
-  context.font = `${fontWeight} ${fontSize}px Arial, Helvetica, sans-serif`;
+  context.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
   return context.measureText(text).width + spacingWidth;
+}
+
+const BANNER_SIDE_PADDING = 62;
+const BANNER_GAP = 32;
+const BANNER_TITLE = "HISTORIC PERFORMANCE";
+const BANNER_TITLE_SIZE = 24;
+const BANNER_TITLE_FONT = '"Arial Black", Arial, sans-serif';
+
+/**
+ * Size for the banner's date so it fits beside the title, from 16px down to 11px; past
+ * that the season is dropped. Measured rather than clipped: html2canvas draws text a few
+ * px lower than the browser, so an overflow-hidden box shaved the bottom off the letters.
+ */
+function fitBannerDate(date: string, season: string): { text: string; fontSize: number } {
+  const titleWidth = measureTextWidth(BANNER_TITLE, BANNER_TITLE_SIZE, 900, BANNER_TITLE_SIZE * 0.18, BANNER_TITLE_FONT);
+  const room = 1080 - BANNER_SIDE_PADDING * 2 - BANNER_GAP - titleWidth;
+  const candidates = [[date, season].filter(Boolean).join("  ·  "), date || season];
+  for (const text of candidates) {
+    for (let fontSize = 16; fontSize >= 11; fontSize -= 1) {
+      if (measureTextWidth(text, fontSize, 900, fontSize * 0.14) <= room) return { text, fontSize };
+    }
+  }
+  return { text: candidates[1], fontSize: 11 };
 }
 
 function truncateTextToWidth(
@@ -242,9 +271,7 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
 export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, historic = false }: Props) {
   const accent = historic ? GOLD : ORANGE;
   const photoFilter = historic ? HISTORIC_PHOTO_FILTER : undefined;
-  const historicDate = historic
-    ? [formatGameDate(data.game_date), formatSeason(data.season)].filter(Boolean).join("  ·  ")
-    : "";
+  const bannerDate = historic ? fitBannerDate(formatGameDate(data.game_date), formatSeason(data.season)) : null;
   const year = historic ? gameYear(data.game_date, data.season) : "";
   const yearFontSize = reel ? 140 : 120;
   const yearImage = year ? yearNumeralImage(year, yearFontSize) : null;
@@ -375,23 +402,28 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
             display: "flex",
             fontFamily: "Arial, Helvetica, sans-serif",
             fontWeight: 900,
-            gap: 24,
+            gap: BANNER_GAP,
             height: 84,
             justifyContent: "space-between",
             left: 0,
-            padding: "0 62px",
+            padding: `0 ${BANNER_SIDE_PADDING}px`,
             position: "absolute",
             right: 0,
             top: reel ? 150 : 0,
             whiteSpace: "nowrap",
           }}
         >
-          <span style={{ fontFamily: "Arial Black, Arial, sans-serif", fontSize: 24, letterSpacing: ".18em" }}>
-            HISTORIC PERFORMANCE
+          <span style={{ fontFamily: BANNER_TITLE_FONT, fontSize: BANNER_TITLE_SIZE, letterSpacing: ".18em", lineHeight: 1.2 }}>
+            {BANNER_TITLE}
           </span>
-          <span style={{ fontSize: 16, letterSpacing: ".14em", overflow: "hidden", textOverflow: "ellipsis" }}>
-            {historicDate}
-          </span>
+          {bannerDate?.text && (
+            <span
+              data-testid="photo-overlay-historic-banner-date"
+              style={{ fontSize: bannerDate.fontSize, letterSpacing: ".14em", lineHeight: 1.2 }}
+            >
+              {bannerDate.text}
+            </span>
+          )}
         </div>
       ) : (
         <>
