@@ -1,0 +1,425 @@
+import { computeSwishScore } from "./swishScore";
+import { clubDisplayName } from "./teamIdentity";
+
+/**
+ * Finds the moments in one game that the alerts in shared/notificationAlerts.ts
+ * describe, from what the worker already stores: the schedule status, the live
+ * play-by-play (live_events) and the live box score (player_stats).
+ *
+ * Pure: no database, no clock. The sender (server/pushAlerts.ts) loads the
+ * rows, calls detectGameAlerts every minute and works out who gets what. Each
+ * moment has an eventKey that stays the same on every run, so the sender's log
+ * stops a repeat.
+ *
+ * Play-by-play moments carry when they happened, so the sender can drop stale
+ * ones (a sender switched on mid-game must not announce tip-off an hour late).
+ * Box-score moments (milestones) only fire while the game is live, or in the
+ * minutes after full time, since a box score says what, not when.
+ */
+
+export interface AlertTeam {
+  /** Name as imported; the alert text shows clubDisplayName(name). */
+  name: string;
+  teamId: string | null;
+  /** Final or current points, from team_stats. */
+  score: number | null;
+}
+
+export interface AlertGame {
+  gameKey: string;
+  /** game_schedule.status: scheduled, live, final, error (error can mean a break). */
+  status: string;
+  /** game_schedule.final_detected_at, for the full-time alerts' time. */
+  finalDetectedAt: string | null;
+  home: AlertTeam;
+  away: AlertTeam;
+}
+
+export interface AlertEventRow {
+  action_number: number;
+  period: number | null;
+  period_type: string | null;
+  /** "MM:SS:cc" left in the period. */
+  clock: string | null;
+  action_type: string | null;
+  sub_type: string | null;
+  /** 1 home, 2 away, 0 neither. */
+  team_no: number | null;
+  /** "home-away" after this action. */
+  score: string | null;
+  scoring: boolean | null;
+  success: boolean | null;
+  player_name: string | null;
+  shirt_number: string | null;
+  created_at: string | null;
+}
+
+export interface AlertPlayerLine {
+  playerId: string;
+  name: string;
+  /** "1" home, "2" away (player_stats.side). */
+  side: string | null;
+  shirt: string | null;
+  pts: number;
+  reb: number;
+  ast: number;
+  stl: number;
+  blk: number;
+  tov: number;
+  threes: number;
+  fgm: number;
+  fga: number;
+  fta: number;
+}
+
+/** League positions of the two sides, for "Upset on". Leave out when unknown. */
+export interface AlertStandings {
+  home: { position: number; played: number };
+  away: { position: number; played: number };
+}
+
+export interface DetectedAlert {
+  /** A key from NOTIFICATION_ALERTS. */
+  alertKey: string;
+  /** The same on every run for the same moment, e.g. "points_30:<game>:<player>". */
+  eventKey: string;
+  title: string;
+  body: string;
+  /** For player alerts: who it is about (opens their row in the box score). */
+  playerId: string | null;
+  /** Which side it is about, when it is about one: 1 home, 2 away. */
+  side: 1 | 2 | null;
+  /** When it happened, from the play-by-play or full time. Null for box-score moments. */
+  happenedAt: string | null;
+  /**
+   * Alerts that say the same thing at different sizes share a group, e.g. a
+   * player's 20/30/40 points. Per person the sender sends only the highest
+   * rank they get, and logs the rest as sent so they never arrive late.
+   */
+  group?: { key: string; rank: number };
+}
+
+const UPSET_MIN_PLAYED = 3;
+const COMEBACK_DOWN = 15;
+const COMEBACK_WITHIN = 3;
+const CLOSE_SECONDS = 180;
+const CLOSE_MARGIN = 5;
+const WINNER_SECONDS = 5;
+
+/** "04:32:10" → 272.1 seconds; null if unreadable. */
+export function clockSeconds(clock: string | null | undefined): number | null {
+  const m = String(clock ?? "").match(/^(\d+):(\d{2})(?::(\d{2}))?$/);
+  if (!m) return null;
+  return Number(m[1]) * 60 + Number(m[2]) + (m[3] ? Number(m[3]) / 100 : 0);
+}
+
+/** "37-46" → [37, 46]. */
+export function parseScore(score: string | null | undefined): [number, number] | null {
+  const m = String(score ?? "").match(/^\s*(\d+)\s*-\s*(\d+)\s*$/);
+  return m ? [Number(m[1]), Number(m[2])] : null;
+}
+
+const ordinal = (n: number) => {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${s}`;
+};
+
+/** 272 → "4:32"; under a minute keeps tenths: 4.3 → "4.3s". */
+function clockText(seconds: number): string {
+  if (seconds < 60) return `${Math.max(0, Math.floor(seconds * 10) / 10)}s`;
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+const sideOf = (p: AlertPlayerLine): 1 | 2 | null => (p.side === "1" ? 1 : p.side === "2" ? 2 : null);
+
+const isOvertime = (e: Pick<AlertEventRow, "period" | "period_type">) =>
+  /^OVERTIME$/i.test(e.period_type ?? "") || (e.period ?? 0) > 4;
+
+export function detectGameAlerts(
+  game: AlertGame,
+  events: AlertEventRow[],
+  players: AlertPlayerLine[],
+  standings: AlertStandings | null = null,
+): DetectedAlert[] {
+  const g = game.gameKey;
+  const homeName = clubDisplayName(game.home.name);
+  const awayName = clubDisplayName(game.away.name);
+  const sideName = (side: 1 | 2) => (side === 1 ? homeName : awayName);
+  const scoreLine = (h: number, a: number) => `${homeName} ${h}–${a} ${awayName}`;
+  const matchup = `${homeName} v ${awayName}`;
+  const status = (game.status || "").toLowerCase();
+  const isFinal = status === "final";
+  const inPlay = status === "live" || status === "error";
+
+  const out: DetectedAlert[] = [];
+  const add = (a: Omit<DetectedAlert, "playerId" | "side"> & Partial<Pick<DetectedAlert, "playerId" | "side">>) =>
+    out.push({ playerId: null, side: null, ...a });
+
+  const sorted = [...events].sort((a, b) => a.action_number - b.action_number);
+
+  // Play-by-play moments.
+  let tipped = false;
+  let closeSent = false;
+  let upsetSent = false;
+  let otCount = 0;
+  const comebackSent = new Set<1 | 2>();
+  const worstDeficit: Record<1 | 2, number> = { 1: 0, 2: 0 };
+  let lastScore: [number, number] = [0, 0];
+
+  for (const e of sorted) {
+    const type = (e.action_type ?? "").toLowerCase();
+    const sub = (e.sub_type ?? "").toLowerCase();
+    const at = e.created_at;
+    const score = parseScore(e.score) ?? lastScore;
+    lastScore = score;
+    const [h, a] = score;
+
+    if (!tipped && ((type === "game" && sub === "start") || (type === "period" && sub === "start" && e.period === 1 && !isOvertime(e)))) {
+      tipped = true;
+      add({ alertKey: "tip_off", eventKey: `tip_off:${g}`, title: "Tip-off", body: `${matchup} is under way.`, happenedAt: at });
+    }
+
+    if (type === "period" && sub === "end" && !isOvertime(e)) {
+      if (e.period === 1 || e.period === 3) {
+        add({
+          alertKey: "quarter_scores",
+          eventKey: `quarter_scores:${g}:${e.period}`,
+          title: `End of Q${e.period}`,
+          body: scoreLine(h, a),
+          happenedAt: at,
+        });
+      } else if (e.period === 2) {
+        add({ alertKey: "halftime", eventKey: `halftime:${g}`, title: "Half time", body: scoreLine(h, a), happenedAt: at });
+      }
+    }
+
+    if (type === "period" && sub === "start" && isOvertime(e)) {
+      otCount += 1;
+      add({
+        alertKey: "overtime",
+        eventKey: `overtime:${g}:${otCount}`,
+        title: otCount === 1 ? "Overtime" : `Overtime ${otCount}`,
+        body: `Level at ${h}–${h}: ${matchup} goes to ${otCount === 1 ? "extra time" : `a ${ordinal(otCount)} overtime`}.`,
+        happenedAt: at,
+      });
+    }
+
+    const made = !!e.scoring && e.success !== false && parseScore(e.score) !== null;
+    if (!made) continue;
+
+    // Comebacks: a side that was down 15 or more is back within 3.
+    worstDeficit[1] = Math.max(worstDeficit[1], a - h);
+    worstDeficit[2] = Math.max(worstDeficit[2], h - a);
+    for (const side of [1, 2] as const) {
+      const deficit = side === 1 ? a - h : h - a;
+      if (!comebackSent.has(side) && worstDeficit[side] >= COMEBACK_DOWN && deficit <= COMEBACK_WITHIN) {
+        comebackSent.add(side);
+        const where = deficit > 0 ? `within ${deficit}` : deficit === 0 ? "level" : `ahead by ${-deficit}`;
+        add({
+          alertKey: "comeback",
+          eventKey: `comeback:${g}:${side}`,
+          title: "Comeback on",
+          body: `${sideName(side)} were down ${worstDeficit[side]} and are now ${where}: ${scoreLine(h, a)}.`,
+          side,
+          happenedAt: at,
+        });
+      }
+    }
+
+    // Close finish: within 5 in the last 3 minutes of the 4th or of overtime.
+    const left = clockSeconds(e.clock);
+    const lastPeriod = isOvertime(e) || e.period === 4;
+    if (!closeSent && lastPeriod && left !== null && left <= CLOSE_SECONDS && Math.abs(h - a) <= CLOSE_MARGIN) {
+      closeSent = true;
+      add({
+        alertKey: "close_finish",
+        eventKey: `close_finish:${g}`,
+        title: "Close finish",
+        body: `${scoreLine(h, a)}, ${clockText(left)} left${isOvertime(e) ? " in overtime" : ""}.`,
+        happenedAt: at,
+      });
+    }
+
+    // Upset on: the lower-placed side leading in the 4th.
+    if (!upsetSent && standings && e.period === 4 && !isOvertime(e) && h !== a) {
+      const { home, away } = standings;
+      if (home.played >= UPSET_MIN_PLAYED && away.played >= UPSET_MIN_PLAYED && home.position !== away.position) {
+        const leader: 1 | 2 = h > a ? 1 : 2;
+        const leaderPos = leader === 1 ? home.position : away.position;
+        const otherPos = leader === 1 ? away.position : home.position;
+        if (leaderPos > otherPos) {
+          upsetSent = true;
+          add({
+            alertKey: "upset",
+            eventKey: `upset:${g}`,
+            title: "Upset on",
+            body: `${sideName(leader)} (${ordinal(leaderPos)}) lead ${sideName(leader === 1 ? 2 : 1)} (${ordinal(otherPos)}) in the 4th: ${scoreLine(h, a)}.`,
+            side: leader,
+            happenedAt: at,
+          });
+        }
+      }
+    }
+  }
+
+  const byShirt = (side: number | null, shirt: string | null) =>
+    players.find((p) => String(p.side) === String(side) && (p.shirt ?? "").trim() === (shirt ?? "").trim() && !!shirt);
+  const fullTimeFresh = isFinal ? game.finalDetectedAt : null;
+
+  // Full time.
+  if (isFinal) {
+    const h = game.home.score ?? lastScore[0];
+    const a = game.away.score ?? lastScore[1];
+    add({ alertKey: "final", eventKey: `final:${g}`, title: "Full time", body: scoreLine(h, a), happenedAt: fullTimeFresh });
+
+    // Game-winner: the last lead change came in the final 5 seconds and that side won.
+    const winner: 1 | 2 | null = h > a ? 1 : a > h ? 2 : null;
+    let before: [number, number] = [0, 0];
+    let lastLeadChange: AlertEventRow | null = null;
+    for (const e of sorted) {
+      const s = parseScore(e.score);
+      if (!s) continue;
+      if (e.scoring && e.success !== false) {
+        const sideBefore = Math.sign(before[0] - before[1]);
+        const sideAfter = Math.sign(s[0] - s[1]);
+        if (sideAfter !== 0 && sideAfter !== sideBefore) lastLeadChange = e;
+      }
+      before = s;
+    }
+    const finalPeriod = sorted.reduce((p, e) => Math.max(p, e.period ?? 0), 0);
+    if (winner && lastLeadChange && lastLeadChange.period === finalPeriod && lastLeadChange.team_no === winner) {
+      const left = clockSeconds(lastLeadChange.clock);
+      if (left !== null && left <= WINNER_SECONDS) {
+        const shooter = byShirt(lastLeadChange.team_no, lastLeadChange.shirt_number);
+        const who = shooter?.name || lastLeadChange.player_name || sideName(winner);
+        add({
+          alertKey: "game_winner",
+          eventKey: `game_winner:${g}`,
+          title: "Game-winner",
+          body: `${who} puts ${sideName(winner)} ahead with ${clockText(left)} left. Final: ${scoreLine(h, a)}.`,
+          side: winner,
+          playerId: shooter?.playerId ?? null,
+          happenedAt: fullTimeFresh,
+        });
+      }
+    }
+
+    // Top performer: the best Swish Score of the game.
+    const scored = players
+      .filter((p) => p.pts + p.reb + p.ast > 0)
+      .map((p) => {
+        const side = sideOf(p);
+        const won = winner && side ? side === winner : null;
+        return { p, side, score: computeSwishScore({ pts: p.pts, reb: p.reb, ast: p.ast, stl: p.stl, blk: p.blk, tov: p.tov, fga: p.fga, fta: p.fta, won }) };
+      })
+      .sort((x, y) => y.score - x.score);
+    const best = scored[0];
+    if (best) {
+      add({
+        alertKey: "top_performer",
+        eventKey: `top_performer:${g}`,
+        title: `Top performer: ${best.p.name}`,
+        body: `${statLine(best.p)} for ${best.side ? sideName(best.side) : "their side"}. ${scoreLine(h, a)}.`,
+        playerId: best.p.playerId,
+        side: best.side,
+        happenedAt: fullTimeFresh,
+      });
+    }
+
+    // Perfect shooting is only certain once the game is over.
+    for (const p of players) {
+      if (p.fga >= 8 && p.fgm === p.fga) {
+        add({
+          alertKey: "perfect_shooting",
+          eventKey: `perfect_shooting:${g}:${p.playerId}`,
+          title: `${p.name}: ${p.fgm} from ${p.fga}`,
+          body: `Didn't miss from the field. ${scoreLine(h, a)}.`,
+          playerId: p.playerId,
+          side: sideOf(p),
+          happenedAt: fullTimeFresh,
+        });
+      }
+    }
+  }
+
+  // Milestones, live (and in the minutes after full time, for the last basket).
+  if (inPlay || isFinal) {
+    const happenedAt = isFinal ? fullTimeFresh : null;
+    const now = isFinal ? "finished with" : "has";
+    // The score as it stands, so a live milestone reads with the game around it.
+    const where = isFinal
+      ? scoreLine(game.home.score ?? lastScore[0], game.away.score ?? lastScore[1])
+      : sorted.length
+        ? scoreLine(lastScore[0], lastScore[1])
+        : matchup;
+    for (const p of players) {
+      const side = sideOf(p);
+      const team = side ? ` for ${sideName(side)}` : "";
+      const milestone = (alertKey: string, stat: number, at: number, label: string, group: string) => {
+        if (stat < at) return;
+        add({
+          alertKey,
+          eventKey: `${alertKey}:${g}:${p.playerId}`,
+          title: `${p.name}: ${stat} ${label}`,
+          body: `${p.name} ${now} ${stat} ${label}${team}. ${where}.`,
+          playerId: p.playerId,
+          side,
+          happenedAt,
+          group: { key: `${group}:${p.playerId}`, rank: at },
+        });
+      };
+      milestone("points_20", p.pts, 20, "points", "points");
+      milestone("points_30", p.pts, 30, "points", "points");
+      milestone("points_40", p.pts, 40, "points", "points");
+      milestone("rebounds_15", p.reb, 15, "rebounds", "rebounds");
+      milestone("assists_10", p.ast, 10, "assists", "assists");
+      milestone("threes_6", p.threes, 6, "threes", "threes");
+
+      const tens = [p.pts, p.reb, p.ast, p.stl, p.blk].filter((v) => v >= 10).length;
+      if (tens >= 2) {
+        const triple = tens >= 3;
+        add({
+          alertKey: triple ? "triple_double" : "double_double",
+          eventKey: `${triple ? "triple_double" : "double_double"}:${g}:${p.playerId}`,
+          title: `${p.name}: ${triple ? "triple-double" : "double-double"}`,
+          body: `${statLine(p)}${team}. ${where}.`,
+          playerId: p.playerId,
+          side,
+          happenedAt,
+          group: { key: `doubles:${p.playerId}`, rank: triple ? 3 : 2 },
+        });
+        // A triple-double is also a double-double: offered at the lower rank so
+        // someone with only double-doubles switched on still hears about it.
+        if (triple) {
+          add({
+            alertKey: "double_double",
+            eventKey: `double_double:${g}:${p.playerId}`,
+            title: `${p.name}: double-double`,
+            body: `${statLine(p)}${team}. ${where}.`,
+            playerId: p.playerId,
+            side,
+            happenedAt,
+            group: { key: `doubles:${p.playerId}`, rank: 2 },
+          });
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
+/** "31 pts, 12 reb, 4 ast", plus steals and blocks when there are 5 or more. */
+function statLine(p: AlertPlayerLine): string {
+  const parts: Array<[number, string]> = [
+    [p.pts, "pts"],
+    [p.reb, "reb"],
+    [p.ast, "ast"],
+    [p.stl, "stl"],
+    [p.blk, "blk"],
+  ];
+  // Points always; the rest when there is something to say.
+  const shown = parts.filter(([v], i) => i === 0 || (i < 3 ? v > 0 : v >= 5));
+  return shown.map(([v, l]) => `${v} ${l}`).join(", ");
+}

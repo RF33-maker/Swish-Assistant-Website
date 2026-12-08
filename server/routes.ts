@@ -27,6 +27,7 @@ import { registerBillingRoutes } from "./billing/billingRoutes";
 import { registerMemberAccountRoutes } from "./memberAccounts";
 import { registerNewsArticleRoutes } from "./newsArticles";
 import { registerWeekendReportRoutes } from "./weekendReports";
+import { registerPushAlertRoutes } from "./pushAlerts";
 import { registerNblScoreRoutes } from "./nblScores";
 import { registerAllTimeLeaderRoutes } from "./allTimeLeaders";
 import { registerNationalCupRoutes } from "./nationalCup";
@@ -2739,6 +2740,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // News article create/update API
   registerNewsArticleRoutes(app, requireAdmin);
   registerWeekendReportRoutes(app, { requireAdmin, formatName: formatCanonicalPlayerName });
+  registerPushAlertRoutes(app, { requireAdmin });
   registerNblScoreRoutes(app, { requireAdmin });
   registerAllTimeLeaderRoutes(app);
   registerNationalCupRoutes(app, { requireAdmin });

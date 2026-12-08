@@ -1,0 +1,493 @@
+import { timingSafeEqual } from "node:crypto";
+import type { Express, Request, Response } from "express";
+import { supabaseAdmin } from "./supabaseServiceClient";
+import { apnsConfigured, sendPushes, type ApnsEnvironment } from "./apns";
+import {
+  detectGameAlerts,
+  type AlertEventRow,
+  type AlertGame,
+  type AlertPlayerLine,
+  type AlertStandings,
+  type DetectedAlert,
+} from "@shared/gameAlerts";
+import {
+  alertPath,
+  alertsToSend,
+  DEFAULT_FOLLOWING_ALERTS,
+  DEFAULT_LEAGUE_ALERTS,
+  isPlusAlert,
+  NOTIFICATION_ALERTS,
+} from "@shared/notificationAlerts";
+import { clubSlug } from "@shared/teamIdentity";
+import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow } from "../client/src/lib/leagueKeys";
+
+/**
+ * The alert sender. Vercel runs GET /api/cron/push-alerts every minute:
+ *
+ * 1. Games: live ones (or at a break, status "error") polled in the last half
+ *    hour, and games that went final in the last FRESH_MINUTES.
+ * 2. Moments: shared/gameAlerts.ts reads each game's play-by-play and box
+ *    score. Moments older than FRESH_MINUTES are dropped, so switching the
+ *    sender on, or a re-parse, never announces old news.
+ * 3. People: only those with a phone in push_tokens. Each person's
+ *    notification_settings (or the defaults) and user_follows decide which
+ *    moments are theirs, as docs/notifications.md describes; Swish+ alerts
+ *    need Swish+ at send time.
+ * 4. Once: push_alert_log takes a row per person per moment before anything
+ *    is sent; a moment already logged is skipped. Sizes of the same thing
+ *    (20/30/40 points; double/triple-double) send only the biggest.
+ * 5. Delivery: server/apns.ts. Tokens Apple calls dead are deleted.
+ *
+ * The tables are in supabase/migrations/20261209_push_tokens.sql.
+ */
+
+const FRESH_MINUTES = 20;
+const LIVE_POLL_MINUTES = 30;
+/** No one gets more than this many alerts from one run (a burst after downtime, a huge follow list). */
+const MAX_PER_PERSON_PER_RUN = 6;
+
+/** Moments from the play-by-play while the game is on. */
+const IN_GAME = new Set(["tip_off", "quarter_scores", "halftime", "overtime", "comeback", "close_finish", "upset"]);
+
+const ALERT_BY_KEY = new Map(NOTIFICATION_ALERTS.map((a) => [a.key, a]));
+
+interface ScheduleRow {
+  game_key: string;
+  status: string | null;
+  league_id: string | null;
+  hometeam: string | null;
+  awayteam: string | null;
+  home_team_id: string | null;
+  away_team_id: string | null;
+  final_detected_at: string | null;
+}
+
+export interface GameMoments {
+  game: AlertGame;
+  competitionSlug: string | null;
+  leagueKey: string | null;
+  teamSlugs: { 1: Set<string>; 2: Set<string> };
+  playerIds: Set<string>;
+  alerts: DetectedAlert[];
+}
+
+export interface RunOptions {
+  /** Work everything out, send and log nothing. */
+  dryRun?: boolean;
+  /** Only these games, whatever their status or age (with dryRun, for checking a game). */
+  gameKeys?: string[];
+  /** Keep moments of any age (for checking a past game). */
+  ignoreFreshness?: boolean;
+  now?: Date;
+}
+
+export interface RunSummary {
+  games: number;
+  moments: number;
+  people: number;
+  planned: Array<{ userId: string; eventKey: string; title: string; body: string; url: string; phones: number }>;
+  sent: number;
+  failed: number;
+  removedTokens: number;
+  skipped?: string;
+}
+
+/** live_events.created_at has no zone; the worker writes UTC. */
+const asUtc = (t: string | null) => (t ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(" ", "T")}Z`) : null);
+
+const personName = (r: any) =>
+  String(r.full_name || [r.firstname, r.familyname].filter(Boolean).join(" ") || "").trim() || "A player";
+
+async function loadGames(opts: RunOptions, now: Date): Promise<ScheduleRow[]> {
+  const cols = "game_key, status, league_id, hometeam, awayteam, home_team_id, away_team_id, final_detected_at";
+  if (opts.gameKeys?.length) {
+    const { data, error } = await supabaseAdmin.from("game_schedule").select(cols).in("game_key", opts.gameKeys);
+    if (error) throw error;
+    return (data ?? []) as ScheduleRow[];
+  }
+  const livePolled = new Date(now.getTime() - LIVE_POLL_MINUTES * 60_000).toISOString();
+  const finalSince = new Date(now.getTime() - FRESH_MINUTES * 60_000).toISOString();
+  const [live, finals] = await Promise.all([
+    supabaseAdmin.from("game_schedule").select(cols).in("status", ["live", "error"]).gte("last_polled_at", livePolled),
+    supabaseAdmin.from("game_schedule").select(cols).eq("status", "final").gte("final_detected_at", finalSince),
+  ]);
+  if (live.error) throw live.error;
+  if (finals.error) throw finals.error;
+  return [...(live.data ?? []), ...(finals.data ?? [])] as ScheduleRow[];
+}
+
+/** League positions by win rate, from the competition's finished games. */
+async function standingsFor(leagueId: string, homeId: string | null, awayId: string | null): Promise<AlertStandings | null> {
+  if (!homeId || !awayId) return null;
+  const { data: finals } = await supabaseAdmin.from("game_schedule").select("game_key").eq("league_id", leagueId).eq("status", "final");
+  const keys = (finals ?? []).map((r: any) => r.game_key);
+  if (!keys.length) return null;
+  const rows: any[] = [];
+  for (let i = 0; i < keys.length; i += 200) {
+    const { data } = await supabaseAdmin.from("team_stats").select("game_key, team_id, score").in("game_key", keys.slice(i, i + 200));
+    rows.push(...(data ?? []));
+  }
+  const byGame = new Map<string, any[]>();
+  for (const r of rows) byGame.set(r.game_key, [...(byGame.get(r.game_key) ?? []), r]);
+  const record = new Map<string, { w: number; p: number }>();
+  for (const pair of Array.from(byGame.values())) {
+    if (pair.length !== 2 || pair.some((r) => r.score == null || !r.team_id)) continue;
+    const [x, y] = pair;
+    for (const [me, them] of [[x, y], [y, x]]) {
+      const rec = record.get(me.team_id) ?? { w: 0, p: 0 };
+      rec.p += 1;
+      if (me.score > them.score) rec.w += 1;
+      record.set(me.team_id, rec);
+    }
+  }
+  const table = Array.from(record.entries())
+    .map(([teamId, r]) => ({ teamId, ...r, pct: r.p ? r.w / r.p : 0 }))
+    .sort((a, b) => b.pct - a.pct || b.w - a.w);
+  // Teams level on record share a position.
+  const position = (teamId: string) => {
+    const t = table.find((r) => r.teamId === teamId);
+    return t ? table.findIndex((r) => r.pct === t.pct && r.w === t.w) + 1 : null;
+  };
+  const hp = position(homeId);
+  const ap = position(awayId);
+  if (!hp || !ap) return null;
+  return { home: { position: hp, played: record.get(homeId)!.p }, away: { position: ap, played: record.get(awayId)!.p } };
+}
+
+export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]> {
+  const now = opts.now ?? new Date();
+  const schedule = await loadGames(opts, now);
+  if (!schedule.length) return [];
+
+  const [{ data: comps }, { data: brands }] = await Promise.all([
+    supabaseAdmin.from("competitions").select(COMP_COLUMNS),
+    supabaseAdmin.from("leagues").select(BRAND_COLUMNS),
+  ]);
+  const keys = leagueKeys((comps ?? []) as LeagueCompRow[], (brands ?? []) as LeagueBrandRow[]);
+
+  const out: GameMoments[] = [];
+  for (const s of schedule) {
+    const [teams, players, events] = await Promise.all([
+      supabaseAdmin.from("team_stats").select("side, name, team_id, score").eq("game_key", s.game_key),
+      supabaseAdmin
+        .from("player_stats")
+        .select("player_id, full_name, firstname, familyname, side, shirtnumber, spoints, sreboundstotal, sassists, ssteals, sblocks, sturnovers, sthreepointersmade, sfieldgoalsmade, sfieldgoalsattempted, sfreethrowsattempted")
+        .eq("game_key", s.game_key),
+      supabaseAdmin
+        .from("live_events")
+        .select("action_number, period, period_type, clock, action_type, sub_type, team_no, score, scoring, success, player_name, shirt_number, created_at")
+        .eq("game_key", s.game_key)
+        .order("action_number", { ascending: true })
+        .limit(5000),
+    ]);
+    const side = (n: string) => (teams.data ?? []).find((t: any) => String(t.side) === n) as any;
+    const home = side("1");
+    const away = side("2");
+    const game: AlertGame = {
+      gameKey: s.game_key,
+      status: s.status ?? "",
+      finalDetectedAt: s.final_detected_at,
+      home: { name: home?.name || s.hometeam || "Home", teamId: home?.team_id ?? s.home_team_id, score: home?.score ?? null },
+      away: { name: away?.name || s.awayteam || "Away", teamId: away?.team_id ?? s.away_team_id, score: away?.score ?? null },
+    };
+    const lines: AlertPlayerLine[] = (players.data ?? [])
+      .filter((p: any) => p.player_id)
+      .map((p: any) => ({
+        playerId: p.player_id,
+        name: personName(p),
+        side: p.side != null ? String(p.side) : null,
+        shirt: p.shirtnumber ?? null,
+        pts: p.spoints ?? 0,
+        reb: p.sreboundstotal ?? 0,
+        ast: p.sassists ?? 0,
+        stl: p.ssteals ?? 0,
+        blk: p.sblocks ?? 0,
+        tov: p.sturnovers ?? 0,
+        threes: p.sthreepointersmade ?? 0,
+        fgm: p.sfieldgoalsmade ?? 0,
+        fga: p.sfieldgoalsattempted ?? 0,
+        fta: p.sfreethrowsattempted ?? 0,
+      }));
+    const rows = (events.data ?? []) as AlertEventRow[];
+    const inFourth = rows.some((e) => (e.period ?? 0) >= 4);
+    const standings = s.league_id && inFourth && s.status !== "final" ? await standingsFor(s.league_id, game.home.teamId, game.away.teamId) : null;
+
+    const recent = (t: string | null) => {
+      const at = asUtc(t);
+      return !!at && now.getTime() - at.getTime() <= FRESH_MINUTES * 60_000;
+    };
+    const finalAt = asUtc(s.final_detected_at);
+    const fresh = (a: DetectedAlert) => {
+      if (opts.ignoreFreshness) return true;
+      if (!a.happenedAt) return s.status !== "final" || recent(s.final_detected_at);
+      if (!recent(a.happenedAt)) return false;
+      // A finished game's play-by-play is written again when it is re-parsed, so
+      // in-game moments of a final game count only if they came before full time.
+      if (s.status === "final" && IN_GAME.has(a.alertKey)) {
+        return !!finalAt && asUtc(a.happenedAt)!.getTime() <= finalAt.getTime() + 2 * 60_000;
+      }
+      return true;
+    };
+    const alerts = detectGameAlerts(game, rows, lines, standings).filter(fresh);
+
+    const comp = (comps ?? []).find((c: any) => c.league_id === s.league_id) as LeagueCompRow | undefined;
+    out.push({
+      game,
+      competitionSlug: comp?.slug ?? null,
+      leagueKey: comp ? keys.keyOf(comp) : null,
+      teamSlugs: {
+        1: new Set([game.home.name, s.hometeam].filter(Boolean).map((n) => clubSlug(n!))),
+        2: new Set([game.away.name, s.awayteam].filter(Boolean).map((n) => clubSlug(n!))),
+      },
+      playerIds: new Set(lines.map((l) => l.playerId)),
+      alerts,
+    });
+  }
+  return out;
+}
+
+export interface Person {
+  userId: string;
+  tokens: Array<{ token: string; environment: ApnsEnvironment }>;
+  enabled: boolean;
+  following: string[];
+  leagues: string[];
+  leagueKeys: Set<string>;
+  teamKeys: Set<string>;
+  playerIds: Set<string>;
+  hasPlus: boolean;
+}
+
+/** Supabase list filters go in the URL, so long id lists are asked for in batches. */
+async function inBatches<T>(ids: string[], fetch: (batch: string[]) => PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; i < ids.length; i += 150) {
+    const { data, error } = await fetch(ids.slice(i, i + 150));
+    if (error) throw error;
+    out.push(...(data ?? []));
+  }
+  return out;
+}
+
+// Account roles change rarely; each server instance remembers them for 15 minutes.
+const ROLE_TTL_MS = 15 * 60_000;
+const roleCache = new Map<string, { role: string | undefined; at: number }>();
+async function roleOf(userId: string): Promise<string | undefined> {
+  const hit = roleCache.get(userId);
+  if (hit && Date.now() - hit.at < ROLE_TTL_MS) return hit.role;
+  const { data } = await supabaseAdmin.auth.admin.getUserById(userId);
+  const role = (data?.user?.app_metadata as any)?.role as string | undefined;
+  roleCache.set(userId, { role, at: Date.now() });
+  return role;
+}
+
+/**
+ * Swish+ as the site decides it (client/src/lib/plus.ts): before launch, admins
+ * only. Asked only about people who have a Swish+ alert switched on: everyone
+ * else gets free alerts only, so their plan doesn't matter here.
+ */
+async function plusHolders(userIds: string[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!userIds.length) return out;
+  const live = process.env.VITE_SWISH_PLUS_LIVE === "true";
+  if (live) {
+    const rows = await inBatches<any>(userIds, (b) =>
+      supabaseAdmin.from("user_entitlements").select("user_id, expires_at").eq("entitlement", "plus").in("user_id", b),
+    );
+    const now = Date.now();
+    for (const r of rows) if (!r.expires_at || new Date(r.expires_at).getTime() > now) out.add(r.user_id);
+  }
+  // Admins (and, after launch, coaches) have it through their role.
+  const rest = userIds.filter((id) => !out.has(id));
+  for (let i = 0; i < rest.length; i += 10) {
+    const batch = rest.slice(i, i + 10);
+    const roles = await Promise.all(batch.map(roleOf));
+    batch.forEach((id, j) => {
+      if (roles[j] === "admin" || (live && roles[j] === "coach")) out.add(id);
+    });
+  }
+  return out;
+}
+
+async function loadPeople(): Promise<Person[]> {
+  const { data: tokens, error } = await supabaseAdmin.from("push_tokens").select("token, user_id, environment");
+  if (error) throw error;
+  if (!tokens?.length) return [];
+  const userIds = Array.from(new Set(tokens.map((t: any) => t.user_id as string)));
+  const [settings, follows] = await Promise.all([
+    inBatches<any>(userIds, (b) => supabaseAdmin.from("notification_settings").select("user_id, enabled, following, leagues, league_keys").in("user_id", b)),
+    inBatches<any>(userIds, (b) => supabaseAdmin.from("user_follows").select("user_id, kind, key, player_ids").in("user_id", b).in("kind", ["team", "player"])),
+  ]);
+  const settingsBy = new Map(settings.map((r) => [r.user_id as string, r]));
+  const followsBy = new Map<string, any[]>();
+  for (const f of follows) followsBy.set(f.user_id, [...(followsBy.get(f.user_id) ?? []), f]);
+  const tokensBy = new Map<string, Array<{ token: string; environment: ApnsEnvironment }>>();
+  for (const t of tokens as any[]) tokensBy.set(t.user_id, [...(tokensBy.get(t.user_id) ?? []), { token: t.token, environment: t.environment }]);
+
+  const people = userIds.map((userId) => {
+    const s = settingsBy.get(userId);
+    const mine = followsBy.get(userId) ?? [];
+    return {
+      userId,
+      tokens: tokensBy.get(userId) ?? [],
+      enabled: s ? s.enabled !== false : true,
+      following: (s?.following ?? DEFAULT_FOLLOWING_ALERTS) as string[],
+      leagues: (s?.leagues ?? DEFAULT_LEAGUE_ALERTS) as string[],
+      leagueKeys: new Set<string>(s?.league_keys ?? []),
+      teamKeys: new Set<string>(mine.filter((f) => f.kind === "team").map((f) => f.key as string)),
+      playerIds: new Set<string>(mine.filter((f) => f.kind === "player").flatMap((f) => (f.player_ids ?? []) as string[])),
+      hasPlus: false,
+    };
+  });
+  const wantsPlus = people.filter((p) => [...p.following, ...p.leagues].some(isPlusAlert)).map((p) => p.userId);
+  const plus = await plusHolders(wantsPlus);
+  for (const p of people) p.hasPlus = plus.has(p.userId);
+  return people;
+}
+
+/** Does this person want this moment? Following and league scopes as docs/notifications.md sets out. */
+export function wants(person: Person, game: GameMoments, alert: DetectedAlert): boolean {
+  if (!person.enabled) return false;
+  const followsTeam = (side: 1 | 2) => Array.from(game.teamSlugs[side]).some((k) => person.teamKeys.has(k));
+  let following: boolean;
+  if (alert.playerId) {
+    // About a player: their follow, or a follow of their team.
+    following = person.playerIds.has(alert.playerId) || (alert.side ? followsTeam(alert.side) : followsTeam(1) || followsTeam(2));
+  } else {
+    // About the game: either team, or any player in it.
+    following = followsTeam(1) || followsTeam(2) || Array.from(game.playerIds).some((id) => person.playerIds.has(id));
+  }
+  const inLeague = !!game.leagueKey && person.leagueKeys.has(game.leagueKey);
+  const keys = new Set([
+    ...(following ? alertsToSend(person.following, person.hasPlus) : []),
+    ...(inLeague ? alertsToSend(person.leagues, person.hasPlus) : []),
+  ]);
+  return keys.has(alert.alertKey);
+}
+
+export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> {
+  const summary: RunSummary = { games: 0, moments: 0, people: 0, planned: [], sent: 0, failed: 0, removedTokens: 0 };
+  if (!opts.dryRun && !apnsConfigured()) return { ...summary, skipped: "APNS_KEY isn't set." };
+
+  // Games first: most minutes have none, and then there is nothing else to load.
+  const games = await gameMoments(opts);
+  summary.games = games.length;
+  summary.moments = games.reduce((n, g) => n + g.alerts.length, 0);
+  if (!summary.moments) return summary;
+
+  const people = await loadPeople();
+  summary.people = people.length;
+  if (!people.length && !opts.dryRun) return { ...summary, skipped: "No phones have allowed notifications yet." };
+
+  // Each person's moments, biggest size only per group.
+  type Pick = { person: Person; game: GameMoments; alert: DetectedAlert; send: boolean };
+  const picks: Pick[] = [];
+  for (const person of people) {
+    const mine = games.flatMap((game) => game.alerts.filter((alert) => wants(person, game, alert)).map((alert) => ({ person, game, alert })));
+    const best = new Map<string, number>();
+    for (const m of mine) if (m.alert.group) best.set(m.alert.group.key, Math.max(best.get(m.alert.group.key) ?? 0, m.alert.group.rank));
+    let sending = 0;
+    for (const m of mine) {
+      const top = !m.alert.group || m.alert.group.rank === best.get(m.alert.group.key);
+      const send = top && sending < MAX_PER_PERSON_PER_RUN;
+      if (send) sending += 1;
+      // Smaller sizes are logged unsent, so a 20-point alert never follows the 30.
+      if (send || !top) picks.push({ ...m, send });
+    }
+  }
+
+  const message = (p: Pick) => ({
+    title: p.alert.title,
+    body: p.alert.body,
+    url: alertPath(p.alert.alertKey, p.game.game.gameKey, { competitionSlug: p.game.competitionSlug, playerId: p.alert.playerId }),
+    threadId: `game-${p.game.game.gameKey}`,
+  });
+
+  if (opts.dryRun) {
+    summary.planned = picks
+      .filter((p) => p.send)
+      .map((p) => ({ userId: p.person.userId, eventKey: p.alert.eventKey, ...message(p), phones: p.person.tokens.length }));
+    return summary;
+  }
+  if (!picks.length) return summary;
+
+  // Claim each moment per person before sending: only rows this run inserts go out.
+  const { data: claimed, error } = await supabaseAdmin
+    .from("push_alert_log")
+    .upsert(
+      picks.map((p) => ({ user_id: p.person.userId, event_key: p.alert.eventKey, alert_key: p.alert.alertKey, game_key: p.game.game.gameKey })),
+      { onConflict: "user_id,event_key", ignoreDuplicates: true },
+    )
+    .select("user_id, event_key");
+  if (error) throw error;
+  const fresh = new Set((claimed ?? []).map((r: any) => `${r.user_id}|${r.event_key}`));
+  const toSend = picks.filter((p) => p.send && fresh.has(`${p.person.userId}|${p.alert.eventKey}`));
+
+  const jobs = toSend.flatMap((p) => p.person.tokens.map((t) => ({ ...t, message: message(p) })));
+  summary.planned = toSend.map((p) => ({ userId: p.person.userId, eventKey: p.alert.eventKey, ...message(p), phones: p.person.tokens.length }));
+  const results = await sendPushes(jobs);
+  summary.sent = results.filter((r) => r.ok).length;
+  summary.failed = results.filter((r) => !r.ok).length;
+  const dead = results.filter((r) => r.unregistered).map((r) => r.token);
+  if (dead.length) {
+    await supabaseAdmin.from("push_tokens").delete().in("token", dead);
+    summary.removedTokens = dead.length;
+  }
+  for (const r of results.filter((x) => !x.ok && !x.unregistered)) console.error(`[PushAlerts] APNs ${r.status} ${r.reason ?? ""}`);
+  return summary;
+}
+
+function cronAuthorised(req: Request): boolean {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) return false;
+  const given = Buffer.from(String(req.headers.authorization ?? ""));
+  const expected = Buffer.from(`Bearer ${secret}`);
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+
+export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requireAdmin: (req: Request, res: Response) => Promise<string | null> }) {
+  // GET /api/cron/push-alerts — every minute. Vercel sends CRON_SECRET as a bearer token.
+  app.get("/api/cron/push-alerts", async (req: Request, res: Response) => {
+    if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });
+    if (!cronAuthorised(req)) return res.status(401).json({ error: "Unauthorised" });
+    try {
+      const out = await runPushAlerts();
+      if (out.sent || out.failed) console.log(`[PushAlerts] ${out.games} games, ${out.moments} moments, sent ${out.sent}, failed ${out.failed}, removed ${out.removedTokens}`);
+      res.json({ ...out, planned: out.planned.length });
+    } catch (err: any) {
+      console.error("[PushAlerts] run failed", err?.message);
+      res.status(500).json({ error: err?.message || "The alert run failed." });
+    }
+  });
+
+  // POST /api/admin/push/test { game, alert? } — sends one moment from a game to
+  // the calling admin's own phones, whatever their settings and however old it
+  // is, and logs nothing. For checking an alert end to end on a real phone.
+  app.post("/api/admin/push/test", async (req: Request, res: Response) => {
+    const userId = await requireAdmin(req, res);
+    if (!userId) return;
+    try {
+      if (!apnsConfigured()) return res.status(503).json({ error: "APNS_KEY isn't set." });
+      const gameKey = String(req.body?.game ?? "").trim();
+      const alertKey = String(req.body?.alert ?? "final").trim();
+      if (!gameKey) return res.status(400).json({ error: "Say which game: { game: \"<game key>\" }." });
+      if (!ALERT_BY_KEY.has(alertKey)) return res.status(400).json({ error: `No alert called ${alertKey}.` });
+      const [moments] = await gameMoments({ gameKeys: [gameKey], ignoreFreshness: true });
+      const alert = moments?.alerts.find((a) => a.alertKey === alertKey);
+      if (!moments || !alert) return res.status(404).json({ error: `That game has no ${alertKey} moment.`, found: moments?.alerts.map((a) => a.alertKey) ?? [] });
+      const { data: tokens } = await supabaseAdmin.from("push_tokens").select("token, environment").eq("user_id", userId);
+      if (!tokens?.length) return res.status(404).json({ error: "Your account has no phone with notifications allowed." });
+      const msg = {
+        title: alert.title,
+        body: alert.body,
+        url: alertPath(alert.alertKey, gameKey, { competitionSlug: moments.competitionSlug, playerId: alert.playerId }),
+        threadId: `game-${gameKey}`,
+      };
+      const results = await sendPushes(tokens.map((t: any) => ({ token: t.token, environment: t.environment, message: msg })));
+      res.json({ message: msg, results: results.map((r) => ({ ok: r.ok, status: r.status, reason: r.reason })) });
+    } catch (err: any) {
+      console.error("[PushAlerts] test failed", err?.message);
+      res.status(500).json({ error: err?.message || "The test alert failed." });
+    }
+  });
+}
