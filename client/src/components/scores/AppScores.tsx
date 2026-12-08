@@ -5,7 +5,7 @@ import { CalendarClock, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRi
 import SiteHeader from "@/components/layout/SiteHeader";
 import ScoreGameCard from "@/components/scores/ScoreGameCard";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { addDays, ukToday, useDayGames, useWeekCounts, weekStart, type DayGame, type DayLeague } from "@/lib/dayScores";
+import { addDays, ukToday, useDayGames, usePrefetchNeighbourWeeks, useWeekCounts, weekStart, type DayGame, type DayLeague } from "@/lib/dayScores";
 import { useMyGames } from "@/lib/myGames";
 
 /**
@@ -117,6 +117,7 @@ export default function AppScores() {
   const { data: games, isLoading, isError, leagues } = useDayGames(date);
   const { data: weekCounts } = useWeekCounts(weekStart(date));
   const { data: nextWeekCounts } = useWeekCounts(addDays(weekStart(date), 7));
+  usePrefetchNeighbourWeeks(weekStart(date));
   // An empty day points at the next one with games (this week or next).
   const nextDay = Object.entries({ ...(weekCounts ?? {}), ...(nextWeekCounts ?? {}) })
     .filter(([d, c]) => d > date && c.games > 0)

@@ -1,13 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import type { ScoreGame } from "@/lib/scores";
 
 /**
  * Any day's games, for the app's Scores calendar. /api/scores only covers
- * live, the next seven days and the last 24 hours; picking a date further
- * back or ahead reads the schedule directly. The rules mirror the server's
+ * live, the next seven days and the last 24 hours; the calendar reads a
+ * week at a time straight from the database instead. The rules mirror the server's
  * (server/routes.ts fetchScores): public competitions only, REBA left out,
- * game_schedule's status decides live and final, v_game_results carries the
+ * game_schedule's status decides live and final, team_stats carries the
  * scores. Tip-offs are UK wall-clock stored as UTC, so a game's day is its
  * UTC date.
  */
@@ -51,113 +52,117 @@ export function weekStart(key: string): string {
   return addDays(key, -((dow + 6) % 7));
 }
 
-/** The public competitions games are shown under, with a logo each (its own, else its league brand's). */
-function useDisplayLeagues() {
-  return useQuery({
-    queryKey: ["scores-display-leagues"],
-    staleTime: 30 * 60 * 1000,
-    queryFn: async () => {
-      const [{ data: comps }, { data: brands }] = await Promise.all([
-        supabase.from("competitions").select("league_id, name, slug, logo_url, trending_position, competition_id, is_public"),
-        supabase.from("leagues").select("id, logo_url"),
-      ]);
-      const brandLogo = new Map((brands ?? []).map((b: { id: string; logo_url: string | null }) => [b.id, b.logo_url]));
-      const out = new Map<string, DayLeague>();
-      for (const c of comps ?? []) {
-        if (!c.is_public || !c.name || !c.slug || /reba/i.test(c.name)) continue;
-        out.set(c.league_id, {
-          league_id: c.league_id,
-          name: stripSeason(c.name),
-          slug: c.slug,
-          logoUrl: c.logo_url || (c.competition_id ? brandLogo.get(c.competition_id) ?? null : null),
-          order: c.trending_position ?? Number.MAX_SAFE_INTEGER,
-        });
-      }
-      return out;
-    },
-  });
+interface WeekRow {
+  game_key: string;
+  league_id: string;
+  matchtime: string;
+  hometeam: string;
+  awayteam: string;
+  status: string | null;
+  home_score: number | null;
+  away_score: number | null;
+  league_name: string;
+  league_slug: string;
+  logo_url: string | null;
+  league_order: number | null;
 }
 
+interface WeekGames {
+  games: DayGame[];
+  leagues: Map<string, DayLeague>;
+}
+
+const weekKey = (start: string) => ["scores-week-games", start];
+
+/**
+ * A whole week (Monday on) in one request: the games with their scores and
+ * their competition's name and logo, from the scores_games database function.
+ * A week is at most ~70 games, so picking another day in it needs no request,
+ * and the calendar's dots come from the same answer.
+ */
+async function loadWeek(start: string): Promise<WeekGames> {
+  const { data, error } = await supabase.rpc("scores_games", { p_from: start, p_to: addDays(start, 7) });
+  if (error) throw error;
+  const leagues = new Map<string, DayLeague>();
+  const games: DayGame[] = [];
+  const seen = new Set<string>();
+  for (const s of (data ?? []) as WeekRow[]) {
+    if (seen.has(s.game_key)) continue;
+    seen.add(s.game_key);
+    let lg = leagues.get(s.league_id);
+    if (!lg) {
+      lg = { league_id: s.league_id, name: stripSeason(s.league_name), slug: s.league_slug, logoUrl: s.logo_url || null, order: s.league_order ?? Number.MAX_SAFE_INTEGER };
+      leagues.set(s.league_id, lg);
+    }
+    const kind: DayKind = isCurrentLive(s.status, s.matchtime) ? "live" : isFinal(s.status) ? "result" : "upcoming";
+    games.push({
+      kind,
+      game_key: s.game_key,
+      league_id: s.league_id,
+      league_name: lg.name,
+      league_slug: lg.slug,
+      match_time: s.matchtime,
+      home_team: s.hometeam,
+      away_team: s.awayteam,
+      home_score: kind === "upcoming" ? null : s.home_score,
+      away_score: kind === "upcoming" ? null : s.away_score,
+      status: s.status,
+    });
+  }
+  return { games, leagues };
+}
+
+const weekHasToday = (start: string) => {
+  const today = ukToday();
+  return today >= start && today < addDays(start, 7);
+};
+
+function weekOptions(start: string) {
+  const current = weekHasToday(start);
+  return {
+    queryKey: weekKey(start),
+    queryFn: () => loadWeek(start),
+    // This week refreshes for live scores; other weeks rarely change.
+    staleTime: current ? 20 * 1000 : 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+  };
+}
+
+function useWeekGames(start: string) {
+  const current = weekHasToday(start);
+  return useQuery({ ...weekOptions(start), refetchInterval: current ? 30 * 1000 : false });
+}
+
+/** Load the weeks either side ahead of a swipe, so they open at once. */
+export function usePrefetchNeighbourWeeks(start: string) {
+  const client = useQueryClient();
+  useEffect(() => {
+    void client.prefetchQuery(weekOptions(addDays(start, -7)));
+    void client.prefetchQuery(weekOptions(addDays(start, 7)));
+  }, [client, start]);
+}
+
+/** Tip-offs are UK wall-clock stored as UTC, so a game's day is its UTC date. */
+const dayOf = (iso: string) => String(iso).slice(0, 10);
+
 export function useDayGames(date: string) {
-  const { data: leagues } = useDisplayLeagues();
-  const isToday = date === ukToday();
-  const query = useQuery({
-    queryKey: ["scores-day", date],
-    enabled: !!leagues,
-    staleTime: isToday ? 20 * 1000 : 5 * 60 * 1000,
-    refetchInterval: isToday ? 30 * 1000 : false,
-    queryFn: async (): Promise<DayGame[]> => {
-      const ids = Array.from(leagues!.keys());
-      const { data: sched } = await supabase
-        .from("game_schedule")
-        .select("game_key, league_id, matchtime, hometeam, awayteam, status")
-        .in("league_id", ids)
-        .gte("matchtime", `${date}T00:00:00Z`)
-        .lt("matchtime", `${addDays(date, 1)}T00:00:00Z`)
-        .order("matchtime", { ascending: true })
-        .limit(300);
-      const rows = (sched ?? []).filter((s) => s.game_key && s.hometeam && s.awayteam && s.matchtime);
-      const keys = rows.map((s) => s.game_key);
-      const scores = new Map<string, { home_score: number | null; away_score: number | null }>();
-      if (keys.length) {
-        const { data: res } = await supabase
-          .from("v_game_results")
-          .select("game_key, home_score, away_score")
-          .in("game_key", keys);
-        for (const r of res ?? []) scores.set(r.game_key, r);
-      }
-      const seen = new Set<string>();
-      const out: DayGame[] = [];
-      for (const s of rows) {
-        if (seen.has(s.game_key)) continue;
-        seen.add(s.game_key);
-        const lg = leagues!.get(s.league_id)!;
-        const sc = scores.get(s.game_key);
-        const kind: DayKind = isCurrentLive(s.status, s.matchtime) ? "live" : isFinal(s.status) ? "result" : "upcoming";
-        out.push({
-          kind,
-          game_key: s.game_key,
-          league_id: s.league_id,
-          league_name: lg.name,
-          league_slug: lg.slug,
-          match_time: s.matchtime,
-          home_team: s.hometeam,
-          away_team: s.awayteam,
-          home_score: kind === "upcoming" ? null : sc?.home_score ?? null,
-          away_score: kind === "upcoming" ? null : sc?.away_score ?? null,
-          status: s.status,
-        });
-      }
-      return out;
-    },
-  });
-  return { ...query, leagues };
+  const week = useWeekGames(weekStart(date));
+  const games = useMemo(() => week.data?.games.filter((g) => dayOf(g.match_time) === date), [week.data, date]);
+  return { data: games, isLoading: week.isLoading, isError: week.isError, leagues: week.data?.leagues };
 }
 
 /** How many games each day of a week has, and which have one live, for the calendar's dots. */
 export function useWeekCounts(start: string) {
-  const { data: leagues } = useDisplayLeagues();
-  return useQuery({
-    queryKey: ["scores-week", start],
-    enabled: !!leagues,
-    staleTime: 2 * 60 * 1000,
-    refetchInterval: 60 * 1000,
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("game_schedule")
-        .select("league_id, matchtime, status")
-        .in("league_id", Array.from(leagues!.keys()))
-        .gte("matchtime", `${start}T00:00:00Z`)
-        .lt("matchtime", `${addDays(start, 7)}T00:00:00Z`)
-        .limit(1000);
-      const days: Record<string, { games: number; live: boolean }> = {};
-      for (const g of data ?? []) {
-        const key = String(g.matchtime).slice(0, 10);
-        const d = (days[key] ??= { games: 0, live: false });
-        d.games++;
-        if (isCurrentLive(g.status, g.matchtime)) d.live = true;
-      }
-      return days;
-    },
-  });
+  const week = useWeekGames(start);
+  const data = useMemo(() => {
+    if (!week.data) return undefined;
+    const days: Record<string, { games: number; live: boolean }> = {};
+    for (const g of week.data.games) {
+      const d = (days[dayOf(g.match_time)] ??= { games: 0, live: false });
+      d.games++;
+      if (g.kind === "live") d.live = true;
+    }
+    return days;
+  }, [week.data]);
+  return { data };
 }
