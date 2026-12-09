@@ -30,6 +30,12 @@ export interface ApnsMessage {
   url: string;
   /** Alerts with the same thread are grouped on the lock screen (one per game). */
   threadId?: string;
+  /**
+   * A picture shown on the right of the alert (headshot or logo). The app's
+   * notification service extension downloads it as the alert arrives; without
+   * it, or if the download fails, the alert shows without a picture.
+   */
+  imageUrl?: string;
 }
 
 export interface ApnsResult {
@@ -107,8 +113,10 @@ function payload(m: ApnsMessage): string {
       alert: { title: m.title, body: m.body },
       sound: "default",
       ...(m.threadId ? { "thread-id": m.threadId } : {}),
+      ...(m.imageUrl ? { "mutable-content": 1 } : {}),
     },
     url: m.url,
+    ...(m.imageUrl ? { image: m.imageUrl } : {}),
   });
 }
 
