@@ -101,14 +101,15 @@ test("milestones only while live or at full time, grouped so the biggest wins", 
   assert.equal(detectGameAlerts(game({ status: "scheduled" }), [], [p]).length, 0);
 });
 
-test("full time: the score, the top performer and perfect shooting", () => {
+test("full time: the score and the winners' best player, the top performer and perfect shooting", () => {
   const final = game({ status: "final", finalDetectedAt: "2026-12-08T20:05:00Z", home: { ...game().home, score: 90 }, away: { ...game().away, score: 70 } });
   const out = detectGameAlerts(final, [], [
     line({ playerId: "p1", pts: 18, reb: 2, fga: 8, fgm: 8 }),
     line({ playerId: "p2", name: "Sam Jones", side: "2", pts: 30, reb: 12, ast: 0, fga: 25, fgm: 11 }),
   ]);
   assert.equal(out[0].eventKey, "final:G1");
-  assert.equal(out[0].body, "Gloucester City Kings beat Bath Basketball 90–70");
+  // Line 3 is the winning side's best player, even when the game's best was on the losing side.
+  assert.equal(out[0].body, "Gloucester City Kings beat Bath Basketball 90–70\nR. Farrell: 18 pts, 2 reb");
   const top = out.find((a) => a.alertKey === "top_performer")!;
   assert.equal(top.playerId, "p2");
   assert.equal(top.title, "Top performer: S. Jones ⭐");

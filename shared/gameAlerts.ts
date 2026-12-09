@@ -350,10 +350,29 @@ export function detectGameAlerts(
     const a = game.away.score ?? lastScore[1];
     const wentToOt = sorted.some((e) => isOvertime(e));
     const ft = (mine: 1 | 2 | null = null) => finalState(h, a, mine, wentToOt);
-    add({ alertKey: "final", eventKey: `final:${g}`, title: "Full time", body: ft(), happenedAt: fullTimeFresh });
+    const winner: 1 | 2 | null = h > a ? 1 : a > h ? 2 : null;
+
+    // Best Swish Score of the game, for the full-time line and Top performer.
+    const scored = players
+      .filter((p) => p.pts + p.reb + p.ast > 0)
+      .map((p) => {
+        const side = sideOf(p);
+        const won = winner && side ? side === winner : null;
+        return { p, side, score: computeSwishScore({ pts: p.pts, reb: p.reb, ast: p.ast, stl: p.stl, blk: p.blk, tov: p.tov, fga: p.fga, fta: p.fta, won }) };
+      })
+      .sort((x, y) => y.score - x.score);
+
+    // Full time: the result, then the winning side's best player.
+    const winnersBest = winner ? scored.find((x) => x.side === winner) : undefined;
+    add({
+      alertKey: "final",
+      eventKey: `final:${g}`,
+      title: "Full time",
+      body: winnersBest ? `${ft()}\n${shortName(winnersBest.p.name)}: ${statLine(winnersBest.p)}` : ft(),
+      happenedAt: fullTimeFresh,
+    });
 
     // Game-winner: the last lead change came in the final 5 seconds and that side won.
-    const winner: 1 | 2 | null = h > a ? 1 : a > h ? 2 : null;
     let before: [number, number] = [0, 0];
     let lastLeadChange: AlertEventRow | null = null;
     for (const e of sorted) {
@@ -385,14 +404,6 @@ export function detectGameAlerts(
     }
 
     // Top performer: the best Swish Score of the game.
-    const scored = players
-      .filter((p) => p.pts + p.reb + p.ast > 0)
-      .map((p) => {
-        const side = sideOf(p);
-        const won = winner && side ? side === winner : null;
-        return { p, side, score: computeSwishScore({ pts: p.pts, reb: p.reb, ast: p.ast, stl: p.stl, blk: p.blk, tov: p.tov, fga: p.fga, fta: p.fta, won }) };
-      })
-      .sort((x, y) => y.score - x.score);
     const best = scored[0];
     if (best) {
       add({
