@@ -184,7 +184,7 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
   const out: GameMoments[] = [];
   for (const s of schedule) {
     const [teams, players, events] = await Promise.all([
-      supabaseAdmin.from("team_stats").select("side, name, team_id, score").eq("game_key", s.game_key),
+      supabaseAdmin.from("team_stats").select("side, name, code, team_id, score").eq("game_key", s.game_key),
       supabaseAdmin
         .from("player_stats")
         .select("player_id, full_name, firstname, familyname, side, shirtnumber, spoints, sreboundstotal, sassists, ssteals, sblocks, sturnovers, sthreepointersmade, sfieldgoalsmade, sfieldgoalsattempted, sfreethrowsattempted")
@@ -203,8 +203,9 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
       gameKey: s.game_key,
       status: s.status ?? "",
       finalDetectedAt: s.final_detected_at,
-      home: { name: home?.name || s.hometeam || "Home", teamId: home?.team_id ?? s.home_team_id, score: home?.score ?? null },
-      away: { name: away?.name || s.awayteam || "Away", teamId: away?.team_id ?? s.away_team_id, score: away?.score ?? null },
+      home: { name: home?.name || s.hometeam || "Home", teamId: home?.team_id ?? s.home_team_id, score: home?.score ?? null, code: home?.code ?? null },
+      away: { name: away?.name || s.awayteam || "Away", teamId: away?.team_id ?? s.away_team_id, score: away?.score ?? null, code: away?.code ?? null },
+      competition: ((comps ?? []) as any[]).find((c) => c.league_id === s.league_id)?.name ?? null,
     };
     const lines: AlertPlayerLine[] = (players.data ?? [])
       .filter((p: any) => p.player_id)

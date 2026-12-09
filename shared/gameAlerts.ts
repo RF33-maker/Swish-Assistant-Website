@@ -23,6 +23,8 @@ export interface AlertTeam {
   teamId: string | null;
   /** Final or current points, from team_stats. */
   score: number | null;
+  /** The feed's short code (team_stats.code), e.g. "LON". Tidied by teamCode. */
+  code?: string | null;
 }
 
 export interface AlertGame {
@@ -33,7 +35,64 @@ export interface AlertGame {
   finalDetectedAt: string | null;
   home: AlertTeam;
   away: AlertTeam;
+  /** The competition's name, for the short tag on game titles ("Full time – SLBW"). */
+  competition?: string | null;
 }
+
+/**
+ * A team's short code for alert lines: the feed's code tidied ("KR." → "KR",
+ * "CoB" → "COB"), or, when it is missing or too long to be a code ("Derby",
+ * "Hatter"), the first three letters of the club's name.
+ */
+export function teamCode(name: string, code?: string | null): string {
+  const tidy = (code ?? "").replace(/[^A-Za-z0-9\u00C0-\u024F]/g, "").toUpperCase();
+  if (tidy.length >= 2 && tidy.length <= 4) return tidy;
+  const words = clubDisplayName(name).split(/\s+/).filter((w) => !/^(the|team|club|bc|fc)$/i.test(w));
+  const first = (words[0] ?? name).replace(/[^A-Za-z0-9\u00C0-\u024F]/g, "");
+  return first.slice(0, 3).toUpperCase() || tidy.slice(0, 3);
+}
+
+/**
+ * A competition's short tag: "SLB Women Championship 2026-27" → "SLBW",
+ * "NBL Division One 2026-27" → "NBL1", "WNBL National Cup 26-27" → "WNBL Cup",
+ * "REBA SL 18U Bristol stop FIBA" → "REBA 18U". Leagues known by an acronym
+ * keep it; others use their initials ("Icelandic Women's Premier League" → "IWPL").
+ */
+export function competitionTag(name: string | null | undefined): string | null {
+  if (!name) return null;
+  let n = name
+    .replace(/\b(19|20)\d{2}\s*[-/–]\s*(\d{2}|\d{4})\b|\b\d{2}-\d{2}\b|\b(19|20)\d{2}\b/g, "")
+    .replace(/\bFIBA\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const age = (n.match(/\b(\d{2}U|\d{2}\+)/i)?.[1] ?? n.match(/\bunder[ -]?(\d{2})\b/i)?.[1]?.concat("U"))?.toUpperCase();
+  const div = n.match(/\bD(\d)\b/)?.[1];
+  const cup = /\bcup\b/i.test(n);
+  const trophy = /\btrophy\b/i.test(n);
+  const words = n.split(" ");
+  const acronym = /^[A-Z]{2,6}$/.test(words[0]) ? words[0] : null;
+  let tag: string;
+  if (acronym) {
+    tag = acronym;
+    if (/\bwom[ae]n'?s?\b/i.test(n) && !tag.startsWith("W")) tag += "W";
+    if (/\bdivision one\b|\bD1\b/i.test(n)) tag += "1";
+    else if (/\bdivision two\b|\bD2\b/i.test(n)) tag += "2";
+  } else {
+    if (/^british championship basketball$/i.test(n)) return "BCB";
+    tag = words
+      .filter((w) => !/^(of|the|and|&|stop|D\d)$/i.test(w) && /^[A-Za-z\u00C0-\u024F]/.test(w))
+      .map((w) => w[0].toUpperCase())
+      .join("");
+    if (div) tag += ` D${div}`;
+  }
+  if (age && !tag.includes(age)) tag += ` ${age}`;
+  else if (cup) tag += " Cup";
+  else if (trophy) tag += " Trophy";
+  return tag || null;
+}
+
+/** Game-level alerts whose title carries the competition tag. */
+const TAGGED_TITLES = new Set(["tip_off", "quarter_scores", "halftime", "overtime", "close_finish", "final", "upset"]);
 
 export interface AlertEventRow {
   action_number: number;
@@ -199,8 +258,12 @@ export function detectGameAlerts(
   const g = game.gameKey;
   const homeName = clubDisplayName(game.home.name);
   const awayName = clubDisplayName(game.away.name);
-  const sideName = (side: 1 | 2) => (side === 1 ? homeName : awayName);
+  const fullName = (side: 1 | 2) => (side === 1 ? homeName : awayName);
+  // Score lines use short codes ("ESS beat LON 84–80"), unless both come out the same.
+  const codes = [teamCode(game.home.name, game.home.code), teamCode(game.away.name, game.away.code)];
+  const sideName = codes[0] !== codes[1] ? (side: 1 | 2) => codes[side - 1] : fullName;
   const matchup = `${homeName} v ${awayName}`;
+  const tag = competitionTag(game.competition);
   /**
    * "Stjarnan lead Valur 52–50 · 4:12 Q3": the score from one side's point of
    * view (the player's team, for a player alert), else from the leader's.
@@ -227,7 +290,8 @@ export function detectGameAlerts(
   const out: DetectedAlert[] = [];
   const add = (a: Omit<DetectedAlert, "playerId" | "side"> & Partial<Pick<DetectedAlert, "playerId" | "side">>) => {
     const emoji = ALERT_EMOJI[a.alertKey];
-    out.push({ playerId: null, side: null, ...a, title: emoji ? `${a.title} ${emoji}` : a.title });
+    const title = tag && TAGGED_TITLES.has(a.alertKey) ? `${a.title} – ${tag}` : a.title;
+    out.push({ playerId: null, side: null, ...a, title: emoji ? `${title} ${emoji}` : title });
   };
 
   const sorted = [...events].sort((a, b) => a.action_number - b.action_number);
@@ -277,7 +341,7 @@ export function detectGameAlerts(
         alertKey: "overtime",
         eventKey: `overtime:${g}:${otCount}`,
         title: otCount === 1 ? "Overtime" : `Overtime ${otCount}`,
-        body: `${homeName} and ${awayName} level ${h}–${a} after ${otCount === 1 ? "the 4th" : "overtime"}`,
+        body: `${sideName(1)} and ${sideName(2)} level ${h}–${a} after ${otCount === 1 ? "the 4th" : "overtime"}`,
         happenedAt: at,
       });
     }
@@ -296,7 +360,7 @@ export function detectGameAlerts(
         add({
           alertKey: "comeback",
           eventKey: `comeback:${g}:${side}`,
-          title: `Comeback: ${sideName(side)}`,
+          title: `Comeback: ${fullName(side)}`,
           body: `Were down ${worstDeficit[side]}, now ${where}\n${liveState(h, a, momentOf(e), side)}`,
           side,
           happenedAt: at,
@@ -443,7 +507,7 @@ export function detectGameAlerts(
         ? finalState(game.home.score ?? lastScore[0], game.away.score ?? lastScore[1], side, wentToOt)
         : sorted.length
           ? liveState(lastScore[0], lastScore[1], lastMoment, side)
-          : matchup;
+          : `${sideName(1)} v ${sideName(2)}`;
     for (const p of players) {
       const side = sideOf(p);
       const who = shortName(p.name);
