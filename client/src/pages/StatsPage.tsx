@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Helmet } from "react-helmet-async";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useSearch } from "wouter";
-import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, Star, Trophy } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronLeft, ChevronRight, Search, SlidersHorizontal, Star, Trophy, X } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/statsHub";
 import { playerPath, teamPath } from "@shared/seo";
 import { clubSlug } from "@shared/teamIdentity";
+import { foldName } from "@shared/playerNameKey";
 import type { LineupMetric } from "@/types/lineups";
 
 /**
@@ -589,6 +590,10 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
   const { data: lines, isLoading, isError } = usePlayerLines(competition);
   // In the app a player's row opens the quick view over the table.
   const [quick, setQuick] = useState<StatLine | null>(null);
+  // Find a player by name: searches everyone in the competition, qualified or not.
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(""), [competition.id]);
+  const words = foldName(query).split(/\s+/).filter(Boolean);
 
   const teams = useMemo(() => {
     const byClub = new Map<string, string>();
@@ -611,9 +616,23 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
     return sortLines(list, sortCol, mode, ascending);
   }, [lines, team, showAll, minGames, minAttempts, sortCol, mode, ascending]);
 
+  // Matches keep their place on the board above (their rank), or a dash if they don't qualify.
+  const searchKey = words.join(" ");
+  const matches = useMemo(() => {
+    if (!searchKey) return null;
+    const terms = searchKey.split(" ");
+    let list = (lines ?? []).filter((l) => {
+      const hay = foldName(`${l.name} ${normalizeTeamName(l.team) || l.team}`);
+      return terms.every((t) => hay.includes(t));
+    });
+    if (team) list = list.filter((l) => clubSlug(l.team) === team);
+    return sortLines(list, sortCol, mode, ascending);
+  }, [lines, searchKey, team, sortCol, mode, ascending]);
+  const rankOf = useMemo(() => new Map(rows.map((l, i) => [l.key, i + 1])), [rows]);
+
   const blocks = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, blocks);
-  const shown = rows.slice(0, current * PAGE_SIZE);
+  const shown = matches ?? rows.slice(0, current * PAGE_SIZE);
 
   // In the app, look up the page's team colours ahead of a tap (they're kept
   // once found), so a player's sheet opens in their team's colour.
@@ -645,6 +664,26 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
 
   return (
     <div className="flex flex-col gap-3">
+      <label className="flex h-11 items-center gap-2 rounded-xl border border-[color:var(--ch-border-strong)] px-3">
+        <Search className="h-4 w-4 shrink-0 text-[color:var(--ch-muted)]" aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find a player or team"
+          aria-label="Find a player or team"
+          autoCorrect="off"
+          autoCapitalize="words"
+          enterKeyHint="search"
+          className="min-w-0 flex-1 bg-transparent text-[16px] text-[color:var(--ch-text)] placeholder:text-[color:var(--ch-muted)] outline-none [&::-webkit-search-cancel-button]:hidden"
+        />
+        {query && (
+          <button type="button" onClick={() => setQuery("")} aria-label="Clear search" className="-mr-1 grid h-7 w-7 place-items-center rounded-full text-[color:var(--ch-muted)]">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </label>
+
       <button type="button" onClick={onMoreFilters} className="-mt-1 inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-[color:var(--ch-accent)]">
         <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
         {moreFilters ? "Fewer filters" : "More filters"}
@@ -661,9 +700,18 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
         </div>
       )}
 
-      <Pager page={1} pages={1} rows={rows.length} onPage={() => {}} note={qualifierNote} />
+      {matches ? (
+        <p className="text-[12px] text-[color:var(--ch-muted)]">
+          {matches.length === 0 ? "No players match" : `${matches.length} ${matches.length === 1 ? "player" : "players"} found`}
+          {matches.some((l) => !rankOf.has(l.key)) && " · – means not qualified for the board"}
+        </p>
+      ) : (
+        <Pager page={1} pages={1} rows={rows.length} onPage={() => {}} note={qualifierNote} />
+      )}
 
-      {rows.length === 0 ? (
+      {matches?.length === 0 ? (
+        <Empty title="No players match" detail="Check the spelling, or try a different season or competition." />
+      ) : !matches && rows.length === 0 ? (
         <Empty title="No players to show" detail={showAll ? undefined : "Nobody qualifies yet. Try All players under More filters."} />
       ) : (
         <div className="-mx-4 overflow-x-auto overscroll-x-contain">
@@ -683,7 +731,7 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
                   >
                     <td className={`${stickyCell} border-b border-b-[color:var(--ch-border)] py-2 pl-4 pr-2`}>
                       <div className="flex w-[150px] items-start gap-2">
-                        <span className="w-6 shrink-0 pt-px text-right text-[12px] text-[color:var(--ch-muted)]">{i + 1}</span>
+                        <span className="w-6 shrink-0 pt-px text-right text-[12px] text-[color:var(--ch-muted)]">{matches ? rankOf.get(l.key) ?? "–" : i + 1}</span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start gap-1">
                             {isNativeApp ? (
@@ -708,7 +756,7 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
         </div>
       )}
 
-      {current < blocks && (
+      {!matches && current < blocks && (
         <button
           type="button"
           onClick={() => go({ page: String(current + 1) })}
