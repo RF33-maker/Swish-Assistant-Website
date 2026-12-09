@@ -454,7 +454,7 @@ function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: Le
 // ── Page ──────────────────────────────────────────────────────────────────
 
 export default function PreferencesPage() {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isAdmin, isLoading: authLoading } = useAuth();
   const { data: follows = [] } = useFollows();
   const { data: directory, isLoading } = useLeagueDirectory();
   const counts = useMemo(
@@ -488,8 +488,13 @@ export default function PreferencesPage() {
         ) : (
           <>
             <Section title="Leagues" hint={counts.leagues ? `${counts.leagues} picked. Their games and stories lead your Feed.` : "Tap the leagues you follow."}>
-              <LeaguePicker options={directory.options} follows={follows} />
+              <LeaguePicker options={directory.options} follows={isAdmin ? follows.filter((f) => !directory.youthOptions.some((o) => o.key === f.key)) : follows} />
             </Section>
+            {isAdmin && directory.youthOptions.length > 0 && (
+              <Section title="Youth leagues" hint="Admins only. Hidden from everyone else's picker.">
+                <LeaguePicker options={directory.youthOptions} follows={follows.filter((f) => directory.youthOptions.some((o) => o.key === f.key))} />
+              </Section>
+            )}
             <Section title="Teams" hint={counts.teams ? `Following ${counts.teams}. Their scores and next games sit at the top of Home.` : "Teams from your leagues, or search for any team."}>
               <TeamPicker follows={follows} directory={directory} />
             </Section>

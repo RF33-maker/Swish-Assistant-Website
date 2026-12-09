@@ -45,7 +45,13 @@ export function useLeagueDirectory() {
         if (k) weight.set(k, (weight.get(k) ?? 0) + (gamesByComp.get(c.league_id) ?? 0));
       }
       const options = lk.options(active).sort((a, b) => (weight.get(b.key) ?? 0) - (weight.get(a.key) ?? 0));
-      return { lk, active, options, compById: lk.compById };
+      // Youth leagues (EABL, WEABL, …) stay out of the public picker; admins can
+      // still follow them, e.g. to test alerts on a youth game day.
+      const youthActive = all.filter((c) => gamesByComp.has(c.league_id) && isYouthCompetition(c));
+      const youthOptions = lk.options(youthActive, { includeYouth: true })
+        .filter((o) => !options.some((m) => m.key === o.key))
+        .sort((a, b) => a.label.localeCompare(b.label));
+      return { lk, active, options, youthOptions, compById: lk.compById };
     },
   });
 }
