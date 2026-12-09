@@ -1,0 +1,334 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { Check, ChevronLeft, ChevronRight, Lock, X } from "lucide-react";
+import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
+import { TeamLogo } from "@/components/TeamLogo";
+import { useAuth } from "@/hooks/use-auth";
+import { toast } from "@/hooks/use-toast";
+import { useFollows } from "@/lib/follows";
+import { useLeagueDirectory } from "@/lib/leagueDirectory";
+import { addDays, ukToday, useWeekGames, weekStart, type DayGame } from "@/lib/dayScores";
+import { dayLabel, formatTipOff } from "@/lib/scores";
+import { normalizeTeamName } from "@/lib/teamUtils";
+import { isNativeApp } from "@/lib/nativeApp";
+import { isLocked, useMyPicks, usePickemTable, useSetPick, useSplit, winnerOf, type Side, type TableRow } from "@/lib/pickem";
+import { isYouthCompetition } from "@shared/youth";
+
+/**
+ * /pickem — pick the winner of every game this week in the leagues you
+ * follow. Each game locks at its own tip-off, so midweek leagues work too.
+ * Free, no prizes. Signed out, you can look but not pick.
+ */
+
+const shortDate = (key: string) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${key}T12:00:00Z`));
+
+const weekLabel = (start: string) => {
+  const end = addDays(start, 6);
+  const [a, b] = [shortDate(start), shortDate(end)];
+  // "14–20 Dec", or "28 Dec–3 Jan" across a month.
+  return a.split(" ")[1] === b.split(" ")[1] ? `${a.split(" ")[0]}–${b}` : `${a}–${b}`;
+};
+
+const ordinal = (n: number) => {
+  const s = ["th", "st", "nd", "rd"], v = n % 100;
+  return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
+};
+
+interface Slate {
+  key: string;
+  label: string;
+  leagueIds: string[];
+  games: DayGame[];
+}
+
+function TeamButton({
+  name, leagueId, side, picked, share, locked, result, onPick,
+}: {
+  name: string;
+  leagueId: string;
+  side: Side;
+  picked: boolean;
+  share: number | null;
+  locked: boolean;
+  result: "won" | "lost" | null;
+  onPick: () => void;
+}) {
+  const tone = picked
+    ? "border-orange-500 bg-orange-500/10 text-[color:var(--ch-text)]"
+    : "border-[color:var(--ch-border)] text-[color:var(--ch-text)]";
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={picked}
+      aria-label={`${normalizeTeamName(name)}${picked ? ", your pick" : ""}${locked ? ", locked" : ""}`}
+      className={`flex min-w-0 flex-1 items-center gap-2 rounded-[12px] border px-2.5 py-2 text-left transition-colors ${
+        side === "away" ? "flex-row-reverse text-right" : ""
+      } ${tone} ${locked && !picked ? "opacity-70" : ""}`}
+    >
+      <TeamLogo teamName={name} leagueId={leagueId} size="sm" />
+      <span className="min-w-0 flex-1">
+        <span className={`block text-[14px] leading-tight ${result === "won" ? "font-bold" : "font-semibold"}`}>{normalizeTeamName(name)}</span>
+        {share != null && (
+          <span className="block text-[11px] text-[color:var(--ch-text-2)]">{share}% picked</span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+function GameRow({
+  game, pick, split, signedIn, onPick,
+}: {
+  game: DayGame;
+  pick: Side | undefined;
+  split: { home: number; away: number } | undefined;
+  signedIn: boolean;
+  onPick: (side: Side | null) => void;
+}) {
+  const locked = isLocked(game.match_time) || game.kind !== "upcoming";
+  const total = split ? split.home + split.away : 0;
+  const share = (side: Side) => (total > 0 && split ? Math.round((100 * split[side]) / total) : null);
+  const winner = game.kind === "result" ? winnerOf(game) : null;
+  const outcome = pick && winner ? (pick === winner ? "right" : "wrong") : null;
+
+  const tap = (side: Side) => {
+    if (!signedIn) return onPick(side); // the page sends you to log in
+    if (locked) {
+      toast({ title: "This game has started", description: "Picks lock at tip-off." });
+      return;
+    }
+    onPick(pick === side ? null : side);
+  };
+
+  return (
+    <div className="flex items-center gap-2 py-2.5 border-b border-[color:var(--ch-border)] last:border-b-0">
+      <TeamButton
+        name={game.home_team} leagueId={game.league_id} side="home" picked={pick === "home"} share={share("home")}
+        locked={locked} result={winner ? (winner === "home" ? "won" : "lost") : null} onPick={() => tap("home")}
+      />
+      <div className="w-[52px] shrink-0 text-center">
+        {game.kind === "upcoming" ? (
+          <span className="text-[12px] font-semibold text-[color:var(--ch-text-2)]">{formatTipOff(game.match_time)}</span>
+        ) : game.home_score != null && game.away_score != null ? (
+          <span className="text-[13px] font-bold tabular-nums text-[color:var(--ch-text)]">{game.home_score}–{game.away_score}</span>
+        ) : (
+          <span className="text-[12px] font-semibold text-orange-500">Live</span>
+        )}
+        <span className="mt-0.5 flex justify-center">
+          {outcome === "right" && <Check className="h-4 w-4 text-green-600" aria-label="You got it right" />}
+          {outcome === "wrong" && <X className="h-4 w-4 text-red-500" aria-label="You got it wrong" />}
+          {!outcome && locked && game.kind === "upcoming" && <Lock className="h-3.5 w-3.5 text-[color:var(--ch-muted)]" aria-label="Locked" />}
+        </span>
+      </div>
+      <TeamButton
+        name={game.away_team} leagueId={game.league_id} side="away" picked={pick === "away"} share={share("away")}
+        locked={locked} result={winner ? (winner === "away" ? "won" : "lost") : null} onPick={() => tap("away")}
+      />
+    </div>
+  );
+}
+
+function TableBlock({ title, rows, empty }: { title: string; rows: TableRow[] | undefined; empty: string }) {
+  const me = rows?.find((r) => r.is_me);
+  const top = (rows ?? []).filter((r) => r.rank <= 5 || r.is_me);
+  return (
+    <section className="pt-6">
+      <h2 className="text-[15px] font-bold text-[color:var(--ch-text)] pb-2 border-b border-[color:var(--ch-border)]">{title}</h2>
+      {!rows?.length ? (
+        <p className="py-3 text-[14px] text-[color:var(--ch-text-2)]">{empty}</p>
+      ) : (
+        <>
+          {me && (
+            <p className="pt-3 text-[14px] text-[color:var(--ch-text)]">
+              You're <span className="font-bold">{ordinal(me.rank)}</span> of {me.pickers} with {me.correct} of {me.settled} right
+              {me.pickers > 1 && <span className="text-[color:var(--ch-text-2)]">, ahead of {Math.round((100 * me.fewer) / me.pickers)}% of pickers</span>}.
+            </p>
+          )}
+          <div className="mt-2">
+            {top.map((r, i) => (
+              <div
+                key={`${r.rank}-${i}`}
+                className={`flex items-center gap-3 py-2 border-b border-[color:var(--ch-border)] last:border-b-0 text-[14px] ${r.is_me ? "font-bold text-orange-600 dark:text-orange-400" : "text-[color:var(--ch-text)]"}`}
+              >
+                <span className="w-10 tabular-nums">{ordinal(r.rank)}</span>
+                <span className="flex-1">{r.is_me ? "You" : "Picker"}</span>
+                <span className="tabular-nums">{r.correct} of {r.settled}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function PickemPage() {
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  const [start, setStart] = useState(() => weekStart(ukToday()));
+  const { data: week, isLoading } = useWeekGames(start);
+  const { data: directory } = useLeagueDirectory();
+  const { data: follows = [] } = useFollows();
+
+  // Group the week's games by league (the same key a follow stores), leaving
+  // out youth competitions. Your followed leagues first; if you follow none
+  // playing this week, every league, busiest first.
+  const { slates, onlyFollowed } = useMemo(() => {
+    const byKey = new Map<string, Slate>();
+    if (!week || !directory) return { slates: [] as Slate[], onlyFollowed: false };
+    for (const g of week.games) {
+      const comp = directory.compById.get(g.league_id);
+      if (!comp || isYouthCompetition(comp)) continue;
+      const key = directory.lk.keyOf(comp);
+      if (!key) continue;
+      let s = byKey.get(key);
+      if (!s) {
+        const label = directory.options.find((o) => o.key === key)?.label ?? week.leagues.get(g.league_id)?.name ?? g.league_name;
+        s = { key, label, leagueIds: [], games: [] };
+        byKey.set(key, s);
+      }
+      if (!s.leagueIds.includes(g.league_id)) s.leagueIds.push(g.league_id);
+      s.games.push(g);
+    }
+    const followed = new Set(follows.filter((f) => f.kind === "league").map((f) => f.key));
+    const all = Array.from(byKey.values()).sort((a, b) => b.games.length - a.games.length);
+    const mine = all.filter((s) => followed.has(s.key));
+    return mine.length ? { slates: mine, onlyFollowed: true } : { slates: all, onlyFollowed: false };
+  }, [week, directory, follows]);
+
+  const [chosen, setChosen] = useState<string | null>(null);
+  const slate = slates.find((s) => s.key === chosen) ?? slates[0];
+  useEffect(() => {
+    if (chosen && !slates.some((s) => s.key === chosen)) setChosen(null);
+  }, [slates, chosen]);
+
+  const gameKeys = useMemo(() => (slate?.games ?? []).map((g) => g.game_key), [slate]);
+  const { data: picks = new Map<string, Side>() } = useMyPicks(gameKeys);
+  const setPick = useSetPick(gameKeys);
+  const picksVersion = Array.from(picks.entries()).map(([k, v]) => `${k}${v[0]}`).join("");
+  const { data: split } = useSplit(gameKeys, picksVersion);
+  const { data: weekTable } = usePickemTable(slate?.leagueIds ?? [], `${start}T00:00:00Z`, `${addDays(start, 7)}T00:00:00Z`);
+  const { data: seasonTable } = usePickemTable(slate?.leagueIds ?? []);
+
+  const open = (slate?.games ?? []).filter((g) => g.kind === "upcoming" && !isLocked(g.match_time));
+  const toPick = open.filter((g) => !picks.has(g.game_key)).length;
+  const decided = (slate?.games ?? []).filter((g) => picks.has(g.game_key) && g.kind === "result" && winnerOf(g));
+  const right = decided.filter((g) => picks.get(g.game_key) === winnerOf(g)).length;
+
+  const byDay = useMemo(() => {
+    const days = new Map<string, DayGame[]>();
+    for (const g of [...(slate?.games ?? [])].sort((a, b) => a.match_time.localeCompare(b.match_time))) {
+      const d = g.match_time.slice(0, 10);
+      days.set(d, [...(days.get(d) ?? []), g]);
+    }
+    return Array.from(days.entries());
+  }, [slate]);
+
+  const onPick = (gameKey: string, side: Side | null) => {
+    if (!user) {
+      navigate("/auth?tab=register");
+      return;
+    }
+    setPick.mutate(
+      { gameKey, side },
+      { onError: () => toast({ title: "Couldn't save that pick", description: "It may have just tipped off. Try again." }) },
+    );
+  };
+
+  const thisWeek = weekStart(ukToday());
+  return (
+    <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
+      <SiteHeader />
+      <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-0" : "pt-5"} pb-28`}>
+        <div className="flex items-end justify-between gap-3 pt-2">
+          <h1 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.6rem] text-[color:var(--ch-text)]">Pick'em</h1>
+          <div className="flex items-center gap-1 text-[14px] font-semibold text-[color:var(--ch-text)]">
+            <button type="button" onClick={() => setStart(addDays(start, -7))} aria-label="Previous week" className="p-1.5">
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <span className="min-w-[7.5rem] text-center">{start === thisWeek ? "This week" : weekLabel(start)}</span>
+            <button type="button" onClick={() => setStart(addDays(start, 7))} aria-label="Next week" className="p-1.5">
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+        <p className="mt-1.5 text-[14px] text-[color:var(--ch-text-2)]">
+          Pick the winner of every game. Each one locks at tip-off.
+        </p>
+
+        {!user && (
+          <div className="mt-4 flex items-center justify-between gap-3 border-y border-[color:var(--ch-border)] py-3">
+            <span className="text-[14px] text-[color:var(--ch-text)]">Log in to make your picks and join the table.</span>
+            <Link href="/auth?tab=register" className="shrink-0 rounded-full bg-orange-500 px-4 py-2 text-sm font-semibold text-white">Register free</Link>
+          </div>
+        )}
+
+        {slates.length > 1 && (
+          <div className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 pb-1">
+            {slates.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => setChosen(s.key)}
+                aria-pressed={s.key === slate?.key}
+                className={`shrink-0 rounded-full border px-3.5 py-1.5 text-[13px] font-semibold ${
+                  s.key === slate?.key
+                    ? "border-orange-500 bg-orange-500 text-white"
+                    : "border-[color:var(--ch-border-strong)] text-[color:var(--ch-text)]"
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {user && !onlyFollowed && slates.length > 0 && (
+          <p className="mt-2 text-[12px] text-[color:var(--ch-muted)]">
+            None of the leagues you follow play this week, so here's every league. <Link href="/preferences#leagues" className="underline">Follow leagues</Link>
+          </p>
+        )}
+
+        {isLoading || !directory ? (
+          <p className="py-10 text-center text-[14px] text-[color:var(--ch-text-2)]">Loading this week's games…</p>
+        ) : !slate ? (
+          <p className="py-10 text-center text-[14px] text-[color:var(--ch-text-2)]">No games this week. Try next week.</p>
+        ) : (
+          <>
+            <div className="pt-4">
+              <div className="text-[17px] font-bold text-[color:var(--ch-text)]">{slate.label}</div>
+              <p className="text-[13px] text-[color:var(--ch-text-2)]">
+                {decided.length > 0 ? `${right} of ${decided.length} right so far` : `${slate.games.length} games`}
+                {user && open.length > 0 && (toPick > 0 ? ` · ${toPick} still to pick` : " · all picked")}
+              </p>
+            </div>
+            {byDay.map(([day, games]) => (
+              <section key={day} className="pt-4">
+                <h2 className="text-[13px] font-semibold uppercase tracking-wide text-[color:var(--ch-text-2)] pb-1 border-b border-[color:var(--ch-border)]">
+                  {dayLabel(day, day === ukToday())}
+                </h2>
+                {games.map((g) => (
+                  <GameRow
+                    key={g.game_key}
+                    game={g}
+                    pick={picks.get(g.game_key)}
+                    split={split?.get(g.game_key)}
+                    signedIn={!!user}
+                    onPick={(side) => onPick(g.game_key, side)}
+                  />
+                ))}
+              </section>
+            ))}
+
+            <TableBlock title="This week" rows={weekTable} empty="No games finished yet this week." />
+            <TableBlock title="Season" rows={seasonTable} empty="The table starts once a picked game finishes." />
+            <p className="pt-5 text-[12px] text-[color:var(--ch-muted)]">
+              Just for fun: no prizes and nothing to pay. Forfeits don't count.
+            </p>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}

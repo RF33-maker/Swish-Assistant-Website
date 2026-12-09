@@ -128,7 +128,7 @@ function weekOptions(start: string) {
   };
 }
 
-function useWeekGames(start: string) {
+export function useWeekGames(start: string) {
   const current = weekHasToday(start);
   return useQuery({ ...weekOptions(start), refetchInterval: current ? 30 * 1000 : false });
 }

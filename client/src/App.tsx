@@ -76,6 +76,7 @@ import { CookieBanner } from "@/components/CookieBanner";
 import AskSwishPage from "@/pages/AskSwishPage";
 import FeedPage from "@/pages/FeedPage";
 import ExplorePage from "@/pages/ExplorePage";
+import PickemPage from "@/pages/PickemPage";
 import StatsPage from "@/pages/StatsPage";
 import PreferencesPage from "@/pages/PreferencesPage";
 import NotificationsPage from "@/pages/NotificationsPage";
@@ -140,6 +141,7 @@ function Router() {
       <Route path="/embed" component={EmbedGuide} />
       <Route path="/feed" component={FeedPage} />
       <Route path="/explore" component={ExplorePage} />
+      <Route path="/pickem" component={PickemPage} />
       <Route path="/preferences" component={PreferencesPage} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route path="/news" component={NewsIndexPage} />

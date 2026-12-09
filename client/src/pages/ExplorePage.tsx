@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
-  BadgeCheck, Bell, Camera, ChevronRight, Clock3, Cookie, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Mail,
+  Bell, Camera, CircleUserRound, ChevronRight, Clock3, Cookie, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, ListChecks, Mail,
   MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
 } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
@@ -59,18 +59,21 @@ function ExternalRow({ href, icon, label, detail }: { href: string; icon: ReactN
   );
 }
 
-/** A block in the Around Swish grid, like the NBA app's "Around the League". */
-function Tile({ href, icon, label, badge }: { href: string; icon: ReactNode; label: string; badge?: ReactNode }) {
+/** A block in the Around Swish grid, like the NBA app's "Around the League". Three across. */
+function Tile({ href, icon, label, badge, detail }: { href: string; icon: ReactNode; label: string; badge?: ReactNode; detail?: string }) {
   return (
     <Link
       href={href}
-      className="flex min-h-[104px] flex-col justify-between rounded-[14px] border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] p-4 active:scale-[0.98] transition-transform"
+      className="flex min-h-[80px] min-w-0 flex-col justify-between gap-2 rounded-[12px] border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] p-3 active:scale-[0.98] transition-transform"
     >
-      <span className="flex items-start justify-between gap-2 text-[color:var(--ch-accent)]">
+      <span className="flex items-start justify-between gap-1 text-[color:var(--ch-accent)]">
         {icon}
         {badge}
       </span>
-      <span className="text-[16px] font-semibold leading-tight text-[color:var(--ch-text)]">{label}</span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-semibold leading-tight text-[color:var(--ch-text)]">{label}</span>
+        {detail && <span className="block text-[11px] leading-tight text-[color:var(--ch-text-2)]">{detail}</span>}
+      </span>
     </Link>
   );
 }
@@ -131,6 +134,11 @@ export default function ExplorePage() {
   const profile = claimEntry(myClaim);
   const { data: pendingClaims = 0 } = usePendingClaimCount(!!user && isAdmin);
   const { data: heldComments = 0 } = useHeldCommentCount(!!user && isAdmin);
+  // Signed out: log in. Claimed: your player page. Otherwise: the claim page.
+  const profileTile = !user
+    ? { href: "/auth", detail: "Log in" }
+    : { href: profile.href, detail: profile.state === "approved" ? undefined : profile.state === "pending" ? "Pending" : "Claim yours" };
+  const tileIcon = "h-5 w-5";
   const icon = (Icon: typeof Users) => <Icon className="h-[18px] w-[18px]" aria-hidden="true" />;
 
   return (
@@ -142,11 +150,13 @@ export default function ExplorePage() {
         <SwishPlusBanner />
 
         <Section title="Around Swish">
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <Tile href="/players" icon={<Users className="h-7 w-7" aria-hidden="true" />} label="Players" />
-            <Tile href="/feed?view=news" icon={<Newspaper className="h-7 w-7" aria-hidden="true" />} label="News" />
-            <Tile href="/media" icon={<Camera className="h-7 w-7" aria-hidden="true" />} label="Media Spotlight" />
-            <Tile href="/british-basketball-history" icon={<Landmark className="h-7 w-7" aria-hidden="true" />} label="History" badge={NEW} />
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <Tile href="/players" icon={<Users className={tileIcon} aria-hidden="true" />} label="Players" />
+            <Tile href="/feed?view=news" icon={<Newspaper className={tileIcon} aria-hidden="true" />} label="News" />
+            <Tile href="/media" icon={<Camera className={tileIcon} aria-hidden="true" />} label="Media Spotlight" />
+            <Tile href="/british-basketball-history" icon={<Landmark className={tileIcon} aria-hidden="true" />} label="History" badge={NEW} />
+            <Tile href="/pickem" icon={<ListChecks className={tileIcon} aria-hidden="true" />} label="Pick'em" badge={NEW} />
+            <Tile href={profileTile.href} icon={<CircleUserRound className={tileIcon} aria-hidden="true" />} label="Profile" detail={profileTile.detail} />
           </div>
         </Section>
 
@@ -174,7 +184,6 @@ export default function ExplorePage() {
             <>
               <Row href="/preferences" icon={icon(SlidersHorizontal)} label="Your preferences" detail="The players, teams and leagues you follow." />
               <Row href="/notifications" icon={icon(Bell)} label="Notifications" detail="Scores and alerts for who you follow, or whole leagues." />
-              <Row href={profile.href} icon={icon(BadgeCheck)} label={profile.label} detail="Your own player page, linked to your account." />
               <Row href="/dashboard" icon={icon(LayoutDashboard)} label="Dashboard" detail="Your account, plans and tools." />
             </>
           ) : (
