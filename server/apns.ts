@@ -8,8 +8,9 @@ import fs from "node:fs";
  * Apple host, one request per phone.
  *
  * Settings (server environment):
- *   APNS_KEY       the .p8 file's contents, BEGIN/END lines included. Required.
- *                  A value pasted on one line with "\n" for line breaks works too.
+ *   APNS_KEY       the .p8 file's contents. Required. However it was pasted
+ *                  (on one line, with "\n" written out, in quotes, with or
+ *                  without the BEGIN/END lines) it is rebuilt by normaliseP8Key.
  *   APNS_KEY_FILE  instead of APNS_KEY, a path to the .p8 file (for running locally)
  *   APNS_KEY_ID    the key's ID on developer.apple.com (default 5BG79YUC95)
  *   APNS_TEAM_ID   the Apple team (default R7VHCJXG49, Automated Athlete Ltd)
@@ -49,12 +50,35 @@ export function apnsConfigured(): boolean {
   return !!(process.env.APNS_KEY || process.env.APNS_KEY_FILE);
 }
 
+/**
+ * Rebuilds a .p8 key's exact shape from however it was pasted. A settings box
+ * often turns the file's line breaks into spaces, which Node can't read
+ * ("DECODER routines::unsupported"). The key itself is the base64 between the
+ * BEGIN and END lines, so keep only that and wrap it as the file had it.
+ */
+export function normaliseP8Key(raw: string): string {
+  const body = raw
+    .replace(/\\n/g, "\n")
+    .replace(/-----(BEGIN|END)[A-Z ]*-----/g, "")
+    .replace(/[^A-Za-z0-9+/=]/g, "");
+  const lines = body.match(/.{1,64}/g) ?? [];
+  return `-----BEGIN PRIVATE KEY-----\n${lines.join("\n")}\n-----END PRIVATE KEY-----\n`;
+}
+
+let checkedKey: crypto.KeyObject | null = null;
 function config() {
   const file = process.env.APNS_KEY_FILE;
   const raw = process.env.APNS_KEY || (file ? fs.readFileSync(file, "utf8") : "");
   if (!raw) throw new Error("APNS_KEY isn't set.");
+  if (!checkedKey) {
+    try {
+      checkedKey = crypto.createPrivateKey(normaliseP8Key(raw));
+    } catch {
+      throw new Error("APNS_KEY isn't a readable .p8 key. Paste the whole AuthKey file's contents again.");
+    }
+  }
   return {
-    key: raw.includes("\\n") ? raw.replace(/\\n/g, "\n") : raw,
+    key: checkedKey,
     keyId: process.env.APNS_KEY_ID || "5BG79YUC95",
     teamId: process.env.APNS_TEAM_ID || "R7VHCJXG49",
     topic: process.env.APNS_TOPIC || "com.swishassistant.app",
