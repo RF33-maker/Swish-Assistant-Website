@@ -425,7 +425,24 @@ export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> 
 
   const jobs = toSend.flatMap((p) => p.person.tokens.map((t) => ({ ...t, message: message(p) })));
   summary.planned = toSend.map((p) => ({ userId: p.person.userId, eventKey: p.alert.eventKey, ...message(p), phones: p.person.tokens.length }));
-  const results = await sendPushes(jobs);
+  // A moment that couldn't go out to any of a person's phones is unclaimed
+  // again, so the next minute's run tries it once more (it still drops it
+  // after 20 minutes, like any moment).
+  const release = async (picks: Pick[]) => {
+    for (const p of picks) {
+      await supabaseAdmin.from("push_alert_log").delete().eq("user_id", p.person.userId).eq("event_key", p.alert.eventKey);
+    }
+  };
+  let results: Awaited<ReturnType<typeof sendPushes>>;
+  try {
+    results = await sendPushes(jobs);
+  } catch (err) {
+    await release(toSend);
+    throw err;
+  }
+  const delivered = new Set(results.filter((r) => r.ok).map((r) => r.token));
+  await release(toSend.filter((p) => !p.person.tokens.some((t) => delivered.has(t.token))
+    && p.person.tokens.some((t) => !results.find((r) => r.token === t.token)?.unregistered)));
   summary.sent = results.filter((r) => r.ok).length;
   summary.failed = results.filter((r) => !r.ok).length;
   const dead = results.filter((r) => r.unregistered).map((r) => r.token);
