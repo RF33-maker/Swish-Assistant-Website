@@ -11,7 +11,7 @@ import { addDays, ukToday, useWeekGames, weekStart, type DayGame } from "@/lib/d
 import { dayLabel, formatTipOff } from "@/lib/scores";
 import { normalizeTeamName } from "@/lib/teamUtils";
 import { isNativeApp } from "@/lib/nativeApp";
-import { isLocked, useMyPicks, usePickemTable, useSubmitPicks, useSplit, winnerOf, type Side, type TableRow } from "@/lib/pickem";
+import { isLocked, useMyPicks, usePickemTable, useSubmitPicks, useSplit, useProfileName, useSaveProfileName, winnerOf, type Side, type TableRow } from "@/lib/pickem";
 import { isYouthCompetition } from "@shared/youth";
 
 /**
@@ -168,7 +168,10 @@ function TableBlock({ title, rows, empty }: { title: string; rows: TableRow[] | 
                 className={`flex items-center gap-3 py-2 border-b border-[color:var(--ch-border)] last:border-b-0 text-[14px] ${r.is_me ? "font-bold text-orange-600 dark:text-orange-400" : "text-[color:var(--ch-text)]"}`}
               >
                 <span className="w-10 tabular-nums">{ordinal(r.rank)}</span>
-                <span className="flex-1">{r.is_me ? "You" : "Picker"}</span>
+                <span className="min-w-0 flex-1">
+                  {r.name ?? (r.is_me ? "You" : "Picker")}
+                  {r.is_me && r.name && <span className="font-semibold text-[color:var(--ch-text-2)]"> (you)</span>}
+                </span>
                 <span className="tabular-nums">{r.correct} of {r.settled}</span>
               </div>
             ))}
@@ -178,6 +181,61 @@ function TableBlock({ title, rows, empty }: { title: string; rows: TableRow[] | 
     </section>
   );
 }
+
+/** Set the name shown for you on the leaderboard (your profile name). */
+function LeaderboardName() {
+  const { data: name, isFetched } = useProfileName();
+  const save = useSaveProfileName();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState("");
+  if (!isFetched) return null;
+  const start = () => { setValue(name ?? ""); setEditing(true); };
+  const submit = () => {
+    const v = value.trim().replace(/\s+/g, " ");
+    if (v.length > 40 || v.includes("@")) {
+      toast({ title: "Try a shorter name", description: "Your first and last name works best." });
+      return;
+    }
+    save.mutate(v, {
+      onSuccess: () => { setEditing(false); toast({ title: "Name saved" }); },
+      onError: () => toast({ title: "Couldn't save your name", description: "Try again in a moment." }),
+    });
+  };
+  return (
+    <div className="mt-4 border-y border-[color:var(--ch-border)] py-3">
+      {editing ? (
+        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <input
+            autoFocus
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            placeholder="First and last name"
+            autoCapitalize="words"
+            className="min-w-0 flex-1 rounded-full border border-[color:var(--ch-border-strong)] bg-transparent px-3.5 py-2 text-[16px] text-[color:var(--ch-text)] outline-none placeholder:text-[color:var(--ch-muted)]"
+          />
+          <button type="submit" disabled={save.isPending} className="shrink-0 rounded-full bg-orange-500 px-4 py-2 text-sm font-semibold text-white disabled:opacity-80">
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </form>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-[14px] text-[color:var(--ch-text)]">
+            {name ? <>You show as <span className="font-bold">{shortName(name)}</span></> : "Add your name to show on the leaderboard."}
+          </span>
+          <button type="button" onClick={start} className="shrink-0 text-[14px] font-semibold text-orange-500">
+            {name ? "Edit" : "Add name"}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "Rhys Farrell" → "Rhys F.", as the leaderboard shows it. */
+const shortName = (full: string) => {
+  const parts = full.trim().split(/\s+/);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : parts[0];
+};
 
 export default function PickemPage() {
   const { user } = useAuth();
@@ -353,6 +411,7 @@ export default function PickemPage() {
           <p className="py-10 text-center text-[14px] text-[color:var(--ch-text-2)]">No games this week. Try next week.</p>
         ) : view === "leaderboard" ? (
           <>
+            {user && <LeaderboardName />}
             <TableBlock
               title={`${slate.label} · ${start === thisWeek ? "this week" : weekLabel(start)}`}
               rows={weekTable}

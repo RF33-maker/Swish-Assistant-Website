@@ -95,6 +95,8 @@ export interface TableRow {
   fewer: number;
   pickers: number;
   is_me: boolean;
+  /** "First L." from the profile or sign-up name; null if they haven't given one. */
+  name: string | null;
 }
 
 /** The table for a league: a week (from/to) or, without them, the season. */
@@ -120,4 +122,33 @@ export function usePickemTable(leagueIds: string[], from?: string, to?: string) 
 export function winnerOf(g: { home_score: number | null; away_score: number | null }): Side | null {
   if (g.home_score == null || g.away_score == null || g.home_score === g.away_score) return null;
   return g.home_score > g.away_score ? "home" : "away";
+}
+
+/** Your profile name: the one the leaderboard (and Home's greeting) uses. */
+export function useProfileName() {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["profile-name", user?.id],
+    enabled: !!user,
+    staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      const { data } = await supabase.from("profiles").select("name").eq("id", user!.id).maybeSingle();
+      return (data?.name as string | null) ?? null;
+    },
+  });
+}
+
+export function useSaveProfileName() {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (name: string) => {
+      const { error } = await supabase.from("profiles").upsert({ id: user!.id, name: name.trim() || null, updated_at: new Date().toISOString() });
+      if (error) throw error;
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ["profile-name"] });
+      qc.invalidateQueries({ queryKey: ["pickem-table"] });
+    },
+  });
 }
