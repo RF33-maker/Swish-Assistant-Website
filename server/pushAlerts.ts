@@ -69,6 +69,13 @@ export interface GameMoments {
   teamSlugs: { 1: Set<string>; 2: Set<string> };
   playerIds: Set<string>;
   alerts: DetectedAlert[];
+  /** Pictures for the alerts, as public URLs (null when there is none). */
+  images: {
+    teams: { 1: string | null; 2: string | null };
+    league: string | null;
+    /** Headshots of the players the alerts are about, cut-out first. */
+    players: Map<string, string>;
+  };
 }
 
 export interface RunOptions {
@@ -85,7 +92,7 @@ export interface RunSummary {
   games: number;
   moments: number;
   people: number;
-  planned: Array<{ userId: string; eventKey: string; title: string; body: string; url: string; phones: number }>;
+  planned: Array<{ userId: string; eventKey: string; title: string; body: string; url: string; imageUrl?: string; phones: number }>;
   sent: number;
   failed: number;
   removedTokens: number;
@@ -94,6 +101,17 @@ export interface RunSummary {
 
 /** live_events.created_at has no zone; the worker writes UTC. */
 const asUtc = (t: string | null) => (t ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(" ", "T")}Z`) : null);
+
+const SITE_URL = (process.env.SITE_URL || "https://swishassistant.com").replace(/\/$/, "");
+
+/** A stored path or a full URL → a public URL. */
+const publicUrl = (bucket: string, path: string | null | undefined): string | null => {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path)) return path;
+  // A few logos are files on the website itself, e.g. "/logos/REBA-SL.png".
+  if (path.startsWith("/")) return `${SITE_URL}${path}`;
+  return supabaseAdmin.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+};
 
 const personName = (r: any) =>
   String(r.full_name || [r.firstname, r.familyname].filter(Boolean).join(" ") || "").trim() || "A player";
@@ -231,6 +249,36 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
     const alerts = detectGameAlerts(game, rows, lines, standings).filter(fresh);
 
     const comp = (comps ?? []).find((c: any) => c.league_id === s.league_id) as LeagueCompRow | undefined;
+
+    // Pictures, only for games with something to say: team logos as stored
+    // (never recoloured), the league's logo for a team without one, and the
+    // headshots of the players the alerts are about.
+    const images: GameMoments["images"] = { teams: { 1: null, 2: null }, league: null, players: new Map() };
+    if (alerts.length) {
+      const teamIds = Array.from(new Set([game.home.teamId, s.home_team_id, game.away.teamId, s.away_team_id].filter(Boolean))) as string[];
+      const playerIds = Array.from(new Set(alerts.map((a) => a.playerId).filter(Boolean))) as string[];
+      const [logoRows, headshots] = await Promise.all([
+        teamIds.length ? supabaseAdmin.from("teams").select("team_id, logo_url").in("team_id", teamIds) : Promise.resolve({ data: [] as any[] }),
+        headshotsFor(playerIds),
+      ]);
+      const logoOf = (...ids: Array<string | null>) =>
+        publicUrl("team-logos", (logoRows.data ?? []).find((r: any) => ids.includes(r.team_id) && r.logo_url)?.logo_url);
+      images.teams[1] = logoOf(game.home.teamId, s.home_team_id);
+      images.teams[2] = logoOf(game.away.teamId, s.away_team_id);
+      // Each season has its own team rows and a new one often has no logo yet:
+      // use the club's logo from another of its rows, as the app does.
+      for (const n of [1, 2] as const) {
+        if (images.teams[n]) continue;
+        const names = Array.from(new Set([n === 1 ? game.home.name : game.away.name, n === 1 ? s.hometeam : s.awayteam].filter(Boolean))) as string[];
+        if (!names.length) continue;
+        const { data: same } = await supabaseAdmin.from("teams").select("logo_url").in("name", names).not("logo_url", "is", null).limit(1);
+        images.teams[n] = publicUrl("team-logos", same?.[0]?.logo_url);
+      }
+      const brand = comp?.competition_id ? (brands ?? []).find((b: any) => b.id === comp.competition_id) : undefined;
+      images.league = publicUrl("league-banners", (comp as any)?.logo_url || (brand as any)?.logo_url || null);
+      images.players = headshots;
+    }
+
     out.push({
       game,
       competitionSlug: comp?.slug ?? null,
@@ -241,6 +289,7 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
       },
       playerIds: new Set(lines.map((l) => l.playerId)),
       alerts,
+      images,
     });
   }
   return out;
@@ -345,6 +394,66 @@ async function loadPeople(): Promise<Person[]> {
   return people;
 }
 
+/**
+ * The picture on one person's alert: the player's headshot for a player
+ * moment; otherwise the logo of the side it is about, or of the team this
+ * person follows, or the home side's; the league's logo when the team has
+ * none; nothing when neither exists.
+ */
+export function imageFor(person: Person, game: GameMoments, alert: DetectedAlert): string | null {
+  if (alert.playerId) {
+    const photo = game.images.players.get(alert.playerId);
+    if (photo) return photo;
+  }
+  const followsTeam = (side: 1 | 2) => Array.from(game.teamSlugs[side]).some((k) => person.teamKeys.has(k));
+  const side: 1 | 2 = alert.side ?? (followsTeam(2) && !followsTeam(1) ? 2 : 1);
+  return game.images.teams[side] ?? game.images.league;
+}
+
+/**
+ * Each player's headshot, if they have one, as the app's quick view picks it:
+ * a cut-out from their own record or a linked one (same person, other
+ * seasons), else a plain photo the same way, else the identity's own photo.
+ * Players with none are left out, so their alerts fall back to a logo.
+ */
+async function headshotsFor(playerIds: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!playerIds.length) return out;
+  const { data: memberships } = await supabaseAdmin.from("player_identity_members").select("player_id, identity_id").in("player_id", playerIds);
+  const identityOf = new Map((memberships ?? []).map((m: any) => [m.player_id as string, m.identity_id as string]));
+  const identityIds = Array.from(new Set(identityOf.values()));
+  const [{ data: members }, { data: identities }] = identityIds.length
+    ? await Promise.all([
+        supabaseAdmin.from("player_identity_members").select("player_id, identity_id").in("identity_id", identityIds),
+        supabaseAdmin.from("player_identities").select("id, photo_path, photo_path_bg_removed").in("id", identityIds),
+      ])
+    : [{ data: [] as any[] }, { data: [] as any[] }];
+  const linked = new Map<string, string[]>();
+  for (const m of (members ?? []) as any[]) linked.set(m.identity_id, [...(linked.get(m.identity_id) ?? []), m.player_id]);
+  const groupOf = (id: string) => {
+    const identity = identityOf.get(id);
+    // Their own record first, then the linked ones.
+    return [id, ...((identity && linked.get(identity)) || []).filter((x) => x !== id)];
+  };
+  const allIds = Array.from(new Set(playerIds.flatMap(groupOf)));
+  const rows = await inBatches<any>(allIds, (b) => supabaseAdmin.from("players").select("id, photo_path, photo_path_bg_removed").in("id", b));
+  const byId = new Map(rows.map((r) => [r.id as string, r]));
+  const identityById = new Map(((identities ?? []) as any[]).map((r) => [r.id as string, r]));
+  for (const id of playerIds) {
+    const group = groupOf(id).map((x) => byId.get(x)).filter(Boolean);
+    const identity = identityOf.get(id) ? identityById.get(identityOf.get(id)!) : undefined;
+    const path =
+      group.find((r) => r.photo_path_bg_removed)?.photo_path_bg_removed ||
+      group.find((r) => r.photo_path)?.photo_path ||
+      identity?.photo_path_bg_removed ||
+      identity?.photo_path ||
+      null;
+    const url = publicUrl("player-photos", path);
+    if (url) out.set(id, url);
+  }
+  return out;
+}
+
 /** Does this person want this moment? Following and league scopes as docs/notifications.md sets out. */
 export function wants(person: Person, game: GameMoments, alert: DetectedAlert): boolean {
   if (!person.enabled) return false;
@@ -401,6 +510,7 @@ export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> 
     body: p.alert.body,
     url: alertPath(p.alert.alertKey, p.game.game.gameKey, { competitionSlug: p.game.competitionSlug, playerId: p.alert.playerId }),
     threadId: `game-${p.game.game.gameKey}`,
+    imageUrl: imageFor(p.person, p.game, p.alert) ?? undefined,
   });
 
   if (opts.dryRun) {
@@ -499,6 +609,7 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
         body: alert.body,
         url: alertPath(alert.alertKey, gameKey, { competitionSlug: moments.competitionSlug, playerId: alert.playerId }),
         threadId: `game-${gameKey}`,
+        imageUrl: imageFor({ teamKeys: new Set<string>() } as Person, moments, alert) ?? undefined,
       };
       const results = await sendPushes(tokens.map((t: any) => ({ token: t.token, environment: t.environment, message: msg })));
       res.json({ message: msg, results: results.map((r) => ({ ok: r.ok, status: r.status, reason: r.reason })) });
