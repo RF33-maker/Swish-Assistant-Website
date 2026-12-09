@@ -110,6 +110,10 @@ function GameRow({
       toast({ title: "This game has started", description: "Picks lock at tip-off." });
       return;
     }
+    if (savedPick) {
+      toast({ title: "Your pick is in", description: "Submitted picks are final." });
+      return;
+    }
     onPick(pick === side ? null : side);
   };
 
@@ -220,9 +224,9 @@ export default function PickemPage() {
   const { data: split } = useSplit(gameKeys);
   const submit = useSubmitPicks();
 
-  // Taps change a draft; nothing is saved until Submit. The draft holds only
-  // what differs from your saved picks (null = take a saved pick back), and
-  // carries across league tabs so one Submit saves everything.
+  // Taps change a draft; nothing is saved until Submit, and a submitted pick
+  // is final. The draft carries across league tabs and weeks so one Submit
+  // saves everything.
   const [draft, setDraft] = useState<Map<string, { side: Side | null; matchTime: string }>>(new Map());
   const pickOf = (key: string): Side | null => {
     const d = draft.get(key);
@@ -264,14 +268,15 @@ export default function PickemPage() {
       onSuccess: ({ saved, skipped }) => {
         setDraft(new Map());
         toast({
-          title: saved === 1 ? "Pick saved" : `${saved} picks saved`,
-          description: skipped ? `${skipped} had already tipped off, so ${skipped === 1 ? "it wasn't" : "they weren't"} saved.` : "You can change them until each game tips off.",
+          title: saved === 1 ? "Pick locked in" : `${saved} picks locked in`,
+          description: skipped ? `${skipped} had already tipped off, so ${skipped === 1 ? "it wasn't" : "they weren't"} saved.` : "Good luck. Check the leaderboard after the games.",
         });
       },
       onError: () => toast({ title: "Couldn't save your picks", description: "A game may have just tipped off. Try again." }),
     });
   };
 
+  const [view, setView] = useState<"picks" | "leaderboard">("picks");
   const thisWeek = weekStart(ukToday());
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
@@ -290,8 +295,25 @@ export default function PickemPage() {
           </div>
         </div>
         <p className="mt-1.5 text-[14px] text-[color:var(--ch-text-2)]">
-          Pick the winner of every game. Each one locks at tip-off.
+          Pick the winner of every game, then submit. Submitted picks are final.
         </p>
+
+        <div role="tablist" aria-label="Pick'em" className="mt-4 grid grid-cols-2 rounded-full border border-[color:var(--ch-border-strong)] p-1">
+          {(["picks", "leaderboard"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              className={`rounded-full py-2 text-[14px] font-semibold transition-colors duration-200 ${
+                view === v ? "bg-orange-500 text-white" : "text-[color:var(--ch-text)]"
+              }`}
+            >
+              {v === "picks" ? "Your picks" : "Leaderboard"}
+            </button>
+          ))}
+        </div>
 
         {!user && (
           <div className="mt-4 flex items-center justify-between gap-3 border-y border-[color:var(--ch-border)] py-3">
@@ -329,6 +351,18 @@ export default function PickemPage() {
           <p className="py-10 text-center text-[14px] text-[color:var(--ch-text-2)]">Loading this week's games…</p>
         ) : !slate ? (
           <p className="py-10 text-center text-[14px] text-[color:var(--ch-text-2)]">No games this week. Try next week.</p>
+        ) : view === "leaderboard" ? (
+          <>
+            <TableBlock
+              title={`${slate.label} · ${start === thisWeek ? "this week" : weekLabel(start)}`}
+              rows={weekTable}
+              empty="Fills in once this week's picked games finish."
+            />
+            <TableBlock title={`${slate.label} · season`} rows={seasonTable} empty="Starts once the first picked game finishes." />
+            <p className="pt-5 text-[12px] text-[color:var(--ch-muted)]">
+              One point for each winner you call. Just for fun: no prizes and nothing to pay. Forfeits don't count.
+            </p>
+          </>
         ) : (
           <>
             <div className="pt-4">
@@ -363,15 +397,16 @@ export default function PickemPage() {
                   type="button"
                   onClick={onSubmit}
                   disabled={submit.isPending}
-                  className="w-full rounded-full bg-orange-500 py-3.5 text-[15px] font-bold text-white shadow-lg shadow-black/30 transition-transform duration-150 active:scale-[0.98] disabled:opacity-80"
+                  className="w-full rounded-full bg-orange-500 py-2.5 text-white shadow-lg shadow-black/30 transition-transform duration-150 active:scale-[0.98] disabled:opacity-80"
                 >
-                  {submit.isPending ? "Saving…" : changes === 1 ? "Submit 1 pick" : `Submit ${changes} picks`}
+                  <span className="block text-[15px] font-bold leading-tight">
+                    {submit.isPending ? "Saving…" : changes === 1 ? "Submit 1 pick" : `Submit ${changes} picks`}
+                  </span>
+                  <span className="block text-[11px] leading-tight text-white/85">Picks are final once submitted</span>
                 </button>
               </div>
             )}
 
-            <TableBlock title="This week" rows={weekTable} empty="No games finished yet this week." />
-            <TableBlock title="Season" rows={seasonTable} empty="The table starts once a picked game finishes." />
             <p className="pt-5 text-[12px] text-[color:var(--ch-muted)]">
               Just for fun: no prizes and nothing to pay. Forfeits don't count.
             </p>

@@ -42,8 +42,8 @@ export function useMyPicks(gameKeys: string[]) {
 }
 
 /**
- * Save a set of changes in one go when you press Submit: a side to pick or
- * change to, or null to take a pick back. Games that have tipped off since
+ * Save your picks in one go when you press Submit. Submitted picks are final
+ * (the database refuses changes), so only games without a pick are sent. Games that have tipped off since
  * are left out (the database would refuse them anyway).
  */
 export function useSubmitPicks() {
@@ -54,7 +54,8 @@ export function useSubmitPicks() {
       const upserts = open.filter(([, c]) => c.side).map(([gameKey, c]) => ({ game_key: gameKey, pick: c.side as Side }));
       const removals = open.filter(([, c]) => !c.side).map(([gameKey]) => gameKey);
       if (upserts.length) {
-        const { error } = await supabase.from("pickem_picks").upsert(upserts, { onConflict: "user_id,game_key" });
+        // Submitted picks are final, so these are always new rows.
+        const { error } = await supabase.from("pickem_picks").insert(upserts);
         if (error) throw error;
       }
       if (removals.length) {
