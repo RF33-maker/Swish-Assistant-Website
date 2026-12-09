@@ -41,39 +41,42 @@ export function useMyPicks(gameKeys: string[]) {
   });
 }
 
-/** Pick a side, change it, or (side null) take the pick back. */
-export function useSetPick(gameKeys: string[]) {
-  const { user } = useAuth();
+/**
+ * Save a set of changes in one go when you press Submit: a side to pick or
+ * change to, or null to take a pick back. Games that have tipped off since
+ * are left out (the database would refuse them anyway).
+ */
+export function useSubmitPicks() {
   const qc = useQueryClient();
-  const key = picksKey(user?.id, gameKeys);
   return useMutation({
-    mutationFn: async ({ gameKey, side }: { gameKey: string; side: Side | null }) => {
-      const { error } = side
-        ? await supabase.from("pickem_picks").upsert({ game_key: gameKey, pick: side }, { onConflict: "user_id,game_key" })
-        : await supabase.from("pickem_picks").delete().eq("game_key", gameKey);
-      if (error) throw error;
+    mutationFn: async (changes: Map<string, { side: Side | null; matchTime: string }>) => {
+      const open = Array.from(changes.entries()).filter(([, c]) => !isLocked(c.matchTime));
+      const upserts = open.filter(([, c]) => c.side).map(([gameKey, c]) => ({ game_key: gameKey, pick: c.side as Side }));
+      const removals = open.filter(([, c]) => !c.side).map(([gameKey]) => gameKey);
+      if (upserts.length) {
+        const { error } = await supabase.from("pickem_picks").upsert(upserts, { onConflict: "user_id,game_key" });
+        if (error) throw error;
+      }
+      if (removals.length) {
+        const { error } = await supabase.from("pickem_picks").delete().in("game_key", removals);
+        if (error) throw error;
+      }
+      return { saved: open.length, skipped: changes.size - open.length };
     },
-    onMutate: async ({ gameKey, side }) => {
-      await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<Map<string, Side>>(key);
-      const next = new Map(before ?? []);
-      if (side) next.set(gameKey, side);
-      else next.delete(gameKey);
-      qc.setQueryData(key, next);
-      return { before };
-    },
-    onError: (_e, _v, ctx) => qc.setQueryData(key, ctx?.before),
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: key });
+      qc.invalidateQueries({ queryKey: ["pickem-picks"] });
       qc.invalidateQueries({ queryKey: ["pickem-split"] });
+      qc.invalidateQueries({ queryKey: ["pickem-table"] });
     },
   });
 }
 
 /** How many picked each side, for games you've picked or that have started. */
-export function useSplit(gameKeys: string[], picksVersion: string) {
+export function useSplit(gameKeys: string[]) {
   return useQuery({
-    queryKey: ["pickem-split", gameKeys.join(","), picksVersion],
+    queryKey: ["pickem-split", gameKeys.join(",")],
+    // Keep the last numbers on screen while new ones load, so rows don't jump.
+    placeholderData: (prev) => prev,
     enabled: gameKeys.length > 0,
     staleTime: 60 * 1000,
     queryFn: async () => {

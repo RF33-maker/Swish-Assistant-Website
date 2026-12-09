@@ -11,7 +11,7 @@ import { addDays, ukToday, useWeekGames, weekStart, type DayGame } from "@/lib/d
 import { dayLabel, formatTipOff } from "@/lib/scores";
 import { normalizeTeamName } from "@/lib/teamUtils";
 import { isNativeApp } from "@/lib/nativeApp";
-import { isLocked, useMyPicks, usePickemTable, useSetPick, useSplit, winnerOf, type Side, type TableRow } from "@/lib/pickem";
+import { isLocked, useMyPicks, usePickemTable, useSubmitPicks, useSplit, winnerOf, type Side, type TableRow } from "@/lib/pickem";
 import { isYouthCompetition } from "@shared/youth";
 
 /**
@@ -43,46 +43,57 @@ interface Slate {
 }
 
 function TeamButton({
-  name, leagueId, side, picked, share, locked, result, onPick,
+  name, leagueId, side, picked, saved, share, locked, result, onPick,
 }: {
   name: string;
   leagueId: string;
   side: Side;
   picked: boolean;
+  /** Picked and submitted, rather than a change waiting for Submit. */
+  saved: boolean;
   share: number | null;
   locked: boolean;
   result: "won" | "lost" | null;
   onPick: () => void;
 }) {
-  const tone = picked
-    ? "border-orange-500 bg-orange-500/10 text-[color:var(--ch-text)]"
-    : "border-[color:var(--ch-border)] text-[color:var(--ch-text)]";
+  // Picking only changes colours and fades the tick in: nothing in the button
+  // changes size, so the row never jumps.
   return (
     <button
       type="button"
       onClick={onPick}
       aria-pressed={picked}
-      aria-label={`${normalizeTeamName(name)}${picked ? ", your pick" : ""}${locked ? ", locked" : ""}`}
-      className={`flex min-w-0 flex-1 items-center gap-2 rounded-[12px] border px-2.5 py-2 text-left transition-colors ${
+      aria-label={`${normalizeTeamName(name)}${picked ? (saved ? ", your pick" : ", picked, not submitted") : ""}${locked ? ", locked" : ""}`}
+      className={`relative flex min-w-0 flex-1 items-center gap-2 rounded-[12px] border px-2.5 py-2 text-left text-[color:var(--ch-text)] transition-[background-color,border-color,transform,opacity] duration-200 ease-out active:scale-[0.97] [-webkit-tap-highlight-color:transparent] ${
         side === "away" ? "flex-row-reverse text-right" : ""
-      } ${tone} ${locked && !picked ? "opacity-70" : ""}`}
+      } ${picked ? "border-orange-500 bg-orange-500/15" : "border-[color:var(--ch-border)] bg-transparent"} ${locked && !picked ? "opacity-60" : "opacity-100"}`}
     >
       <TeamLogo teamName={name} leagueId={leagueId} size="sm" />
       <span className="min-w-0 flex-1">
         <span className={`block text-[14px] leading-tight ${result === "won" ? "font-bold" : "font-semibold"}`}>{normalizeTeamName(name)}</span>
-        {share != null && (
-          <span className="block text-[11px] text-[color:var(--ch-text-2)]">{share}% picked</span>
-        )}
+        {/* Always takes its line, so the share appearing doesn't move anything. */}
+        <span className="block h-[15px] text-[11px] leading-[15px] text-[color:var(--ch-text-2)] transition-opacity duration-300" style={{ opacity: share != null ? 1 : 0 }}>
+          {share != null ? `${share}% picked` : "\u00a0"}
+        </span>
+      </span>
+      <span
+        aria-hidden="true"
+        className={`absolute -top-1.5 ${side === "home" ? "-right-1.5" : "-left-1.5"} grid h-5 w-5 place-items-center rounded-full bg-orange-500 text-white transition-[opacity,transform] duration-200 ease-out ${
+          picked && saved ? "scale-100 opacity-100" : "scale-50 opacity-0"
+        }`}
+      >
+        <Check className="h-3 w-3" strokeWidth={3} />
       </span>
     </button>
   );
 }
 
 function GameRow({
-  game, pick, split, signedIn, onPick,
+  game, pick, savedPick, split, signedIn, onPick,
 }: {
   game: DayGame;
-  pick: Side | undefined;
+  pick: Side | null | undefined;
+  savedPick: Side | undefined;
   split: { home: number; away: number } | undefined;
   signedIn: boolean;
   onPick: (side: Side | null) => void;
@@ -105,7 +116,7 @@ function GameRow({
   return (
     <div className="flex items-center gap-2 py-2.5 border-b border-[color:var(--ch-border)] last:border-b-0">
       <TeamButton
-        name={game.home_team} leagueId={game.league_id} side="home" picked={pick === "home"} share={share("home")}
+        name={game.home_team} leagueId={game.league_id} side="home" picked={pick === "home"} saved={savedPick === "home"} share={share("home")}
         locked={locked} result={winner ? (winner === "home" ? "won" : "lost") : null} onPick={() => tap("home")}
       />
       <div className="w-[52px] shrink-0 text-center">
@@ -116,14 +127,14 @@ function GameRow({
         ) : (
           <span className="text-[12px] font-semibold text-orange-500">Live</span>
         )}
-        <span className="mt-0.5 flex justify-center">
+        <span className="mt-0.5 flex h-4 justify-center">
           {outcome === "right" && <Check className="h-4 w-4 text-green-600" aria-label="You got it right" />}
           {outcome === "wrong" && <X className="h-4 w-4 text-red-500" aria-label="You got it wrong" />}
           {!outcome && locked && game.kind === "upcoming" && <Lock className="h-3.5 w-3.5 text-[color:var(--ch-muted)]" aria-label="Locked" />}
         </span>
       </div>
       <TeamButton
-        name={game.away_team} leagueId={game.league_id} side="away" picked={pick === "away"} share={share("away")}
+        name={game.away_team} leagueId={game.league_id} side="away" picked={pick === "away"} saved={savedPick === "away"} share={share("away")}
         locked={locked} result={winner ? (winner === "away" ? "won" : "lost") : null} onPick={() => tap("away")}
       />
     </div>
@@ -206,14 +217,22 @@ export default function PickemPage() {
 
   const gameKeys = useMemo(() => (slate?.games ?? []).map((g) => g.game_key), [slate]);
   const { data: picks = new Map<string, Side>() } = useMyPicks(gameKeys);
-  const setPick = useSetPick(gameKeys);
-  const picksVersion = Array.from(picks.entries()).map(([k, v]) => `${k}${v[0]}`).join("");
-  const { data: split } = useSplit(gameKeys, picksVersion);
+  const { data: split } = useSplit(gameKeys);
+  const submit = useSubmitPicks();
+
+  // Taps change a draft; nothing is saved until Submit. The draft holds only
+  // what differs from your saved picks (null = take a saved pick back), and
+  // carries across league tabs so one Submit saves everything.
+  const [draft, setDraft] = useState<Map<string, { side: Side | null; matchTime: string }>>(new Map());
+  const pickOf = (key: string): Side | null => {
+    const d = draft.get(key);
+    return d ? d.side : picks.get(key) ?? null;
+  };
   const { data: weekTable } = usePickemTable(slate?.leagueIds ?? [], `${start}T00:00:00Z`, `${addDays(start, 7)}T00:00:00Z`);
   const { data: seasonTable } = usePickemTable(slate?.leagueIds ?? []);
 
   const open = (slate?.games ?? []).filter((g) => g.kind === "upcoming" && !isLocked(g.match_time));
-  const toPick = open.filter((g) => !picks.has(g.game_key)).length;
+  const toPick = open.filter((g) => !pickOf(g.game_key)).length;
   const decided = (slate?.games ?? []).filter((g) => picks.has(g.game_key) && g.kind === "result" && winnerOf(g));
   const right = decided.filter((g) => picks.get(g.game_key) === winnerOf(g)).length;
 
@@ -226,15 +245,31 @@ export default function PickemPage() {
     return Array.from(days.entries());
   }, [slate]);
 
-  const onPick = (gameKey: string, side: Side | null) => {
+  const onPick = (game: DayGame, side: Side | null) => {
     if (!user) {
       navigate("/auth?tab=register");
       return;
     }
-    setPick.mutate(
-      { gameKey, side },
-      { onError: () => toast({ title: "Couldn't save that pick", description: "It may have just tipped off. Try again." }) },
-    );
+    setDraft((prev) => {
+      const next = new Map(prev);
+      if (side === (picks.get(game.game_key) ?? null)) next.delete(game.game_key);
+      else next.set(game.game_key, { side, matchTime: game.match_time });
+      return next;
+    });
+  };
+
+  const changes = draft.size;
+  const onSubmit = () => {
+    submit.mutate(draft, {
+      onSuccess: ({ saved, skipped }) => {
+        setDraft(new Map());
+        toast({
+          title: saved === 1 ? "Pick saved" : `${saved} picks saved`,
+          description: skipped ? `${skipped} had already tipped off, so ${skipped === 1 ? "it wasn't" : "they weren't"} saved.` : "You can change them until each game tips off.",
+        });
+      },
+      onError: () => toast({ title: "Couldn't save your picks", description: "A game may have just tipped off. Try again." }),
+    });
   };
 
   const thisWeek = weekStart(ukToday());
@@ -312,14 +347,28 @@ export default function PickemPage() {
                   <GameRow
                     key={g.game_key}
                     game={g}
-                    pick={picks.get(g.game_key)}
+                    pick={pickOf(g.game_key)}
+                    savedPick={picks.get(g.game_key)}
                     split={split?.get(g.game_key)}
                     signedIn={!!user}
-                    onPick={(side) => onPick(g.game_key, side)}
+                    onPick={(side) => onPick(g, side)}
                   />
                 ))}
               </section>
             ))}
+
+            {user && (changes > 0 || submit.isPending) && (
+              <div className="sticky z-30 pt-4" style={{ bottom: "calc(var(--app-tab-bar-height, 0px) + 12px)" }}>
+                <button
+                  type="button"
+                  onClick={onSubmit}
+                  disabled={submit.isPending}
+                  className="w-full rounded-full bg-orange-500 py-3.5 text-[15px] font-bold text-white shadow-lg shadow-black/30 transition-transform duration-150 active:scale-[0.98] disabled:opacity-80"
+                >
+                  {submit.isPending ? "Saving…" : changes === 1 ? "Submit 1 pick" : `Submit ${changes} picks`}
+                </button>
+              </div>
+            )}
 
             <TableBlock title="This week" rows={weekTable} empty="No games finished yet this week." />
             <TableBlock title="Season" rows={seasonTable} empty="The table starts once a picked game finishes." />
