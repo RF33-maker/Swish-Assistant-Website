@@ -73,8 +73,6 @@ export interface GameMoments {
   images: {
     teams: { 1: string | null; 2: string | null };
     league: string | null;
-    /** Headshots of the players the alerts are about, cut-out first. */
-    players: Map<string, string>;
   };
 }
 
@@ -251,16 +249,13 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
     const comp = (comps ?? []).find((c: any) => c.league_id === s.league_id) as LeagueCompRow | undefined;
 
     // Pictures, only for games with something to say: team logos as stored
-    // (never recoloured), the league's logo for a team without one, and the
-    // headshots of the players the alerts are about.
-    const images: GameMoments["images"] = { teams: { 1: null, 2: null }, league: null, players: new Map() };
+    // (never recoloured), and the league's logo for a team without one.
+    const images: GameMoments["images"] = { teams: { 1: null, 2: null }, league: null };
     if (alerts.length) {
       const teamIds = Array.from(new Set([game.home.teamId, s.home_team_id, game.away.teamId, s.away_team_id].filter(Boolean))) as string[];
-      const playerIds = Array.from(new Set(alerts.map((a) => a.playerId).filter(Boolean))) as string[];
-      const [logoRows, headshots] = await Promise.all([
-        teamIds.length ? supabaseAdmin.from("teams").select("team_id, logo_url").in("team_id", teamIds) : Promise.resolve({ data: [] as any[] }),
-        headshotsFor(playerIds),
-      ]);
+      const logoRows = teamIds.length
+        ? await supabaseAdmin.from("teams").select("team_id, logo_url").in("team_id", teamIds)
+        : { data: [] as any[] };
       const logoOf = (...ids: Array<string | null>) =>
         publicUrl("team-logos", (logoRows.data ?? []).find((r: any) => ids.includes(r.team_id) && r.logo_url)?.logo_url);
       images.teams[1] = logoOf(game.home.teamId, s.home_team_id);
@@ -276,7 +271,6 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
       }
       const brand = comp?.competition_id ? (brands ?? []).find((b: any) => b.id === comp.competition_id) : undefined;
       images.league = publicUrl("league-banners", (comp as any)?.logo_url || (brand as any)?.logo_url || null);
-      images.players = headshots;
     }
 
     out.push({
@@ -395,63 +389,15 @@ async function loadPeople(): Promise<Person[]> {
 }
 
 /**
- * The picture on one person's alert: the player's headshot for a player
- * moment; otherwise the logo of the side it is about, or of the team this
- * person follows, or the home side's; the league's logo when the team has
- * none; nothing when neither exists.
+ * The picture on one person's alert: the logo of the side it is about (a
+ * player's alert shows their team's), or of the team this person follows, or
+ * the home side's; the league's logo when the team has none; nothing when
+ * neither exists.
  */
 export function imageFor(person: Person, game: GameMoments, alert: DetectedAlert): string | null {
-  if (alert.playerId) {
-    const photo = game.images.players.get(alert.playerId);
-    if (photo) return photo;
-  }
   const followsTeam = (side: 1 | 2) => Array.from(game.teamSlugs[side]).some((k) => person.teamKeys.has(k));
   const side: 1 | 2 = alert.side ?? (followsTeam(2) && !followsTeam(1) ? 2 : 1);
   return game.images.teams[side] ?? game.images.league;
-}
-
-/**
- * Each player's headshot, if they have one, as the app's quick view picks it:
- * a cut-out from their own record or a linked one (same person, other
- * seasons), else a plain photo the same way, else the identity's own photo.
- * Players with none are left out, so their alerts fall back to a logo.
- */
-async function headshotsFor(playerIds: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  if (!playerIds.length) return out;
-  const { data: memberships } = await supabaseAdmin.from("player_identity_members").select("player_id, identity_id").in("player_id", playerIds);
-  const identityOf = new Map((memberships ?? []).map((m: any) => [m.player_id as string, m.identity_id as string]));
-  const identityIds = Array.from(new Set(identityOf.values()));
-  const [{ data: members }, { data: identities }] = identityIds.length
-    ? await Promise.all([
-        supabaseAdmin.from("player_identity_members").select("player_id, identity_id").in("identity_id", identityIds),
-        supabaseAdmin.from("player_identities").select("id, photo_path, photo_path_bg_removed").in("id", identityIds),
-      ])
-    : [{ data: [] as any[] }, { data: [] as any[] }];
-  const linked = new Map<string, string[]>();
-  for (const m of (members ?? []) as any[]) linked.set(m.identity_id, [...(linked.get(m.identity_id) ?? []), m.player_id]);
-  const groupOf = (id: string) => {
-    const identity = identityOf.get(id);
-    // Their own record first, then the linked ones.
-    return [id, ...((identity && linked.get(identity)) || []).filter((x) => x !== id)];
-  };
-  const allIds = Array.from(new Set(playerIds.flatMap(groupOf)));
-  const rows = await inBatches<any>(allIds, (b) => supabaseAdmin.from("players").select("id, photo_path, photo_path_bg_removed").in("id", b));
-  const byId = new Map(rows.map((r) => [r.id as string, r]));
-  const identityById = new Map(((identities ?? []) as any[]).map((r) => [r.id as string, r]));
-  for (const id of playerIds) {
-    const group = groupOf(id).map((x) => byId.get(x)).filter(Boolean);
-    const identity = identityOf.get(id) ? identityById.get(identityOf.get(id)!) : undefined;
-    const path =
-      group.find((r) => r.photo_path_bg_removed)?.photo_path_bg_removed ||
-      group.find((r) => r.photo_path)?.photo_path ||
-      identity?.photo_path_bg_removed ||
-      identity?.photo_path ||
-      null;
-    const url = publicUrl("player-photos", path);
-    if (url) out.set(id, url);
-  }
-  return out;
 }
 
 /** Does this person want this moment? Following and league scopes as docs/notifications.md sets out. */
