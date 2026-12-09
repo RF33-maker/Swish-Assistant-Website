@@ -16,7 +16,7 @@
  */
 
 export type AlertTier = "free" | "plus";
-export type AlertGroup = "scores" | "game" | "player";
+export type AlertGroup = "scores" | "game" | "player" | "pickem";
 export type AlertScope = "following" | "leagues";
 
 export interface AlertType {
@@ -27,8 +27,8 @@ export interface AlertType {
   detail?: string;
   /** For player milestones: sent the moment a player reaches this in a game. */
   milestone?: { stat: "points" | "rebounds" | "assists" | "threes"; at: number };
-  /** Where tapping the alert lands in that game. See GameTab and alertPath(). */
-  opens: GameTab;
+  /** Where tapping the alert lands: a tab of that game, or an app page. See alertPath(). */
+  opens: GameTab | AppPage;
   /** True when the alert is about one player: the box score opens with their row picked out. */
   aboutPlayer?: boolean;
 }
@@ -42,6 +42,19 @@ export interface AlertType {
  */
 export type GameTab = "live" | "game" | "boxscore";
 
+/**
+ * Alerts that aren't about one game open a page of the app instead:
+ *   pickem    /pickem, this week's picks
+ */
+export type AppPage = "pickem";
+export const APP_PAGES: Record<AppPage, string> = { pickem: "/pickem" };
+const isAppPage = (opens: string): opens is AppPage => Object.prototype.hasOwnProperty.call(APP_PAGES, opens);
+
+/**
+ * The sections of the Notifications screen, each alert with a Following and a
+ * Leagues switch. The "pickem" group isn't listed: its one alert has a single
+ * on/off switch (stored in `following`), so the screen shows it on its own.
+ */
 export const ALERT_GROUPS: Array<{ group: AlertGroup; title: string }> = [
   { group: "scores", title: "Scores" },
   { group: "game", title: "During the game" },
@@ -73,13 +86,17 @@ export const NOTIFICATION_ALERTS: AlertType[] = [
   { key: "assists_10", group: "player", tier: "plus", label: "10 assists", milestone: { stat: "assists", at: 10 }, opens: "boxscore", aboutPlayer: true },
   { key: "threes_6", group: "player", tier: "plus", label: "6 threes", milestone: { stat: "threes", at: 6 }, opens: "boxscore", aboutPlayer: true },
   { key: "perfect_shooting", group: "player", tier: "plus", label: "Perfect shooting", detail: "8 or more shots, none missed.", opens: "boxscore", aboutPlayer: true },
+
+  // Free: one switch, not per scope. On unless turned off; the sender
+  // (runPickemReminder) reads it from `following`. See shared/pickemReminder.ts.
+  { key: "pickem_reminder", group: "pickem", tier: "free", label: "Pick'em reminder", detail: "Monday morning, when the week's picks open.", opens: "pickem" },
 ];
 
 const PLUS_KEYS = new Set(NOTIFICATION_ALERTS.filter((a) => a.tier === "plus").map((a) => a.key));
 const KNOWN_KEYS = new Set(NOTIFICATION_ALERTS.map((a) => a.key));
 
 /** A new user's picks: the free alerts for who they follow, full time for any league they pick. */
-export const DEFAULT_FOLLOWING_ALERTS = ["final", "halftime", "top_performer", "double_double"];
+export const DEFAULT_FOLLOWING_ALERTS = ["final", "halftime", "top_performer", "double_double", "pickem_reminder"];
 export const DEFAULT_LEAGUE_ALERTS = ["final"];
 
 export const isPlusAlert = (key: string) => PLUS_KEYS.has(key);
@@ -102,13 +119,17 @@ export function alertsToSend(keys: string[], hasPlus: boolean): string[] {
  *     -> /competition/nbl-d1-26-27/game/2953307?tab=game
  *   alertPath("points_30", "2953307", { competitionSlug: "nbl-d1-26-27", playerId: "a1b2…" })
  *     -> /competition/nbl-d1-26-27/game/2953307?tab=boxscore&player=a1b2…
+ *
+ * An alert that opens an app page (APP_PAGES) goes there and ignores the game:
+ *   alertPath("pickem_reminder") -> /pickem
  */
 export function alertPath(
   alertKey: string,
-  gameKey: string,
+  gameKey = "",
   { competitionSlug, playerId }: { competitionSlug?: string | null; playerId?: string | null } = {},
 ): string {
   const alert = NOTIFICATION_ALERTS.find((a) => a.key === alertKey);
+  if (alert && isAppPage(alert.opens)) return APP_PAGES[alert.opens];
   const params = new URLSearchParams({ tab: alert?.opens ?? "game" });
   if (alert?.aboutPlayer && playerId) params.set("player", playerId);
   const game = competitionSlug

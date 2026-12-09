@@ -38,6 +38,29 @@
 - Settings: `APNS_KEY` (the .p8 contents) or `APNS_KEY_FILE` (a path, locally), plus `CRON_SECRET`. The Key ID (5BG79YUC95), Team ID and bundle ID are defaults in `server/apns.ts`.
 - Not done: the in-app inbox (step 4 below) and grouping busy weekends (step 5).
 
+**The Pick'em reminder** (`runPickemReminder` in `server/pushAlerts.ts`, rules in `shared/pickemReminder.ts`).
+- **What it says** (three lines, one emoji, no betting words):
+  - This week's picks are open 🗓️
+  - 12 NBL Division One games (two leagues are named; three or more read "28 games across 4 of your leagues")
+  - Picks lock at tip-off (or "2 still to pick · picks lock at tip-off" when some are already in)
+- Tapping it opens `/pickem`. The alert's `opens` is `"pickem"`, an app page; `alertPath("pickem_reminder")` maps it through `APP_PAGES`. The picture is the logo of the league with the most open games.
+- **When:** Mondays at 9am UK time. Vercel crons run in UTC, so `vercel.json` calls `GET /api/cron/pickem-reminder` at 08:00 and 09:00 UTC on Mondays, and only the call that lands at 09:xx in Europe/London sends (09:00 UTC in winter, 08:00 UTC in summer). It's protected by `CRON_SECRET`, like `/api/cron/push-alerts`.
+- **Who:**
+  - People with a phone in `push_tokens`, notifications on (`enabled`), and `pickem_reminder` in their `following` list.
+  - They follow at least one league (`user_follows` kind `league`) with a game this week (Monday to Sunday, UK) that hasn't tipped off. Only public competitions count, and youth competitions (`shared/youth.ts`) are left out.
+  - Anyone who has already picked every open game in those leagues (`pickem_picks`) is skipped.
+- **Once a week:** the run claims `push_alert_log` row `pickem_reminder:<Monday>` (with game_key `week:<Monday>`) per person before sending, so a second run that week sends nothing. No new table.
+- **The switch:** "Pick'em reminder", "Monday morning, when the week's picks open." It's free and on unless turned off. It's stored like the others, as a key in `notification_settings.following`, and it's in `DEFAULT_FOLLOWING_ALERTS`. It is one switch, not Following plus Leagues, so its group (`pickem`) isn't in `ALERT_GROUPS`. The Notifications screen on `feature/ios-capacitor` needs its own row for it before anyone can turn it off.
+- **Migration `20261214_pickem_reminder_switch.sql` (not applied):** it adds the key to the column default and to rows saved before the switch existed. Until it's applied, those people don't get the reminder; people with no row get it through the defaults in code.
+- **Who it can go to: `PICKEM_REMINDER`** in the server environment. `/pickem` is only in an app build that hasn't shipped, so this is **off by default**.
+  - `off` (or unset): nobody. The cron runs and sends nothing.
+  - `admins`: admin accounts, plus any user ids in `PICKEM_REMINDER_TESTERS` (comma-separated).
+  - `everyone`: switch on once an App Store build has Pick'em.
+- **To check, without sending:**
+  - `npx tsx --env-file=.env scripts/pickem-reminder-preview.ts` lists who would get what this week and why. Options: `--admins`, `--at <ISO time>`, `--switch-on` (as if the migration were applied).
+  - Admins: `GET /api/admin/push/pickem-reminder?audience=everyone|admins` does the same.
+  - Tests: `npx tsx --test scripts/pickemReminder.test.ts`.
+
 ## What the sender needs to do
 
 1. **Watch games.**
