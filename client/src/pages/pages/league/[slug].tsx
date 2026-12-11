@@ -40,6 +40,7 @@ import {
 } from "@/components/skeletons/LoadingSkeleton";
 import { PlayerComparison } from "@/components/PlayerComparison";
 import { TeamComparison } from "@/components/TeamComparison";
+import { TeamSpellsComparison } from "@/components/TeamSpellsComparison";
 import { LeagueLandscape, LeagueLandscapeTeaser } from "@/components/LeagueLandscape";
 import { useCompetitionCardBrand } from "@/hooks/useCompetitionCardBrand";
 import { TournamentBracket } from "@/components/TournamentBracket";
@@ -672,9 +673,9 @@ export default function LeaguePage() {
   }, [slug, navigate, previousSection]);
 
   // Player comparison, team comparison, or the league landscape; ?compare= opens one directly (a shared comparison link).
-  const [comparisonMode, setComparisonMode] = useState<'player' | 'team' | 'landscape'>(() => {
+  const [comparisonMode, setComparisonMode] = useState<'player' | 'team' | 'form' | 'landscape'>(() => {
     const mode = new URLSearchParams(window.location.search).get('compare');
-    return mode === 'team' || mode === 'landscape' ? mode : 'player';
+    return mode === 'team' || mode === 'form' || mode === 'landscape' ? mode : 'player';
   });
   // Who a comparison starts with when it is opened from a player's or a team's page.
   const [comparePreselect, setComparePreselect] = useState<{ playerSlug?: string | null; team?: string | null }>({});
@@ -5669,6 +5670,7 @@ export default function LeaguePage() {
                   {([
                     { mode: 'player', label: 'Players', testId: 'button-player-comparison' },
                     { mode: 'team', label: 'Teams', testId: 'button-team-comparison' },
+                    { mode: 'form', label: 'Streaks & spells', testId: 'button-team-spells' },
                     { mode: 'landscape', label: 'League landscape', testId: 'button-league-landscape' },
                   ] as const).map((option) => (
                     <button
@@ -5714,6 +5716,14 @@ export default function LeaguePage() {
                     preselectSlug={comparePreselect.playerSlug}
                     leagueName={league?.name}
                     leagueLogoUrl={cardLogoUrl}
+                  />
+                ) : comparisonMode === 'form' ? (
+                  <TeamSpellsComparison
+                    leagueId={league?.league_id || ""}
+                    allTeams={teamStatsData}
+                    brandColor={brandColorHex}
+                    scopedLeagueIds={isParentLeague ? selectedAgeGroupLeagueIds : [getDataLeagueId(slug, league?.league_id || "")]}
+                    preselectTeam={comparePreselect.team}
                   />
                 ) : (
                   <TeamComparison 

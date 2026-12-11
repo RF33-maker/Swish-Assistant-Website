@@ -222,7 +222,7 @@ export function Suggestions({
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {suggestions.map((s, idx) => (
             <button
-              key={s.label}
+              key={`${s.label}-${idx}`}
               type="button"
               onClick={() => onPick(s)}
               data-testid={`compare-suggestion-${idx}`}
