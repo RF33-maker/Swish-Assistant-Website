@@ -307,6 +307,23 @@ export function detectGameAlerts(
   };
 
   const sorted = [...events].sort((a, b) => a.action_number - b.action_number);
+  const byShirt = (side: number | null, shirt: string | null) =>
+    players.find((p) => String(p.side) === String(side) && (p.shirt ?? "").trim() === (shirt ?? "").trim() && !!shirt);
+
+  const withTopScorer = (line: string) => {
+    const top = topScorerLine();
+    return top ? `${line}\n${top}` : line;
+  };
+  // Points so far by player, from the play-by-play, for the top scorer at each break.
+  const pointsSoFar = new Map<string, { side: 1 | 2; shirt: string; name: string; pts: number }>();
+  const POINTS: Record<string, number> = { "3pt": 3, "2pt": 2, freethrow: 1 };
+  const topScorerLine = (): string | null => {
+    let best: { side: 1 | 2; shirt: string; name: string; pts: number } | null = null;
+    for (const p of Array.from(pointsSoFar.values())) if (!best || p.pts > best.pts) best = p;
+    if (!best || best.pts <= 0) return null;
+    const name = byShirt(best.side, best.shirt)?.name || best.name;
+    return name ? `Top scorer: ${shortName(name)} (${sideName(best.side)}), ${best.pts} pts` : null;
+  };
 
   // Play-by-play moments.
   let tipped = false;
@@ -330,6 +347,12 @@ export function detectGameAlerts(
     lastScore = score;
     const [h, a] = score;
     if (e.period != null) lastMoment = momentOf(e, (e.action_type ?? "").toLowerCase() === "period" && (e.sub_type ?? "").toLowerCase() === "end");
+    if (e.scoring && e.success !== false && POINTS[type] && (e.team_no === 1 || e.team_no === 2) && (e.shirt_number || e.player_name)) {
+      const k = `${e.team_no}:${(e.shirt_number ?? "").trim() || e.player_name}`;
+      const cur = pointsSoFar.get(k) ?? { side: e.team_no as 1 | 2, shirt: (e.shirt_number ?? "").trim(), name: e.player_name ?? "", pts: 0 };
+      cur.pts += POINTS[type];
+      pointsSoFar.set(k, cur);
+    }
 
     if (!tipped && ((type === "game" && sub === "start") || (type === "period" && sub === "start" && e.period === 1 && !isOvertime(e)))) {
       tipped = true;
@@ -342,11 +365,11 @@ export function detectGameAlerts(
           alertKey: "quarter_scores",
           eventKey: `quarter_scores:${g}:${e.period}`,
           title: `End of Q${e.period}`,
-          body: scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" }),
+          body: withTopScorer(scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" })),
           happenedAt: at,
         });
       } else if (e.period === 2) {
-        add({ alertKey: "halftime", eventKey: `halftime:${g}`, title: "Half time", body: scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" }), happenedAt: at });
+        add({ alertKey: "halftime", eventKey: `halftime:${g}`, title: "Half time", body: withTopScorer(scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" })), happenedAt: at });
       }
     }
 
@@ -440,8 +463,6 @@ export function detectGameAlerts(
     }
   }
 
-  const byShirt = (side: number | null, shirt: string | null) =>
-    players.find((p) => String(p.side) === String(side) && (p.shirt ?? "").trim() === (shirt ?? "").trim() && !!shirt);
   const fullTimeFresh = isFinal ? game.finalDetectedAt : null;
 
   // Full time.

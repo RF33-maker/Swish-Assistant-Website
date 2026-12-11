@@ -206,3 +206,17 @@ test("short names keep suffixes and spell out a very short surname's first name"
   assert.equal(shortName("William Lee"), "William Lee");
   assert.equal(shortName("Michael Diggins Jr."), "M. Diggins Jr");
 });
+
+test("quarter and half-time alerts name the top scorer so far, from the play-by-play", () => {
+  n = 0;
+  const events = [
+    ev({ period: 1, score: "3-0", team_no: 1, action_type: "3pt", shirt_number: "7" }),
+    ev({ period: 1, score: "3-2", team_no: 2, action_type: "2pt", shirt_number: "11", player_name: "S. Jones" }),
+    ev({ period: 1, score: "3-4", team_no: 2, action_type: "2pt", shirt_number: "11", player_name: "S. Jones" }),
+    ev({ period: 1, score: "3-5", team_no: 2, action_type: "freethrow", shirt_number: "11", player_name: "S. Jones" }),
+    ev({ period: 1, score: "3-5", team_no: 2, action_type: "freethrow", shirt_number: "11", success: false }),
+    ev({ action_type: "period", sub_type: "end", period: 1, score: "3-5", scoring: false, team_no: 0 }),
+  ];
+  const out = detectGameAlerts(game(), events, [line({ playerId: "p9", name: "Sam Jones", side: "2", shirt: "11", pts: 5 })]);
+  assert.equal(out.find((a) => a.alertKey === "quarter_scores")!.body, "BAT lead GCK 5–3\nTop scorer: S. Jones (BAT), 5 pts");
+});
