@@ -65,7 +65,7 @@ test("upset: the lower-placed side leading in the 4th, once there are enough gam
   assert.equal(detectGameAlerts(game(), events, [], { home: { position: 8, played: 2 }, away: { position: 2, played: 6 } }).length, 0);
 });
 
-test("a go-ahead basket in the last 5 seconds is a game-winner, named from the box score by shirt", () => {
+test("a go-ahead basket in the last 24 seconds is a game-winner, named from the box score by shirt", () => {
   n = 0;
   const events = [
     ev({ clock: "00:20:00", score: "80-81", team_no: 2, shirt_number: "11" }),
@@ -80,7 +80,7 @@ test("a go-ahead basket in the last 5 seconds is a game-winner, named from the b
   assert.equal(winner.body, "Go-ahead basket with 3.4s left\nGCK beat BAT 82–81");
   // A late basket that doesn't change who leads is not a game-winner.
   n = 0;
-  const notOne = [ev({ clock: "00:20:00", score: "82-79", team_no: 1 }), ev({ clock: "00:02:00", score: "82-81", team_no: 2 })];
+  const notOne = [ev({ clock: "00:40:00", score: "82-79", team_no: 1 }), ev({ clock: "00:02:00", score: "82-81", team_no: 2 })];
   assert.equal(detectGameAlerts(final, notOne, []).some((a) => a.alertKey === "game_winner"), false);
 });
 
@@ -154,4 +154,55 @@ test("short codes in score lines, the competition's tag on game titles", async (
   assert.equal(competitionTag("WNBL National Cup 26-27"), "WNBL Cup");
   assert.equal(competitionTag("REBA SL 18U Bristol stop FIBA"), "REBA 18U");
   assert.equal(competitionTag("Icelandic Women's Premier League 2026-27"), "IWPL");
+});
+
+test("game-winner: the go-ahead basket with 10.1s left that stood (JJ White, Surrey v Leicester)", () => {
+  n = 0;
+  const events = [
+    ev({ clock: "00:28:50", score: "77-77", team_no: 1, shirt_number: "2" }),
+    ev({ clock: "00:10:10", score: "77-80", team_no: 2, shirt_number: "1", action_type: "3pt" }),
+    ev({ clock: "00:04:40", score: "77-80", team_no: 1, success: false, action_type: "3pt" }),
+  ];
+  const final = game({ status: "final", finalDetectedAt: "2026-12-11T21:20:00Z", home: { ...game().home, score: 77 }, away: { ...game().away, score: 80 } });
+  const out = detectGameAlerts(final, events, [line({ playerId: "jj", name: "JJ White", side: "2", shirt: "1", pts: 18 })]);
+  const winner = out.find((a) => a.alertKey === "game_winner")!;
+  assert.equal(winner.title, "Game-winner: J. White 🎯");
+  assert.equal(winner.body, "Go-ahead basket with 10.1s left\nBAT beat GCK 80–77");
+  // Out of the last 24 seconds it isn't one.
+  n = 0;
+  const early = [ev({ clock: "00:40:00", score: "77-80", team_no: 2 })];
+  assert.equal(detectGameAlerts(final, early, []).some((a) => a.alertKey === "game_winner"), false);
+});
+
+test("runs: 10 unanswered points, once per run; a basket the other way starts a new one", () => {
+  n = 0;
+  const events = [
+    ev({ period: 3, clock: "08:00:00", score: "40-42", team_no: 2 }),
+    ev({ period: 3, clock: "07:30:00", score: "43-42", team_no: 1 }),
+    ev({ period: 3, clock: "07:00:00", score: "45-42", team_no: 1 }),
+    ev({ period: 3, clock: "06:30:00", score: "45-42", team_no: 2, success: false }),
+    ev({ period: 3, clock: "06:00:00", score: "48-42", team_no: 1 }),
+    ev({ period: 3, clock: "05:30:00", score: "50-42", team_no: 1 }),
+    ev({ period: 3, clock: "05:00:00", score: "52-42", team_no: 1 }),
+    ev({ period: 3, clock: "04:30:00", score: "55-42", team_no: 1 }),
+    ev({ period: 3, clock: "04:00:00", score: "55-44", team_no: 2 }),
+  ];
+  const runs = detectGameAlerts(game(), events, []).filter((a) => a.alertKey === "run");
+  assert.equal(runs.length, 1);
+  assert.equal(runs[0].title, "Gloucester City Kings on a 10–0 run ⚡");
+  // The run began at 40–42, so 50–42 is 10–0.
+  assert.equal(runs[0].body, "GCK lead BAT 50–42 · 5:30 Q3");
+  assert.equal(runs[0].side, 1);
+  // A run first passing 10 with a three reads "an 11–0 run".
+  assert.equal(detectGameAlerts(game(), [...events.slice(0, 5), ev({ period: 3, score: "51-42", team_no: 1 })], []).find((a) => a.alertKey === "run")!.title, "Gloucester City Kings on an 11–0 run ⚡");
+});
+
+test("short names keep suffixes and spell out a very short surname's first name", async () => {
+  const { shortName } = await import("../shared/gameAlerts");
+  assert.equal(shortName("Erik Reynolds Ii"), "E. Reynolds II");
+  assert.equal(shortName("Deante Johnson Jr"), "D. Johnson Jr");
+  assert.equal(shortName("Maxwell Lewis Iii"), "M. Lewis III");
+  assert.equal(shortName("Chieh Ou"), "Chieh Ou");
+  assert.equal(shortName("William Lee"), "William Lee");
+  assert.equal(shortName("Michael Diggins Jr."), "M. Diggins Jr");
 });
