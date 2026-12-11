@@ -187,7 +187,7 @@ const ordinal = (n: number) => {
 };
 
 /** 272 → "4:32"; under a minute keeps tenths: 4.3 → "4.3s". */
-function clockText(seconds: number): string {
+export function clockText(seconds: number): string {
   if (seconds < 60) return `${Math.max(0, Math.floor(seconds * 10) / 10)}s`;
   const s = Math.floor(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;

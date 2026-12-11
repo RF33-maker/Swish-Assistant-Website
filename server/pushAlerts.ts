@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { supabaseAdmin } from "./supabaseServiceClient";
+import { runLiveActivities } from "./liveActivities";
 import { apnsConfigured, sendPushes, type ApnsEnvironment } from "./apns";
 import {
   detectGameAlerts,
@@ -525,9 +526,17 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
     if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });
     if (!cronAuthorised(req)) return res.status(401).json({ error: "Unauthorised" });
     try {
-      const out = await runPushAlerts();
+      // Live Activities (lock-screen scores) run alongside, and one failing doesn't stop the other.
+      const [out, live] = await Promise.all([
+        runPushAlerts(),
+        runLiveActivities().catch((err) => {
+          console.error("[LiveActivities] run failed", err?.message);
+          return null;
+        }),
+      ]);
       if (out.sent || out.failed) console.log(`[PushAlerts] ${out.games} games, ${out.moments} moments, sent ${out.sent}, failed ${out.failed}, removed ${out.removedTokens}`);
-      res.json({ ...out, planned: out.planned.length });
+      if (live && (live.sent || live.failed)) console.log(`[LiveActivities] ${live.games} games, sent ${live.sent}, ended ${live.ended}, failed ${live.failed}`);
+      res.json({ ...out, planned: out.planned.length, liveActivities: live });
     } catch (err: any) {
       console.error("[PushAlerts] run failed", err?.message);
       res.status(500).json({ error: err?.message || "The alert run failed." });
