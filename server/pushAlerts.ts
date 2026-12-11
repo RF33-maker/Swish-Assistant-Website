@@ -335,12 +335,14 @@ async function plusHolders(userIds: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (!userIds.length) return out;
   const live = process.env.VITE_SWISH_PLUS_LIVE === "true";
-  if (live) {
-    const rows = await inBatches<any>(userIds, (b) =>
-      supabaseAdmin.from("user_entitlements").select("user_id, expires_at").eq("entitlement", "plus").in("user_id", b),
-    );
-    const now = Date.now();
-    for (const r of rows) if (!r.expires_at || new Date(r.expires_at).getTime() > now) out.add(r.user_id);
+  // After launch any live Swish+ row counts; before it, only grants made by hand (testers).
+  const rows = await inBatches<any>(userIds, (b) =>
+    supabaseAdmin.from("user_entitlements").select("user_id, expires_at, source").eq("entitlement", "plus").in("user_id", b),
+  );
+  const now = Date.now();
+  for (const r of rows) {
+    if (!live && r.source !== "manual") continue;
+    if (!r.expires_at || new Date(r.expires_at).getTime() > now) out.add(r.user_id);
   }
   // Admins (and, after launch, coaches) have it through their role.
   const rest = userIds.filter((id) => !out.has(id));
