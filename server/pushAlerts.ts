@@ -20,6 +20,17 @@ import {
   NOTIFICATION_ALERTS,
 } from "@shared/notificationAlerts";
 import { clubSlug } from "@shared/teamIdentity";
+import { isYouthCompetition } from "@shared/youth";
+import {
+  addDays,
+  isReminderTime,
+  planPickemReminders,
+  PICKEM_REMINDER_KEY,
+  tipOffInstant,
+  ukWeekStart,
+  type ReminderGame,
+  type ReminderPerson,
+} from "@shared/pickemReminder";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow } from "../client/src/lib/leagueKeys";
 
 /**
@@ -40,6 +51,9 @@ import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type Leag
  * 5. Delivery: server/apns.ts. Tokens Apple calls dead are deleted.
  *
  * The tables are in supabase/migrations/20261209_push_tokens.sql.
+ *
+ * The Monday Pick'em reminder is a separate runner (runPickemReminder, below)
+ * on its own cron. It shares the people, delivery and log.
  */
 
 const FRESH_MINUTES = 20;
@@ -300,6 +314,8 @@ export interface Person {
   leagueKeys: Set<string>;
   teamKeys: Set<string>;
   playerIds: Set<string>;
+  /** League follow keys (user_follows kind 'league'), for the Pick'em reminder. */
+  leagueFollows: Set<string>;
   hasPlus: boolean;
 }
 
@@ -354,14 +370,14 @@ async function plusHolders(userIds: string[]): Promise<Set<string>> {
   return out;
 }
 
-async function loadPeople(): Promise<Person[]> {
+async function loadPeople({ checkPlus = true }: { checkPlus?: boolean } = {}): Promise<Person[]> {
   const { data: tokens, error } = await supabaseAdmin.from("push_tokens").select("token, user_id, environment");
   if (error) throw error;
   if (!tokens?.length) return [];
   const userIds = Array.from(new Set(tokens.map((t: any) => t.user_id as string)));
   const [settings, follows] = await Promise.all([
     inBatches<any>(userIds, (b) => supabaseAdmin.from("notification_settings").select("user_id, enabled, following, leagues, league_keys").in("user_id", b)),
-    inBatches<any>(userIds, (b) => supabaseAdmin.from("user_follows").select("user_id, kind, key, player_ids").in("user_id", b).in("kind", ["team", "player"])),
+    inBatches<any>(userIds, (b) => supabaseAdmin.from("user_follows").select("user_id, kind, key, player_ids").in("user_id", b).in("kind", ["team", "player", "league"])),
   ]);
   const settingsBy = new Map(settings.map((r) => [r.user_id as string, r]));
   const followsBy = new Map<string, any[]>();
@@ -381,9 +397,11 @@ async function loadPeople(): Promise<Person[]> {
       leagueKeys: new Set<string>(s?.league_keys ?? []),
       teamKeys: new Set<string>(mine.filter((f) => f.kind === "team").map((f) => f.key as string)),
       playerIds: new Set<string>(mine.filter((f) => f.kind === "player").flatMap((f) => (f.player_ids ?? []) as string[])),
+      leagueFollows: new Set<string>(mine.filter((f) => f.kind === "league").map((f) => f.key as string)),
       hasPlus: false,
     };
   });
+  if (!checkPlus) return people;
   const wantsPlus = people.filter((p) => [...p.following, ...p.leagues].some(isPlusAlert)).map((p) => p.userId);
   const plus = await plusHolders(wantsPlus);
   for (const p of people) p.hasPlus = plus.has(p.userId);
@@ -503,12 +521,221 @@ export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> 
     && p.person.tokens.some((t) => !results.find((r) => r.token === t.token)?.unregistered)));
   summary.sent = results.filter((r) => r.ok).length;
   summary.failed = results.filter((r) => !r.ok).length;
+  summary.removedTokens = await removeDeadTokens(results);
+  return summary;
+}
+
+/** Deletes the tokens Apple called dead and logs other failures. Returns how many went. */
+async function removeDeadTokens(results: Awaited<ReturnType<typeof sendPushes>>): Promise<number> {
   const dead = results.filter((r) => r.unregistered).map((r) => r.token);
-  if (dead.length) {
-    await supabaseAdmin.from("push_tokens").delete().in("token", dead);
-    summary.removedTokens = dead.length;
-  }
+  if (dead.length) await supabaseAdmin.from("push_tokens").delete().in("token", dead);
   for (const r of results.filter((x) => !x.ok && !x.unregistered)) console.error(`[PushAlerts] APNs ${r.status} ${r.reason ?? ""}`);
+  return dead.length;
+}
+
+// ---------------------------------------------------------------------------
+// Pick'em reminder: Mondays at 9am UK time, "This week's picks are open".
+// Who gets it and the wording: shared/pickemReminder.ts.
+
+/**
+ * Who the reminder may go to, from PICKEM_REMINDER in the server environment:
+ *   off       (the default) nobody: the cron runs and sends nothing
+ *   admins    accounts with the admin role, plus the user ids listed in
+ *             PICKEM_REMINDER_TESTERS (comma-separated)
+ *   everyone  everyone who qualifies
+ * /pickem is only in the iOS app build that hasn't shipped yet, so keep it
+ * off or on admins until a build with Pick'em is in the App Store.
+ */
+export type ReminderAudience = "off" | "admins" | "everyone";
+
+export function pickemReminderAudience(): ReminderAudience {
+  const v = (process.env.PICKEM_REMINDER || "").trim().toLowerCase();
+  return v === "admins" || v === "everyone" ? v : "off";
+}
+
+const reminderTesters = () =>
+  new Set((process.env.PICKEM_REMINDER_TESTERS || "").split(",").map((s) => s.trim()).filter(Boolean));
+
+export interface ReminderOptions {
+  /** Work everything out, send and log nothing. */
+  dryRun?: boolean;
+  /** Run whatever the time (the cron only sends at 09:xx London time on a Monday). */
+  force?: boolean;
+  /** Use this instead of PICKEM_REMINDER. */
+  audience?: ReminderAudience;
+  /**
+   * With dryRun: count the switch as on for rows saved before it existed, as
+   * they will be once migration 20261214_pickem_reminder_switch is applied.
+   */
+  assumeSwitchOn?: boolean;
+  now?: Date;
+}
+
+export interface ReminderSummary {
+  week: string;
+  audience: ReminderAudience;
+  games: number;
+  openGames: number;
+  people: number;
+  planned: Array<{ userId: string; title: string; body: string; url: string; imageUrl?: string; leagues: string[]; phones: number }>;
+  sent: number;
+  failed: number;
+  removedTokens: number;
+  skipped?: string;
+}
+
+interface WeekGames {
+  games: ReminderGame[];
+  logos: Map<string, string | null>;
+}
+
+/** This week's games (Monday to Sunday, UK) in public, adult competitions, by league follow key. */
+async function pickemWeekGames(week: string): Promise<WeekGames> {
+  const [{ data: comps, error: compErr }, { data: brands, error: brandErr }] = await Promise.all([
+    supabaseAdmin.from("competitions").select(`${COMP_COLUMNS}, is_public`),
+    supabaseAdmin.from("leagues").select(BRAND_COLUMNS),
+  ]);
+  if (compErr) throw compErr;
+  if (brandErr) throw brandErr;
+  const keys = leagueKeys((comps ?? []) as LeagueCompRow[], (brands ?? []) as LeagueBrandRow[]);
+  const options = new Map(keys.options((comps ?? []) as LeagueCompRow[]).map((o) => [o.key, o]));
+
+  // matchtime is the UK wall-clock time written as UTC, so the UK week is these bounds as written.
+  const { data: rows, error } = await supabaseAdmin
+    .from("game_schedule")
+    .select("game_key, league_id, matchtime, status")
+    .gte("matchtime", `${week}T00:00:00`)
+    .lt("matchtime", `${addDays(week, 7)}T00:00:00`)
+    .not("league_id", "is", null);
+  if (error) throw error;
+
+  const games: ReminderGame[] = [];
+  const logos = new Map<string, string | null>();
+  for (const r of (rows ?? []) as any[]) {
+    const comp = keys.compById.get(r.league_id) as (LeagueCompRow & { is_public?: boolean }) | undefined;
+    if (!comp || !comp.is_public || isYouthCompetition(comp) || !r.matchtime) continue;
+    const leagueKey = keys.keyOf(comp);
+    if (!leagueKey) continue;
+    const option = options.get(leagueKey);
+    if (!logos.has(leagueKey)) logos.set(leagueKey, publicUrl("league-banners", option?.logoUrl ?? null));
+    games.push({
+      gameKey: r.game_key,
+      leagueKey,
+      leagueLabel: option?.label ?? comp.name,
+      tipOff: tipOffInstant(r.matchtime),
+      status: r.status ?? null,
+    });
+  }
+  return { games, logos };
+}
+
+export async function runPickemReminder(opts: ReminderOptions = {}): Promise<ReminderSummary> {
+  const now = opts.now ?? new Date();
+  const week = ukWeekStart(now);
+  const audience = opts.audience ?? pickemReminderAudience();
+  const summary: ReminderSummary = { week, audience, games: 0, openGames: 0, people: 0, planned: [], sent: 0, failed: 0, removedTokens: 0 };
+  if (!opts.force && !isReminderTime(now)) return { ...summary, skipped: "Not 9am on a Monday in the UK." };
+  if (audience === "off") return { ...summary, skipped: "The Pick'em reminder is off (PICKEM_REMINDER)." };
+  if (!opts.dryRun && !apnsConfigured()) return { ...summary, skipped: "APNS_KEY isn't set." };
+
+  const { games, logos } = await pickemWeekGames(week);
+  summary.games = games.length;
+  const open = games.filter((g) => g.tipOff > now.getTime() && !["live", "final", "error"].includes((g.status || "").toLowerCase()));
+  summary.openGames = open.length;
+  if (!open.length) return { ...summary, skipped: "No open games this week." };
+
+  let people = await loadPeople({ checkPlus: false });
+  if (audience === "admins") {
+    const testers = reminderTesters();
+    const roles = await Promise.all(people.map((p) => (testers.has(p.userId) ? Promise.resolve("tester") : roleOf(p.userId))));
+    people = people.filter((_, i) => roles[i] === "admin" || roles[i] === "tester");
+  }
+  // Only people who follow a league with an open game need their picks read.
+  const openLeagues = new Set(open.map((g) => g.leagueKey));
+  people = people.filter((p) => p.enabled && Array.from(p.leagueFollows).some((k) => openLeagues.has(k)));
+  summary.people = people.length;
+  if (!people.length) return summary;
+
+  const ids = new Set(people.map((p) => p.userId));
+  const picks = await inBatches<any>(open.map((g) => g.gameKey), (b) =>
+    supabaseAdmin.from("pickem_picks").select("user_id, game_key").in("game_key", b),
+  );
+  const pickedBy = new Map<string, Set<string>>();
+  for (const r of picks) {
+    if (!ids.has(r.user_id)) continue;
+    const set = pickedBy.get(r.user_id) ?? new Set<string>();
+    set.add(r.game_key);
+    pickedBy.set(r.user_id, set);
+  }
+  const reminderPeople: ReminderPerson[] = people.map((p) => ({
+    userId: p.userId,
+    enabled: p.enabled,
+    following: opts.dryRun && opts.assumeSwitchOn ? Array.from(new Set([...p.following, PICKEM_REMINDER_KEY])) : p.following,
+    leagueFollows: p.leagueFollows,
+    picked: pickedBy.get(p.userId) ?? new Set<string>(),
+  }));
+  const plan = planPickemReminders(reminderPeople, games, now);
+  const personBy = new Map(people.map((p) => [p.userId, p]));
+  const eventKey = `${PICKEM_REMINDER_KEY}:${week}`;
+  const message = (r: (typeof plan)[number]) => ({
+    title: r.title,
+    body: r.body,
+    url: alertPath(PICKEM_REMINDER_KEY),
+    threadId: "pickem",
+    imageUrl: logos.get(r.leagues[0].key) ?? undefined,
+  });
+  const describe = (r: (typeof plan)[number]) => ({
+    userId: r.userId,
+    ...message(r),
+    leagues: r.leagues.map((l) => `${l.label}: ${l.toPick} of ${l.open} to pick`),
+    phones: personBy.get(r.userId)?.tokens.length ?? 0,
+  });
+
+  if (opts.dryRun) {
+    summary.planned = plan.map(describe);
+    return summary;
+  }
+  if (!plan.length) return summary;
+
+  // One per person per week: claim the week in push_alert_log first; only rows this run inserts go out.
+  const { data: claimed, error } = await supabaseAdmin
+    .from("push_alert_log")
+    .upsert(
+      plan.map((r) => ({ user_id: r.userId, event_key: eventKey, alert_key: PICKEM_REMINDER_KEY, game_key: `week:${week}` })),
+      { onConflict: "user_id,event_key", ignoreDuplicates: true },
+    )
+    .select("user_id");
+  if (error) throw error;
+  const fresh = new Set((claimed ?? []).map((r: any) => r.user_id as string));
+  const toSend = plan.filter((r) => fresh.has(r.userId));
+  summary.planned = toSend.map(describe);
+  if (!toSend.length) return summary;
+
+  const jobs = toSend.flatMap((r) => (personBy.get(r.userId)?.tokens ?? []).map((t) => ({ ...t, message: message(r) })));
+  // Unclaim anyone none of whose phones got it (and whose phones aren't all
+  // dead), so a rerun the same hour, by hand or a retried cron call, tries again.
+  const release = async (userIds: string[]) => {
+    for (const id of userIds) await supabaseAdmin.from("push_alert_log").delete().eq("user_id", id).eq("event_key", eventKey);
+  };
+  let results: Awaited<ReturnType<typeof sendPushes>>;
+  try {
+    results = await sendPushes(jobs);
+  } catch (err) {
+    await release(toSend.map((r) => r.userId));
+    throw err;
+  }
+  const delivered = new Set(results.filter((r) => r.ok).map((r) => r.token));
+  await release(
+    toSend
+      .filter((r) => {
+        const tokens = personBy.get(r.userId)?.tokens ?? [];
+        return !tokens.some((t) => delivered.has(t.token)) && tokens.some((t) => !results.find((x) => x.token === t.token)?.unregistered);
+      })
+      .map((r) => r.userId),
+  );
+  summary.sent = results.filter((r) => r.ok).length;
+  summary.failed = results.filter((r) => !r.ok).length;
+  summary.removedTokens = await removeDeadTokens(results);
   return summary;
 }
 
@@ -540,6 +767,35 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
     } catch (err: any) {
       console.error("[PushAlerts] run failed", err?.message);
       res.status(500).json({ error: err?.message || "The alert run failed." });
+    }
+  });
+
+  // GET /api/cron/pickem-reminder — Mondays at 08:00 and 09:00 UTC (vercel.json);
+  // only the run at 09:xx London time sends, and each person gets one a week.
+  app.get("/api/cron/pickem-reminder", async (req: Request, res: Response) => {
+    if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });
+    if (!cronAuthorised(req)) return res.status(401).json({ error: "Unauthorised" });
+    try {
+      const out = await runPickemReminder();
+      if (out.sent || out.failed) console.log(`[PickemReminder] ${out.week}: ${out.openGames} open games, sent ${out.sent}, failed ${out.failed}, removed ${out.removedTokens}`);
+      res.json({ ...out, planned: out.planned.length });
+    } catch (err: any) {
+      console.error("[PickemReminder] run failed", err?.message);
+      res.status(500).json({ error: err?.message || "The reminder run failed." });
+    }
+  });
+
+  // GET /api/admin/push/pickem-reminder?audience=everyone — who would get this
+  // week's reminder right now and what it says. Sends and logs nothing.
+  app.get("/api/admin/push/pickem-reminder", async (req: Request, res: Response) => {
+    const userId = await requireAdmin(req, res);
+    if (!userId) return;
+    try {
+      const a = String(req.query.audience ?? "");
+      const audience = a === "admins" || a === "everyone" ? a : "everyone";
+      res.json(await runPickemReminder({ dryRun: true, force: true, audience }));
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "The reminder preview failed." });
     }
   });
 

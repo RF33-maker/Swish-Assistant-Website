@@ -254,6 +254,7 @@ export const ALERT_EMOJI: Record<string, string> = {
   rebounds_15: "🤯",
   assists_10: "🤯",
   threes_6: "🤯",
+  pickem_reminder: "🗓️",
 };
 
 const sideOf = (p: AlertPlayerLine): 1 | 2 | null => (p.side === "1" ? 1 : p.side === "2" ? 2 : null);
