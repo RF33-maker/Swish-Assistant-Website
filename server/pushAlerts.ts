@@ -17,6 +17,7 @@ import {
   DEFAULT_FOLLOWING_ALERTS,
   DEFAULT_LEAGUE_ALERTS,
   isPlusAlert,
+  ALL_ALERTS_OPEN_FOR_TESTING,
   NOTIFICATION_ALERTS,
 } from "@shared/notificationAlerts";
 import { clubSlug } from "@shared/teamIdentity";
@@ -385,7 +386,8 @@ async function loadPeople(): Promise<Person[]> {
     };
   });
   const wantsPlus = people.filter((p) => [...p.following, ...p.leagues].some(isPlusAlert)).map((p) => p.userId);
-  const plus = await plusHolders(wantsPlus);
+  // During TestFlight testing everyone gets the Swish+ alerts they switch on.
+  const plus = ALL_ALERTS_OPEN_FOR_TESTING ? new Set(wantsPlus) : await plusHolders(wantsPlus);
   for (const p of people) p.hasPlus = plus.has(p.userId);
   return people;
 }
