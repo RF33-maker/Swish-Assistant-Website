@@ -10,7 +10,7 @@ import { useLeagueDirectory } from "@/lib/leagueDirectory";
 import type { LeagueOption } from "@/lib/leagueKeys";
 import { openAppSettings, usePushPermission } from "@/lib/push";
 import { DEFAULT_NOTIFICATION_SETTINGS, useNotificationSettings, useSaveNotificationSettings } from "@/lib/notificationSettings";
-import { ALERT_GROUPS, NOTIFICATION_ALERTS, type AlertScope, type AlertType } from "@shared/notificationAlerts";
+import { ALERT_GROUPS, ALL_ALERTS_OPEN_FOR_TESTING, NOTIFICATION_ALERTS, type AlertScope, type AlertType } from "@shared/notificationAlerts";
 
 /**
  * /notifications — which alerts a signed-in user gets, each switched on
@@ -184,7 +184,10 @@ export default function NotificationsPage() {
   const { data: settings = DEFAULT_NOTIFICATION_SETTINGS, isLoading } = useNotificationSettings();
   const { save, setAlert, setLeague } = useSaveNotificationSettings();
   const { data: follows = [] } = useFollows();
-  const { hasPlus, pending } = usePlusAccess();
+  const plusAccess = usePlusAccess();
+  // During TestFlight testing every alert is open (the sender does the same).
+  const hasPlus = ALL_ALERTS_OPEN_FOR_TESTING || plusAccess.hasPlus;
+  const pending = !ALL_ALERTS_OPEN_FOR_TESTING && plusAccess.pending;
   const [pickingLeagues, setPickingLeagues] = useState(false);
   const { data: directory } = useLeagueDirectory();
   const { permission, enable } = usePushPermission();
