@@ -32,6 +32,8 @@ export interface MyPlan {
   plus: boolean;
   coach: boolean;
   plusSource: "apple" | "stripe" | "coach_bundle" | "manual" | "role" | null;
+  /** Swish+ given by hand (testers): counts before launch too. */
+  granted?: boolean;
   plan: "monthly" | "annual" | "season" | null;
   expiresAt: string | null;
   cancelsAtPeriodEnd: boolean;
@@ -93,7 +95,7 @@ export function useRefreshPlan() {
  * Whether to show a Swish+ feature, and whether it's locked.
  *
  * - Before launch, Swish+ features are visible to admins only (unlocked), so nothing appears free
- *   and is later taken away. ?plus=locked shows anyone the locked state; on a dev server,
+ *   and is later taken away, plus anyone given Swish+ by hand in user_entitlements (testers). ?plus=locked shows anyone the locked state; on a dev server,
  *   ?plus=member shows the member view (the server still checks, so its data needs a member).
  * - After launch, everyone sees them: members, coaches and admins unlocked, everyone else locked.
  *
@@ -104,11 +106,15 @@ export function usePlusAccess(): { visible: boolean; hasPlus: boolean; locked: b
   const { user, isAdmin, isCoach } = useAuth();
   const live = import.meta.env.VITE_SWISH_PLUS_LIVE === "true";
   const preview = previewMode();
-  // Only a signed-in person who isn't an admin or coach needs their plan read, and only after launch.
-  const plan = useMyPlan(live && !preview && !!user && !isAdmin && !isCoach);
+  // A signed-in person who isn't an admin has their plan read: after launch for a purchase
+  // (coaches have it through their role), before launch for a hand-made grant (testers).
+  const plan = useMyPlan(!preview && !!user && !isAdmin && (!live || !isCoach));
   if (preview === "locked") return { visible: true, hasPlus: false, locked: true, pending: false };
   if (preview === "member") return { visible: true, hasPlus: true, locked: false, pending: false };
-  if (!live) return isAdmin ? { visible: true, hasPlus: true, locked: false, pending: false } : { visible: false, hasPlus: false, locked: false, pending: false };
+  if (!live) {
+    if (isAdmin || plan.data?.granted) return { visible: true, hasPlus: true, locked: false, pending: false };
+    return { visible: false, hasPlus: false, locked: false, pending: !!user && plan.isLoading };
+  }
   if (isAdmin || isCoach) return { visible: true, hasPlus: true, locked: false, pending: false };
   if (!user) return { visible: true, hasPlus: false, locked: true, pending: false };
   if (plan.isLoading) return { visible: true, hasPlus: false, locked: false, pending: true };
