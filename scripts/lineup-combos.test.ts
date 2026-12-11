@@ -135,6 +135,10 @@ test("Swish+ access: admins only before launch, members after", () => {
   assert.equal(decidePlusAccess(true, fan, true), "full");
   assert.equal(decidePlusAccess(true, fan, false), "locked");
   assert.equal(decidePlusAccess(true, null, false), "locked");
+  // A hand-made grant (a tester) is full access before launch as well as after.
+  assert.equal(decidePlusAccess(false, fan, false, true), "full");
+  assert.equal(decidePlusAccess(false, coach, false, true), "full");
+  assert.equal(decidePlusAccess(true, fan, false, true), "full");
 });
 
 test("a player's on and off numbers add up to the team's", () => {

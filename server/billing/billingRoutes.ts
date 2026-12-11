@@ -255,7 +255,7 @@ export function registerBillingRoutes(app: Express, depsOverride?: Partial<Billi
         configured = offers.length === Object.keys(PLUS_PLANS).length;
         prices = offers.map(({ priceId: _p, ...o }) => ({ ...o, yourAmount: founding && coupon ? o.foundingAmount : o.amount }));
       }
-      const { stripeCustomerId, ...plan } = summary ?? { plus: false, coach: false, plusSource: null, plan: null, expiresAt: null, cancelsAtPeriodEnd: false, founding: false, stripeCustomerId: null };
+      const { stripeCustomerId, ...plan } = summary ?? { plus: false, coach: false, plusSource: null, plan: null, expiresAt: null, cancelsAtPeriodEnd: false, founding: false, stripeCustomerId: null, granted: false };
       return res.json({
         signedIn: !!caller,
         ...plan,
