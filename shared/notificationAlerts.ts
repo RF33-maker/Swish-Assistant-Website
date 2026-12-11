@@ -83,14 +83,6 @@ const KNOWN_KEYS = new Set(NOTIFICATION_ALERTS.map((a) => a.key));
 export const DEFAULT_FOLLOWING_ALERTS = ["final", "halftime", "top_performer", "double_double"];
 export const DEFAULT_LEAGUE_ALERTS = ["final"];
 
-/**
- * While the app is in TestFlight testing, every alert is open to everyone: the
- * Notifications screen unlocks the Swish+ ones and the sender sends them to
- * anyone who switched them on. Set to false before the App Store launch (the
- * server and the next app build both read it).
- */
-export const ALL_ALERTS_OPEN_FOR_TESTING = true;
-
 export const isPlusAlert = (key: string) => PLUS_KEYS.has(key);
 
 /** The alerts that actually go out: known keys, and Swish+ ones only with Swish+. */
