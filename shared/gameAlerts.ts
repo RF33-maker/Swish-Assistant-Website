@@ -163,7 +163,10 @@ const COMEBACK_DOWN = 15;
 const COMEBACK_WITHIN = 3;
 const CLOSE_SECONDS = 180;
 const CLOSE_MARGIN = 5;
-const WINNER_SECONDS = 5;
+/** A game-winner: the last go-ahead basket, within one shot clock of the end. */
+const WINNER_SECONDS = 24;
+/** A run: this many points in a row with none for the other side. */
+const RUN_POINTS = 10;
 
 /** "04:32:10" → 272.1 seconds; null if unreadable. */
 export function clockSeconds(clock: string | null | undefined): number | null {
@@ -197,10 +200,18 @@ function clockText(seconds: number): string {
 export function shortName(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length < 2 || /^[A-Za-zÀ-ÿ]\.$/.test(words[0])) return words.join(" ");
+  // "Jr", "II" and the like stay with the surname ("E. Reynolds II", not "E. Ii").
+  const SUFFIX = /^(jr|sr|ii|iii|iv|v)\.?$/i;
+  let end = words.length;
+  while (end > 2 && SUFFIX.test(words[end - 1])) end -= 1;
+  const suffix = words.slice(end).map((w) => (/^(jr|sr)\.?$/i.test(w) ? w[0].toUpperCase() + w.slice(1, 2).toLowerCase() : w.toUpperCase()));
   const PARTICLES = /^(da|de|del|della|der|di|do|dos|du|la|le|van|von|st\.?|mac|mc|al|el|bin|ben)$/i;
-  let start = words.length - 1;
+  let start = end - 1;
   while (start > 1 && PARTICLES.test(words[start - 1])) start -= 1;
-  return `${words[0][0].toUpperCase()}. ${words.slice(start).join(" ")}`;
+  const surname = words.slice(start, end).join(" ");
+  // A very short surname ("Ou", "Lee") says little on its own: use the first name in full.
+  const first = surname.replace(/[^A-Za-zÀ-ÿ]/g, "").length <= 3 ? words[0] : `${words[0][0].toUpperCase()}.`;
+  return [first, surname, ...suffix].join(" ");
 }
 
 /** Where a game stands at one moment, for the last line of an alert. */
@@ -232,6 +243,7 @@ export const ALERT_EMOJI: Record<string, string> = {
   upset: "🚨",
   final: "🏁",
   game_winner: "🎯",
+  run: "⚡",
   top_performer: "⭐",
   perfect_shooting: "🎯",
   double_double: "💪",
@@ -295,6 +307,23 @@ export function detectGameAlerts(
   };
 
   const sorted = [...events].sort((a, b) => a.action_number - b.action_number);
+  const byShirt = (side: number | null, shirt: string | null) =>
+    players.find((p) => String(p.side) === String(side) && (p.shirt ?? "").trim() === (shirt ?? "").trim() && !!shirt);
+
+  const withTopScorer = (line: string) => {
+    const top = topScorerLine();
+    return top ? `${line}\n${top}` : line;
+  };
+  // Points so far by player, from the play-by-play, for the top scorer at each break.
+  const pointsSoFar = new Map<string, { side: 1 | 2; shirt: string; name: string; pts: number }>();
+  const POINTS: Record<string, number> = { "3pt": 3, "2pt": 2, freethrow: 1 };
+  const topScorerLine = (): string | null => {
+    let best: { side: 1 | 2; shirt: string; name: string; pts: number } | null = null;
+    for (const p of Array.from(pointsSoFar.values())) if (!best || p.pts > best.pts) best = p;
+    if (!best || best.pts <= 0) return null;
+    const name = byShirt(best.side, best.shirt)?.name || best.name;
+    return name ? `Top scorer: ${shortName(name)} (${sideName(best.side)}), ${best.pts} pts` : null;
+  };
 
   // Play-by-play moments.
   let tipped = false;
@@ -302,6 +331,9 @@ export function detectGameAlerts(
   let upsetSent = false;
   let otCount = 0;
   const comebackSent = new Set<1 | 2>();
+  // The current run: who is scoring, the score when it began, and whether it was sent.
+  let prevMade: [number, number] = [0, 0];
+  let run = null as { side: 1 | 2; from: [number, number]; start: number; sent: boolean } | null;
   const worstDeficit: Record<1 | 2, number> = { 1: 0, 2: 0 };
   let lastScore: [number, number] = [0, 0];
   let lastMoment: Moment | null = null;
@@ -315,6 +347,12 @@ export function detectGameAlerts(
     lastScore = score;
     const [h, a] = score;
     if (e.period != null) lastMoment = momentOf(e, (e.action_type ?? "").toLowerCase() === "period" && (e.sub_type ?? "").toLowerCase() === "end");
+    if (e.scoring && e.success !== false && POINTS[type] && (e.team_no === 1 || e.team_no === 2) && (e.shirt_number || e.player_name)) {
+      const k = `${e.team_no}:${(e.shirt_number ?? "").trim() || e.player_name}`;
+      const cur = pointsSoFar.get(k) ?? { side: e.team_no as 1 | 2, shirt: (e.shirt_number ?? "").trim(), name: e.player_name ?? "", pts: 0 };
+      cur.pts += POINTS[type];
+      pointsSoFar.set(k, cur);
+    }
 
     if (!tipped && ((type === "game" && sub === "start") || (type === "period" && sub === "start" && e.period === 1 && !isOvertime(e)))) {
       tipped = true;
@@ -327,11 +365,11 @@ export function detectGameAlerts(
           alertKey: "quarter_scores",
           eventKey: `quarter_scores:${g}:${e.period}`,
           title: `End of Q${e.period}`,
-          body: scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" }),
+          body: withTopScorer(scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" })),
           happenedAt: at,
         });
       } else if (e.period === 2) {
-        add({ alertKey: "halftime", eventKey: `halftime:${g}`, title: "Half time", body: scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" }), happenedAt: at });
+        add({ alertKey: "halftime", eventKey: `halftime:${g}`, title: "Half time", body: withTopScorer(scoreFrom(h, a, null, { lead: "lead", trail: "trail", level: "level" })), happenedAt: at });
       }
     }
 
@@ -348,6 +386,27 @@ export function detectGameAlerts(
 
     const made = !!e.scoring && e.success !== false && parseScore(e.score) !== null;
     if (!made) continue;
+
+    // Runs: 10 or more points in a row for one side, sent once per run.
+    const scorer: 1 | 2 | null = h > prevMade[0] && a === prevMade[1] ? 1 : a > prevMade[1] && h === prevMade[0] ? 2 : null;
+    if (!scorer) run = null;
+    else if (run?.side !== scorer) run = { side: scorer, from: prevMade, start: e.action_number, sent: false };
+    prevMade = score;
+    if (run && !run.sent) {
+      const pts = run.side === 1 ? h - run.from[0] : a - run.from[1];
+      if (pts >= RUN_POINTS) {
+        run.sent = true;
+        add({
+          alertKey: "run",
+          eventKey: `run:${g}:${run.start}`,
+          // "an 11–0 run", "an 18–0 run", "a 10–0 run".
+          title: `${fullName(run.side)} on ${/^(8|11|18)/.test(String(pts)) ? "an" : "a"} ${pts}–0 run`,
+          body: liveState(h, a, momentOf(e), run.side),
+          side: run.side,
+          happenedAt: at,
+        });
+      }
+    }
 
     // Comebacks: a side that was down 15 or more is back within 3.
     worstDeficit[1] = Math.max(worstDeficit[1], a - h);
@@ -404,8 +463,6 @@ export function detectGameAlerts(
     }
   }
 
-  const byShirt = (side: number | null, shirt: string | null) =>
-    players.find((p) => String(p.side) === String(side) && (p.shirt ?? "").trim() === (shirt ?? "").trim() && !!shirt);
   const fullTimeFresh = isFinal ? game.finalDetectedAt : null;
 
   // Full time.
@@ -436,7 +493,7 @@ export function detectGameAlerts(
       happenedAt: fullTimeFresh,
     });
 
-    // Game-winner: the last lead change came in the final 5 seconds and that side won.
+    // Game-winner: the last lead change came in the final 24 seconds and that side won.
     let before: [number, number] = [0, 0];
     let lastLeadChange: AlertEventRow | null = null;
     for (const e of sorted) {
