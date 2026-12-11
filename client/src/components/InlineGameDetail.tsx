@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { ArrowLeft, Calendar, Clock, Trophy } from "lucide-react";
 import { CopiedIcon } from "@/components/ui/animated-state-icons";
 import { supabase } from "@/lib/supabase";
@@ -204,7 +204,14 @@ export function InlineGameDetail({
   const [shotLoading, setShotLoading] = useState(false);
   // Lineup stints for the On/Off tab's net ratings, fetched when the tab opens.
   const [stints, setStints] = useState<OnOffStint[] | null>(null);
-  const [activeTab, setActiveTab] = useState(() => (isNativeApp && gameKey && lastAppTab.get(gameKey)) || "game");
+  // A link can name the tab and a player, e.g. a tapped notification:
+  // ?tab=live|game|boxscore&player=<players.id> (shared/notificationAlerts.ts alertPath).
+  // The website's tabs have no live feed, so there it opens Play by Play.
+  const linkParams = new URLSearchParams(useSearch());
+  const rawLinkTab = linkParams.get("tab");
+  const linkTab = rawLinkTab && !isNativeApp && rawLinkTab === "live" ? "feed" : rawLinkTab;
+  const linkPlayerId = linkParams.get("player");
+  const [activeTab, setActiveTab] = useState(() => linkTab || (isNativeApp && gameKey && lastAppTab.get(gameKey)) || "game");
   // Bumped to quietly reload the box score while the game is on.
   const [refreshTick, setRefreshTick] = useState(0);
   const loadedKeyRef = useRef<string | null>(null);
@@ -212,6 +219,10 @@ export function InlineGameDetail({
   const colors = useMatchupColors(gameInfo?.hometeam ?? "", gameInfo?.awayteam ?? "", leagueId);
   // The app's player quick view: whose line is open, found again on each refresh.
   const [quickKey, setQuickKey] = useState<{ id: string | null; name: string; side: "home" | "away" } | null>(null);
+  // A second notification for the game already open switches to its tab.
+  useEffect(() => {
+    if (linkTab) setActiveTab(linkTab);
+  }, [linkTab, linkPlayerId]);
   const [, navigate] = useLocation();
 
   // The app's banner names the competition. Some games don't carry the name,
@@ -240,7 +251,7 @@ export function InlineGameDetail({
     if (!isRefresh) {
       setLoading(true);
       setScheduledGame(null);
-      setActiveTab((isNativeApp && lastAppTab.get(gameKey)) || "game");
+      setActiveTab(linkTab || (isNativeApp && lastAppTab.get(gameKey)) || "game");
       setQuickKey(null);
       setEventsLoaded(false);
       setLiveEvents([]);
@@ -259,7 +270,8 @@ export function InlineGameDetail({
 
     (async () => {
       try {
-        const [{ data: detail }, { data: scheduled }] = await Promise.all([
+        // Everything that needs only the game key goes out at once: one wait, not four.
+        const [{ data: detail }, { data: scheduled }, { data: forfeitRows }, boxResult] = await Promise.all([
           supabase
             .from("v_game_detail")
             .select("*")
@@ -272,6 +284,18 @@ export function InlineGameDetail({
             .eq("game_key", gameKey)
             .limit(1)
             .maybeSingle(),
+          // A forfeit has a final score but no box score (v_game_detail has no source_type)
+          supabase
+            .from("team_stats")
+            .select("game_key")
+            .eq("game_key", gameKey)
+            .eq("source_type", "forfeit")
+            .limit(1),
+          supabase
+            .from("v_box_score")
+            .select("*")
+            .eq("game_key", gameKey)
+            .order("points", { ascending: false }),
         ]);
 
         if (!detail) {
@@ -375,20 +399,9 @@ export function InlineGameDetail({
         if (homeName) setHomeTeamStats(makeTeamRow("home", homeName));
         if (awayName) setAwayTeamStats(makeTeamRow("away", awayName));
 
-        // A forfeit has a final score but no box score (v_game_detail has no source_type)
-        const { data: forfeitRows } = await supabase
-          .from("team_stats")
-          .select("game_key")
-          .eq("game_key", gameKey)
-          .eq("source_type", "forfeit")
-          .limit(1);
         setForfeit((forfeitRows?.length ?? 0) > 0);
 
-        let { data: boxRows, error: boxErr } = await supabase
-          .from("v_box_score")
-          .select("*")
-          .eq("game_key", gameKey)
-          .order("points", { ascending: false });
+        let { data: boxRows, error: boxErr } = boxResult;
 
         if (boxErr) {
           const { data: fallback } = await supabase
@@ -809,6 +822,7 @@ export function InlineGameDetail({
       leagueId={leagueId ?? undefined}
       headerColor={color}
       formatMinutes={parseMinutes}
+      highlightPlayerId={linkPlayerId}
     />
   );
 

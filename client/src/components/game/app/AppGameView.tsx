@@ -12,6 +12,7 @@ import { goBack } from "@/lib/appHistory";
 import { shareLink } from "@/lib/nativeApp";
 import { parseScheduleTime } from "@/lib/scheduleTime";
 import { useIsFollowing } from "@/lib/follows";
+import { useLiveActivity, type LiveGame } from "@/lib/liveActivity";
 import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { gamePath, teamPath } from "@shared/seo";
 import { useIsDarkLogo } from "@/lib/darkLogo";
@@ -184,8 +185,9 @@ function TipOffShut({ date }: { date?: string | null }) {
   );
 }
 
-function FollowSheet({ open, onOpenChange, homeTeam, awayTeam, leagueId, leagueSlug, competitionName }: {
+function FollowSheet({ open, onOpenChange, homeTeam, awayTeam, leagueId, leagueSlug, competitionName, liveGame }: {
   open: boolean;
+  liveGame: LiveGame;
   onOpenChange: (open: boolean) => void;
   homeTeam: string;
   awayTeam: string;
@@ -194,6 +196,7 @@ function FollowSheet({ open, onOpenChange, homeTeam, awayTeam, leagueId, leagueS
   competitionName?: string | null;
 }) {
   const row = "flex items-center gap-3 border-b border-[color:var(--ch-border)] py-3 last:border-b-0";
+  const live = useLiveActivity(liveGame);
   return (
     <Drawer.Root open={open} onOpenChange={onOpenChange} shouldScaleBackground={false}>
       <Drawer.Portal>
@@ -202,6 +205,25 @@ function FollowSheet({ open, onOpenChange, homeTeam, awayTeam, leagueId, leagueS
           <div className="mx-auto mb-3 h-1.5 w-11 rounded-full bg-[color:var(--ch-border-strong)]" aria-hidden="true" />
           <Drawer.Title className="ch-section-title mb-1">Follow</Drawer.Title>
           <p className="mb-2 text-[13px] text-[color:var(--ch-text-2)]">Their games come first on your Home and in your Feed.</p>
+          {live.available && (
+            <div className={row}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold leading-snug text-[color:var(--ch-text)]">This game, live</span>
+                <span className="block text-[12px] text-[color:var(--ch-text-2)]">The score on your lock screen and at the top of your phone.</span>
+              </span>
+              <button
+                type="button"
+                aria-pressed={live.on}
+                disabled={live.busy}
+                onClick={() => void live.toggle()}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors disabled:opacity-60 ${
+                  live.on ? "border border-[color:var(--ch-border)] text-[color:var(--ch-text)]" : "bg-orange-500 text-white hover:bg-orange-600"
+                }`}
+              >
+                {live.on ? "Following live" : "Follow live"}
+              </button>
+            </div>
+          )}
           {[homeTeam, awayTeam].filter(Boolean).map((team) => (
             <div key={team} className={row}>
               {leagueId && <TeamLogo teamName={team} leagueId={leagueId} size="sm" />}
@@ -345,7 +367,8 @@ export default function AppGameView({
       style={{ "--p": 0 } as CSSProperties}
       data-testid="app-game-view"
     >
-      <header className="sticky z-20" style={{ top: -D, height: headerHeight }}>
+      {/* z-30: above the box score's pinned header cells (z-20), which would otherwise draw over it. */}
+      <header className="sticky z-30" style={{ top: -D, height: headerHeight }}>
         {/* The colours, reaching up past the top so a pull-down never shows a gap. */}
         <div className="absolute inset-x-0 overflow-hidden" style={{ top: -400, height: `calc(400px + ${SAFE} + ${E + 10}px)`, background }} aria-hidden="true" />
 
@@ -492,6 +515,7 @@ export default function AppGameView({
           leagueId={leagueId}
           leagueSlug={leagueSlug}
           competitionName={competitionName}
+          liveGame={{ gameKey, homeTeam, awayTeam, homeScore, awayScore, state, competitionName, homeLogo: homeArt.url, awayLogo: awayArt.url, homeColor: colors.homeFill, awayColor: colors.awayFill }}
         />
       )}
       {children}

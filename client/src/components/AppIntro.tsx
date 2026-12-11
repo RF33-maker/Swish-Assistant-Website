@@ -4,11 +4,14 @@ import SwishMark from "@/assets/swish-mark-512.png"
 import { isNativeApp } from "@/lib/nativeApp"
 
 /**
- * The app's opening: the hoop sits where the iOS launch screen left it, then
- * lifts as the "Swish Assistant" wordmark writes itself in beneath and a
- * glimmer of light runs across the hoop. Then the hoop flies into the
- * header's logo as the backdrop lifts and the home page settles in, or into
- * the sign-in screen's logo when nobody is signed in.
+ * The app's opening: the hoop sits where the iOS launch screen left it, a
+ * glimmer of light runs across it, then it flies up and becomes the home
+ * page's header logo (or the sign-in screen's logo when nobody is signed in).
+ *
+ * The real logo stays hidden while the hoop is in the air and appears in the
+ * same frame the hoop lands, so there is only ever one logo on screen and the
+ * hand-over can't be seen. The two images are the same artwork with the same
+ * padding, so sizing by height lines them up exactly.
  *
  * Plays once per cold start of the app. On the website it only runs with
  * `?intro` in the URL, for previewing in a browser; `?intro=slow` plays it
@@ -19,10 +22,10 @@ import { isNativeApp } from "@/lib/nativeApp"
 // scaled to fill the screen, with the hoop in a 480 tile at its centre.
 const LAUNCH_IMAGE = 2732
 const LAUNCH_MARK = 480
-// How far the hoop lifts to make room for the wordmark.
-const LIFT = 26
+// The flight, in ms (also in index.css as .app-intro--fly's transition).
+const FLIGHT_MS = 760
 
-type Phase = "mark" | "word" | "fly" | "done"
+type Phase = "mark" | "shine" | "fly" | "done"
 
 let played = false
 
@@ -39,12 +42,33 @@ function launchMarkSize() {
   return Math.round((LAUNCH_MARK * Math.max(window.innerWidth, window.innerHeight)) / LAUNCH_IMAGE)
 }
 
+/** The logo the hoop becomes: the sign-in screen's, else the header's. */
+function findTarget(): HTMLElement | null {
+  const el =
+    document.querySelector<HTMLElement>("[data-intro-target]") ??
+    document.querySelector<HTMLElement>('[data-testid="header-logo-home"] img')
+  return el && el.getBoundingClientRect().height > 0 ? el : null
+}
+
 export default function AppIntro() {
   const [phase, setPhase] = useState<Phase>("mark")
   const [flight, setFlight] = useState<string | null>(null)
+  // The hoop image has loaded: until then the backdrop stays clear, so the
+  // launch screen's hoop (behind the page, see AppViewController.swift) shows
+  // through and there's never a frame without a hoop.
+  const [ready, setReady] = useState(false)
   const markRef = useRef<HTMLDivElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
   const size = useRef(launchMarkSize()).current
   const speed = useRef(previewSpeed()).current
+
+  useEffect(() => {
+    if (imgRef.current?.complete) setReady(true)
+  }, [])
+  // Our hoop is drawn: the page can have its background back.
+  useEffect(() => {
+    if (ready) document.documentElement.classList.remove("app-booting")
+  }, [ready])
 
   useEffect(() => {
     played = true
@@ -54,39 +78,53 @@ export default function AppIntro() {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     const timers: number[] = []
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms * speed))
+    let finished = false
+
+    const finish = () => {
+      if (finished) return
+      finished = true
+      // One frame: the real logo shows where the hoop has landed, and the hoop goes.
+      root.classList.remove("app-intro-open", "app-intro-arriving", "app-booting")
+      root.style.removeProperty("--intro-speed")
+      setPhase("done")
+    }
 
     const fly = () => {
       const mark = markRef.current
-      const target =
-        document.querySelector<HTMLElement>("[data-intro-target]") ??
-        document.querySelector<HTMLElement>('[data-testid="header-logo-home"] img')
-      if (mark && target && target.getBoundingClientRect().height > 0) {
+      const target = findTarget()
+      if (mark && target) {
         const a = mark.getBoundingClientRect()
         const b = target.getBoundingClientRect()
-        // The measured box sits LIFT above its resting place, and the flight
-        // transform replaces that lift, so aim from the resting centre.
         const dx = b.left + b.width / 2 - (a.left + a.width / 2)
-        const dy = b.top + b.height / 2 - (a.top + a.height / 2 + (reduced ? 0 : LIFT))
+        const dy = b.top + b.height / 2 - (a.top + a.height / 2)
         setFlight(`translate(${dx}px, ${dy}px) scale(${b.height / a.height})`)
+        // Land exactly when the flight ends (the timer is only a safety net).
+        mark.addEventListener(
+          "transitionend",
+          (e) => {
+            if (e.target === mark && e.propertyName === "transform") finish()
+          },
+          { once: false },
+        )
+        at(FLIGHT_MS + 200, finish)
       } else {
+        // Nothing to land on: fade the hoop out as the page comes in.
         setFlight("scale(0.6)")
+        at(FLIGHT_MS, finish)
       }
       setPhase("fly")
       root.classList.add("app-intro-arriving")
     }
-    const finish = () => {
-      setPhase("done")
-      root.classList.remove("app-intro-open", "app-intro-arriving")
-      root.style.removeProperty("--intro-speed")
-    }
 
     if (reduced) {
-      at(700, fly)
-      at(1300, finish)
+      at(600, () => {
+        setPhase("fly")
+        root.classList.add("app-intro-arriving")
+      })
+      at(1000, finish)
     } else {
-      at(380, () => setPhase("word"))
-      at(1750, fly)
-      at(2500, finish)
+      at(250, () => setPhase("shine"))
+      at(1250, fly)
     }
     return () => {
       timers.forEach(clearTimeout)
@@ -100,7 +138,7 @@ export default function AppIntro() {
   // Outside #root, which stays hidden until the hoop flies.
   return createPortal(
     <div
-      className={`app-intro app-intro--${phase}`}
+      className={`app-intro app-intro--${phase}${ready ? " app-intro-ready" : ""}`}
       aria-hidden="true"
       data-testid="app-intro"
     >
@@ -113,21 +151,25 @@ export default function AppIntro() {
           height: size,
           marginLeft: -size / 2,
           marginTop: -size / 2,
-          ["--lift" as string]: `${-LIFT}px`,
           ...(phase === "fly" && flight ? { transform: flight } : null),
         }}
       >
-        <img src={SwishMark} alt="" width={size} height={size} draggable={false} />
+        <img
+          ref={imgRef}
+          src={SwishMark}
+          alt=""
+          width={size}
+          height={size}
+          draggable={false}
+          decoding="sync"
+          onLoad={() => setReady(true)}
+        />
         {/* A streak of light sweeps across the hoop, cut to its shape by
             the logo itself. */}
         <span
           className="app-intro-shine"
           style={{ WebkitMaskImage: `url("${SwishMark}")`, maskImage: `url("${SwishMark}")` }}
         />
-      </div>
-      <div className="app-intro-word" style={{ top: `calc(50% + ${size / 2 - LIFT + 10}px)` }}>
-        <span className="app-intro-word-text">Swish Assistant</span>
-        <span className="app-intro-word-rule" />
       </div>
     </div>,
     document.body,

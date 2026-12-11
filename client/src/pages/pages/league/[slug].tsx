@@ -641,6 +641,23 @@ export default function LeaguePage() {
   useEffect(() => {
     if (hasBracket && activeSection === 'standings') setActiveSection('bracket');
   }, [hasBracket, activeSection]);
+  // In the app a game opens on its own screen, which shows none of the
+  // league's tables. Their data (every stat line, results, standings) waits
+  // until the league itself is shown, so the game isn't queued behind it.
+  // Once wanted it stays wanted, so nothing is cancelled half-way.
+  const [leagueDataWanted, setLeagueDataWanted] = useState(() => !(isNativeApp && activeSection === 'game'));
+  useEffect(() => {
+    if (!leagueDataWanted && activeSection !== 'game') setLeagueDataWanted(true);
+  }, [leagueDataWanted, activeSection]);
+  const leagueDataWantedRef = useRef(leagueDataWanted);
+  leagueDataWantedRef.current = leagueDataWanted;
+  const deferredLeagueLoadRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!leagueDataWanted || !deferredLeagueLoadRef.current) return;
+    const load = deferredLeagueLoadRef.current;
+    deferredLeagueLoadRef.current = null;
+    load();
+  }, [leagueDataWanted]);
   const [selectedPlayerSlug, setSelectedPlayerSlug] = useState<string | null>(urlPlayerSlug || null);
   const [selectedTeamName, setSelectedTeamName] = useState<string | null>(null);
   const [previousSection, setPreviousSection] = useState<string>('overview');
@@ -2271,15 +2288,18 @@ export default function LeaguePage() {
             setIsLoadingSchedule(false);
           };
 
-          fetchTopStats().catch(err => {
+          const loadLeagueData = () => fetchTopStats().catch(err => {
             console.error("Error in fetchTopStats:", err);
             setIsLoadingLeaders(false);
             setIsLoadingStandings(false);
             setIsLoadingSchedule(false);
           });
+          if (leagueDataWantedRef.current) loadLeagueData();
+          else deferredLeagueLoadRef.current = loadLeagueData;
         }
       };
 
+      deferredLeagueLoadRef.current = null;
       fetchUserAndLeague();
     }, [slug]);
 
@@ -2290,7 +2310,7 @@ export default function LeaguePage() {
     useEffect(() => {
       const leagueId = league?.league_id;
       
-      if (!leagueId) return;
+      if (!leagueId || !leagueDataWanted) return;
       
       const childIds = childCompetitions.map(c => c.league_id).sort().join(',');
       const fetchKey = `${leagueId}:${childIds}`;
@@ -2309,13 +2329,13 @@ export default function LeaguePage() {
         playerAveragesCancelledRef.current = true;
         isFetchingStatsRef.current = false;
       };
-    }, [league?.league_id, childCompetitions]);
+    }, [league?.league_id, childCompetitions, leagueDataWanted]);
 
     useEffect(() => {
-      if (league?.league_id) {
+      if (league?.league_id && leagueDataWanted) {
         fetchTeamStats();
       }
-    }, [league?.league_id, childCompetitions]);
+    }, [league?.league_id, childCompetitions, leagueDataWanted]);
 
     const sortMap: Record<string, string> = {
       "Top Scorers": "spoints",

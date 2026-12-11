@@ -157,6 +157,13 @@ export default function SiteNav({ inSheet = false, layout = "sheet" }: { inSheet
             <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
             Dashboard
           </>, "dashboard")}
+          {/* The app's only way to the account centre: email preference,
+              password, data export, delete account, sign out. Apple requires
+              in-app deletion for apps that make you create an account. */}
+          {isNativeApp && internalLink("/profile", location.startsWith("/profile") || location.startsWith("/settings"), <>
+            <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Account
+          </>, "account")}
           {/* Claim → pending → owned: one entry that follows the player's claim. */}
           {internalLink(
             profileEntry.href,

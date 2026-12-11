@@ -27,7 +27,20 @@ export interface AlertType {
   detail?: string;
   /** For player milestones: sent the moment a player reaches this in a game. */
   milestone?: { stat: "points" | "rebounds" | "assists" | "threes"; at: number };
+  /** Where tapping the alert lands in that game. See GameTab and alertPath(). */
+  opens: GameTab;
+  /** True when the alert is about one player: the box score opens with their row picked out. */
+  aboutPlayer?: boolean;
 }
+
+/**
+ * The game screen's tabs that an alert can open, by the app's names:
+ *   live      Feed: the play-by-play as it happens, for moments mid-game
+ *   game      Stats: score by quarter, leaders, the recap, for half and full time
+ *   boxscore  Box Score, with ?player= picking out the player the alert is about
+ * The website's game page maps these to its own tabs (live opens Play by Play).
+ */
+export type GameTab = "live" | "game" | "boxscore";
 
 export const ALERT_GROUPS: Array<{ group: AlertGroup; title: string }> = [
   { group: "scores", title: "Scores" },
@@ -37,29 +50,30 @@ export const ALERT_GROUPS: Array<{ group: AlertGroup; title: string }> = [
 
 export const NOTIFICATION_ALERTS: AlertType[] = [
   // Free: the score at the break and the end, and the standout lines.
-  { key: "final", group: "scores", tier: "free", label: "Full time", detail: "The final score." },
-  { key: "halftime", group: "scores", tier: "free", label: "Half time", detail: "The score at the break." },
-  { key: "top_performer", group: "scores", tier: "free", label: "Top performer", detail: "The best line of the game, at full time." },
-  { key: "double_double", group: "scores", tier: "free", label: "Double-doubles", detail: "10 or more in two categories." },
+  { key: "final", group: "scores", tier: "free", label: "Full time", detail: "The final score.", opens: "game" },
+  { key: "halftime", group: "scores", tier: "free", label: "Half time", detail: "The score at the break.", opens: "game" },
+  { key: "top_performer", group: "scores", tier: "free", label: "Top performer", detail: "The best line of the game, at full time.", opens: "boxscore", aboutPlayer: true },
+  { key: "double_double", group: "scores", tier: "free", label: "Double-doubles", detail: "10 or more in two categories.", opens: "boxscore", aboutPlayer: true },
 
   // Swish+: the game as it happens.
-  { key: "tip_off", group: "game", tier: "plus", label: "Tip-off", detail: "When play starts." },
-  { key: "quarter_scores", group: "game", tier: "plus", label: "Quarter scores", detail: "After the 1st and 3rd quarters." },
-  { key: "close_finish", group: "game", tier: "plus", label: "Close finish", detail: "Within 5 points in the last 3 minutes." },
-  { key: "overtime", group: "game", tier: "plus", label: "Overtime", detail: "When a game goes to extra time." },
-  { key: "comeback", group: "game", tier: "plus", label: "Big comeback", detail: "Down 15 or more, now within 3." },
-  { key: "upset", group: "game", tier: "plus", label: "Upset on", detail: "The lower-placed team leading in the 4th." },
-  { key: "game_winner", group: "game", tier: "plus", label: "Game-winners", detail: "A go-ahead basket in the last 5 seconds." },
+  { key: "tip_off", group: "game", tier: "plus", label: "Tip-off", detail: "When play starts.", opens: "live" },
+  { key: "quarter_scores", group: "game", tier: "plus", label: "Quarter scores", detail: "After the 1st and 3rd quarters.", opens: "live" },
+  { key: "close_finish", group: "game", tier: "plus", label: "Close finish", detail: "Within 5 points in the last 3 minutes.", opens: "live" },
+  { key: "overtime", group: "game", tier: "plus", label: "Overtime", detail: "When a game goes to extra time.", opens: "live" },
+  { key: "comeback", group: "game", tier: "plus", label: "Big comeback", detail: "Down 15 or more, now within 3.", opens: "live" },
+  { key: "upset", group: "game", tier: "plus", label: "Upset on", detail: "The lower-placed team leading in the 4th.", opens: "live" },
+  { key: "game_winner", group: "game", tier: "plus", label: "Game-winners", detail: "The go-ahead basket that wins it, in the last 24 seconds.", opens: "live" },
+  { key: "run", group: "game", tier: "plus", label: "Scoring runs", detail: "10 or more points in a row.", opens: "live" },
 
   // Swish+: players reaching big numbers, live.
-  { key: "points_20", group: "player", tier: "plus", label: "20 points", detail: "The moment a player gets there.", milestone: { stat: "points", at: 20 } },
-  { key: "points_30", group: "player", tier: "plus", label: "30 points", milestone: { stat: "points", at: 30 } },
-  { key: "points_40", group: "player", tier: "plus", label: "40 points", milestone: { stat: "points", at: 40 } },
-  { key: "triple_double", group: "player", tier: "plus", label: "Triple-doubles", detail: "10 or more in three categories." },
-  { key: "rebounds_15", group: "player", tier: "plus", label: "15 rebounds", milestone: { stat: "rebounds", at: 15 } },
-  { key: "assists_10", group: "player", tier: "plus", label: "10 assists", milestone: { stat: "assists", at: 10 } },
-  { key: "threes_6", group: "player", tier: "plus", label: "6 threes", milestone: { stat: "threes", at: 6 } },
-  { key: "perfect_shooting", group: "player", tier: "plus", label: "Perfect shooting", detail: "8 or more shots, none missed." },
+  { key: "points_20", group: "player", tier: "plus", label: "20 points", detail: "The moment a player gets there.", milestone: { stat: "points", at: 20 }, opens: "boxscore", aboutPlayer: true },
+  { key: "points_30", group: "player", tier: "plus", label: "30 points", milestone: { stat: "points", at: 30 }, opens: "boxscore", aboutPlayer: true },
+  { key: "points_40", group: "player", tier: "plus", label: "40 points", milestone: { stat: "points", at: 40 }, opens: "boxscore", aboutPlayer: true },
+  { key: "triple_double", group: "player", tier: "plus", label: "Triple-doubles", detail: "10 or more in three categories.", opens: "boxscore", aboutPlayer: true },
+  { key: "rebounds_15", group: "player", tier: "plus", label: "15 rebounds", milestone: { stat: "rebounds", at: 15 }, opens: "boxscore", aboutPlayer: true },
+  { key: "assists_10", group: "player", tier: "plus", label: "10 assists", milestone: { stat: "assists", at: 10 }, opens: "boxscore", aboutPlayer: true },
+  { key: "threes_6", group: "player", tier: "plus", label: "6 threes", milestone: { stat: "threes", at: 6 }, opens: "boxscore", aboutPlayer: true },
+  { key: "perfect_shooting", group: "player", tier: "plus", label: "Perfect shooting", detail: "8 or more shots, none missed.", opens: "boxscore", aboutPlayer: true },
 ];
 
 const PLUS_KEYS = new Set(NOTIFICATION_ALERTS.filter((a) => a.tier === "plus").map((a) => a.key));
@@ -74,4 +88,32 @@ export const isPlusAlert = (key: string) => PLUS_KEYS.has(key);
 /** The alerts that actually go out: known keys, and Swish+ ones only with Swish+. */
 export function alertsToSend(keys: string[], hasPlus: boolean): string[] {
   return keys.filter((k) => KNOWN_KEYS.has(k) && (hasPlus || !PLUS_KEYS.has(k)));
+}
+
+/**
+ * The page a tapped alert opens: the game, on the tab that answers it. A player
+ * alert lands on the box score with that player's row picked out and scrolled
+ * into view. The sender puts this in the push payload's `url`.
+ *
+ * Pass the game's competition slug whenever it's known: the link then goes
+ * straight to the app's game screen. Without it, /game/<key> still works but
+ * first looks the competition up, so a plain page shows for a moment.
+ *
+ *   alertPath("final", "2953307", { competitionSlug: "nbl-d1-26-27" })
+ *     -> /competition/nbl-d1-26-27/game/2953307?tab=game
+ *   alertPath("points_30", "2953307", { competitionSlug: "nbl-d1-26-27", playerId: "a1b2…" })
+ *     -> /competition/nbl-d1-26-27/game/2953307?tab=boxscore&player=a1b2…
+ */
+export function alertPath(
+  alertKey: string,
+  gameKey: string,
+  { competitionSlug, playerId }: { competitionSlug?: string | null; playerId?: string | null } = {},
+): string {
+  const alert = NOTIFICATION_ALERTS.find((a) => a.key === alertKey);
+  const params = new URLSearchParams({ tab: alert?.opens ?? "game" });
+  if (alert?.aboutPlayer && playerId) params.set("player", playerId);
+  const game = competitionSlug
+    ? `/competition/${encodeURIComponent(competitionSlug)}/game/${encodeURIComponent(gameKey)}`
+    : `/game/${encodeURIComponent(gameKey)}`;
+  return `${game}?${params}`;
 }

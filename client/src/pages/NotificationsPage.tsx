@@ -8,6 +8,7 @@ import { useFollows } from "@/lib/follows";
 import { usePlusAccess } from "@/lib/plus";
 import { useLeagueDirectory } from "@/lib/leagueDirectory";
 import type { LeagueOption } from "@/lib/leagueKeys";
+import { openAppSettings, usePushPermission } from "@/lib/push";
 import { DEFAULT_NOTIFICATION_SETTINGS, useNotificationSettings, useSaveNotificationSettings } from "@/lib/notificationSettings";
 import { ALERT_GROUPS, NOTIFICATION_ALERTS, type AlertScope, type AlertType } from "@shared/notificationAlerts";
 
@@ -179,19 +180,26 @@ function LeagueGrid({ options, picked, onToggle }: { options: LeagueOption[]; pi
 }
 
 export default function NotificationsPage() {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isAdmin, isLoading: authLoading } = useAuth();
   const { data: settings = DEFAULT_NOTIFICATION_SETTINGS, isLoading } = useNotificationSettings();
   const { save, setAlert, setLeague } = useSaveNotificationSettings();
   const { data: follows = [] } = useFollows();
   const { hasPlus, pending } = usePlusAccess();
   const [pickingLeagues, setPickingLeagues] = useState(false);
   const { data: directory } = useLeagueDirectory();
+  const { permission, enable } = usePushPermission();
+  // Switching something on is the moment to ask iOS for permission (never at launch).
+  const phoneOff = permission === "prompt" || permission === "denied";
+  const askIfNeeded = (on: boolean) => {
+    if (on && permission === "prompt") void enable();
+  };
 
   const who = whoLine(follows.filter((f) => f.kind === "team").length, follows.filter((f) => f.kind === "player").length);
 
   // Leagues by key, from the directory and from league follows, so a picked league that has
   // stopped playing still shows by name (and can be taken off).
-  const leagueOptions: LeagueOption[] = directory?.options ?? [];
+  // Youth leagues (EABL, WEABL, …) only for admins, as on the follow screen, to test alerts.
+  const leagueOptions: LeagueOption[] = [...(directory?.options ?? []), ...(isAdmin ? directory?.youthOptions ?? [] : [])];
   const labelOf = (key: string) =>
     leagueOptions.find((o) => o.key === key)?.label ?? follows.find((f) => f.kind === "league" && f.key === key)?.label ?? key.split(":")[1] ?? key;
   const extra = settings.league_keys
@@ -218,14 +226,36 @@ export default function NotificationsPage() {
           <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading…</p>
         ) : (
           <>
-            <div className="mt-6 flex items-center gap-3 py-3 border-y border-[color:var(--ch-border)]">
+            {phoneOff && (
+              <div className="mt-6 flex items-center gap-3 py-3 border-t border-[color:var(--ch-border)]">
+                <div className="flex-1 min-w-0">
+                  <div className="text-[15px] font-semibold text-[color:var(--ch-text)]">
+                    {permission === "prompt" ? "Allow notifications on this iPhone" : "Notifications are off on this iPhone"}
+                  </div>
+                  <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">
+                    {permission === "prompt"
+                      ? "Your picks below are saved, but alerts can't reach this phone until you allow them."
+                      : "Turn on Allow Notifications in Settings for Swish Assistant to get your alerts here."}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-full bg-orange-500 px-4 py-2 text-sm font-semibold text-white"
+                  onClick={() => (permission === "prompt" ? void enable() : openAppSettings())}
+                >
+                  {permission === "prompt" ? "Allow" : "Settings"}
+                </button>
+              </div>
+            )}
+
+            <div className={`${phoneOff ? "" : "mt-6 "}flex items-center gap-3 py-3 border-y border-[color:var(--ch-border)]`}>
               <div className="flex-1 min-w-0">
                 <div className="text-[16px] font-semibold text-[color:var(--ch-text)]">Notifications</div>
                 <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">
                   {settings.enabled ? "On. Turn off to pause everything; your picks stay." : "Paused. Your picks are kept for when you turn them back on."}
                 </div>
               </div>
-              <Toggle on={settings.enabled} label="Notifications" onChange={(v) => save({ enabled: v }, { onError })} />
+              <Toggle on={settings.enabled} label="Notifications" onChange={(v) => { askIfNeeded(v); save({ enabled: v }, { onError }); }} />
             </div>
 
             <Section title="Who">
@@ -276,7 +306,7 @@ export default function NotificationsPage() {
                         locked={a.tier === "plus" && (locked || pending)}
                         leaguesOff={leaguesOff}
                         disabled={!settings.enabled}
-                        onChange={(scope, on) => setAlert(scope, a.key, on, { onError })}
+                        onChange={(scope, on) => { askIfNeeded(on); setAlert(scope, a.key, on, { onError }); }}
                       />
                     ))}
                   </div>

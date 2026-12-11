@@ -50,6 +50,27 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="theme-color" content="#ffffff" />
 
+    <!-- The saved theme, before anything is drawn: without it a dark-mode page
+         (and the app's opening) shows a white flash until the scripts load.
+         Same choice as components/ThemeProvider.tsx. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("theme");
+          if (t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+            document.documentElement.classList.add("dark");
+          }
+        } catch (e) {}
+        // In the app, the page starts see-through so the launch screen's hoop
+        // (behind the web view) shows until the opening draws its own
+        // (components/AppIntro.tsx); a safety net clears it regardless.
+        if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+          document.documentElement.classList.add("app-booting");
+          setTimeout(function () { document.documentElement.classList.remove("app-booting"); }, 6000);
+        }
+      })();
+    </script>
+
     <!-- No canonical here: this shell is served for every page, so a fixed
          one told Google every page was a copy of the homepage. Public pages
          get their own from the server (server/publicSeo.ts) and Helmet. -->

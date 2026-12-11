@@ -312,8 +312,12 @@ export default function GamePage() {
   // Deep-link support for ?tab=boxscore|teamstats|shotchart|feed (e.g. the
   // Coaches Hub "last game" box score link) — anything else, including no
   // param, falls back to the normal default.
-  const requestedTab = searchParams.get("tab");
+  // Notification links (shared/notificationAlerts.ts alertPath) use the app's
+  // tab names: live is Play by Play here, shots is Shots. ?player= picks out
+  // that player's box score row.
+  const requestedTab = ({ live: "feed", shots: "shotchart" } as Record<string, string>)[searchParams.get("tab") || ""] ?? searchParams.get("tab");
   const initialTab = ["game", "boxscore", "onoff", "teamstats", "shotchart", "feed"].includes(requestedTab || "") ? requestedTab! : "game";
+  const highlightPlayerId = searchParams.get("player");
   
   const db = isTestMode ? supabase.schema("test") : supabase;
 
@@ -398,7 +402,8 @@ export default function GamePage() {
   // server, so it makes the same move here.
   useEffect(() => {
     if (isNativeApp && leagueSlug && gameKey && !isTestMode) {
-      navigate(`/competition/${leagueSlug}/game/${encodeURIComponent(gameKey)}`, { replace: true });
+      // Keep ?tab= and ?player= so a tapped notification still opens the right tab.
+      navigate(`/competition/${leagueSlug}/game/${encodeURIComponent(gameKey)}${window.location.search}`, { replace: true });
     }
   }, [leagueSlug, gameKey, isTestMode, navigate]);
 
@@ -1384,6 +1389,7 @@ export default function GamePage() {
                     <>
                       <BoxScoreTable
                         players={homePlayerStats.map((p) => ({ ...p, href: playerHref(p) }))}
+                        highlightPlayerId={highlightPlayerId}
                         teamName={gameData.hometeam}
                         teamHref={teamPath(gameData.hometeam, leagueSlug)}
                         teamTotals={homeTeamStats ?? null}
@@ -1394,6 +1400,7 @@ export default function GamePage() {
                       />
                       <BoxScoreTable
                         players={awayPlayerStats.map((p) => ({ ...p, href: playerHref(p) }))}
+                        highlightPlayerId={highlightPlayerId}
                         teamName={gameData.awayteam}
                         teamHref={teamPath(gameData.awayteam, leagueSlug)}
                         teamTotals={awayTeamStats ?? null}

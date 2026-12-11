@@ -286,7 +286,7 @@ function GateScreen({ hidden }: { hidden: boolean }) {
               <label className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[color:var(--ch-muted)]">
                 <Checkbox checked={marketing} onCheckedChange={(v) => setMarketing(v === true)} className={`mt-0.5 ${CHECKBOX}`} />
                 <span>
-                  I'd like to receive occasional product news and tips by email. You can change this at any time in your account settings.
+                  I'd like to receive occasional product news and tips by email. You can change this at any time under More, then Account.
                   (Optional)
                 </span>
               </label>

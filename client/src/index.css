@@ -1247,6 +1247,15 @@ html.native-app [data-testid="ask-swish-launcher"] {
 /* App opening (AppIntro.tsx). The page renders underneath from the start so
    it's ready the moment the hoop flies into the header. --intro-speed is set
    on <html> by the component (1, or 4 for the slow preview). */
+/* The page is solid edge to edge (the app shows its launch image behind
+   the web view while it opens). Dark pages start dark: index.html sets the
+   class before anything is drawn. */
+html {
+  background-color: #fff;
+}
+html.dark {
+  background-color: #0a0a0f;
+}
 html.app-intro-open #root {
   opacity: 0;
 }
@@ -1254,24 +1263,43 @@ html.app-intro-open.app-intro-arriving #root {
   opacity: 1;
   transition: opacity calc(520ms * var(--intro-speed, 1)) ease-out calc(80ms * var(--intro-speed, 1));
 }
+/* The logo the hoop becomes stays hidden while the hoop is in the air, and
+   shows in the frame it lands (components/AppIntro.tsx), so only one is ever seen. */
+html.app-intro-open [data-intro-target],
+html.app-intro-open [data-testid="header-logo-home"] img {
+  visibility: hidden;
+}
 .app-intro {
   position: fixed;
   inset: 0;
   z-index: 100;
   pointer-events: none;
-  font-family: var(--font-display);
 }
 .app-intro-bg {
   position: absolute;
   inset: 0;
   background: #fff;
 }
+/* Until the hoop image has loaded the page stays see-through, so the launch
+   screen's hoop behind it carries on showing (AppIntro.tsx). */
+html.app-booting,
+html.app-booting body {
+  background-color: transparent !important;
+}
+.app-intro:not(.app-intro-ready) .app-intro-bg,
+.app-intro:not(.app-intro-ready) .app-intro-mark {
+  visibility: hidden;
+}
 html.dark .app-intro-bg {
   background: #0a0a0f;
 }
+/* In the app it matches the launch screen's black, then fades into the page as the hoop flies. */
+html.native-app.dark .app-intro-bg {
+  background: #000;
+}
 .app-intro--fly .app-intro-bg {
   opacity: 0;
-  transition: opacity calc(560ms * var(--intro-speed, 1)) ease-out calc(60ms * var(--intro-speed, 1));
+  transition: opacity calc(560ms * var(--intro-speed, 1)) ease-out calc(120ms * var(--intro-speed, 1));
 }
 .app-intro-mark {
   position: absolute;
@@ -1279,7 +1307,6 @@ html.dark .app-intro-bg {
   top: 50%;
   transform-origin: center;
   will-change: transform;
-  transition: transform calc(520ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1);
 }
 .app-intro-mark img {
   display: block;
@@ -1288,15 +1315,13 @@ html.dark .app-intro-bg {
   user-select: none;
   -webkit-user-select: none;
 }
-.app-intro--word .app-intro-mark {
-  transform: translateY(var(--lift));
-}
+/* One smooth move: eases off the spot, glides, and settles into the logo. */
 .app-intro--fly .app-intro-mark {
-  transition: transform calc(680ms * var(--intro-speed, 1)) cubic-bezier(0.3, 0.9, 0.25, 1);
+  transition: transform calc(760ms * var(--intro-speed, 1)) cubic-bezier(0.65, 0, 0.25, 1);
 }
-/* The glimmer: while the wordmark writes in, a streak of light crosses the
-   hoop left to right (masked to the logo, so it only lights the orange) and
-   the hoop swells a touch as it passes. Both are over before the hoop flies. */
+/* The glimmer: a streak of light crosses the hoop left to right (masked to
+   the logo, so it only lights the orange) and the hoop swells a touch as it
+   passes. Both are over before the hoop flies. */
 .app-intro-shine {
   position: absolute;
   inset: 0;
@@ -1328,66 +1353,11 @@ html.dark .app-intro-bg {
   0%, 100% { transform: scale(1); }
   45% { transform: scale(1.035); }
 }
-.app-intro--word .app-intro-shine {
-  animation: app-intro-sweep calc(900ms * var(--intro-speed, 1)) cubic-bezier(0.45, 0, 0.25, 1) calc(160ms * var(--intro-speed, 1)) both;
+.app-intro--shine .app-intro-shine {
+  animation: app-intro-sweep calc(850ms * var(--intro-speed, 1)) cubic-bezier(0.45, 0, 0.25, 1) both;
 }
-.app-intro--word .app-intro-mark img {
-  animation: app-intro-swell calc(900ms * var(--intro-speed, 1)) ease-in-out calc(160ms * var(--intro-speed, 1)) both;
-}
-.app-intro-word {
-  position: absolute;
-  left: 0;
-  right: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  opacity: 0;
-  transform: translateY(10px);
-}
-.app-intro-word-text {
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: #0f172a;
-  white-space: nowrap;
-  clip-path: inset(0 100% 0 0);
-}
-html.dark .app-intro-word-text {
-  color: #fff;
-}
-.app-intro-word-rule {
-  display: block;
-  height: 2px;
-  width: 0;
-  border-radius: 1px;
-  background: linear-gradient(90deg, #fb923c, #fbbf24);
-}
-.app-intro--word .app-intro-word {
-  opacity: 1;
-  transform: none;
-  transition: opacity calc(260ms * var(--intro-speed, 1)) ease-out, transform calc(480ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1);
-}
-.app-intro--word .app-intro-word-text {
-  clip-path: inset(0 -4% 0 0);
-  letter-spacing: 0.01em;
-  transition: clip-path calc(760ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) calc(60ms * var(--intro-speed, 1)), letter-spacing calc(900ms * var(--intro-speed, 1)) ease-out;
-}
-.app-intro--word .app-intro-word-rule {
-  width: 56px;
-  transition: width calc(520ms * var(--intro-speed, 1)) cubic-bezier(0.22, 1, 0.36, 1) calc(520ms * var(--intro-speed, 1));
-}
-.app-intro--fly .app-intro-word {
-  opacity: 0;
-  transform: translateY(-14px);
-  transition: opacity calc(240ms * var(--intro-speed, 1)) ease-in, transform calc(320ms * var(--intro-speed, 1)) ease-in;
-}
-.app-intro--fly .app-intro-word-text {
-  clip-path: inset(0 -4% 0 0);
-  letter-spacing: 0.01em;
-}
-.app-intro--fly .app-intro-word-rule {
-  width: 56px;
+.app-intro--shine .app-intro-mark img {
+  animation: app-intro-swell calc(850ms * var(--intro-speed, 1)) ease-in-out both;
 }
 /* App tour (components/app/AppTour.tsx): each prompt rises in beside the
    cut-out it points at. */
@@ -1411,13 +1381,13 @@ html.dark .app-intro-word-text {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-intro-mark, .app-intro-word, .app-intro-word-text, .app-intro-word-rule {
+  .app-intro-mark {
     transition: none !important;
   }
   .app-intro-shine {
     display: none;
   }
-  .app-intro--word .app-intro-mark img {
+  .app-intro--shine .app-intro-mark img {
     animation: none;
   }
   .app-intro--fly .app-intro-mark {
