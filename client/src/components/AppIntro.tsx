@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import SwishMark from "@/assets/swish-mark-512.png"
+import { playLiquidGlass } from "@/components/ui/liquid-glass-logo-reveal"
 import { isNativeApp } from "@/lib/nativeApp"
 
 /**
- * The app's opening: the hoop sits where the iOS launch screen left it, a
- * glimmer of light runs across it, then it flies up and becomes the home
- * page's header logo (or the sign-in screen's logo when nobody is signed in).
+ * The app's opening: the hoop sits where the iOS launch screen left it, a drop
+ * of liquid glass forms over it, bends it and lets go, then it flies up and
+ * becomes the home page's header logo (or the sign-in screen's logo when nobody
+ * is signed in). Where the glass can't be drawn (no WebGL2), a glimmer of light
+ * runs across the hoop instead.
  *
  * The real logo stays hidden while the hoop is in the air and appears in the
  * same frame the hoop lands, so there is only ever one logo on screen and the
@@ -24,8 +27,10 @@ const LAUNCH_IMAGE = 2732
 const LAUNCH_MARK = 480
 // The flight, in ms (also in index.css as .app-intro--fly's transition).
 const FLIGHT_MS = 760
+// The glass takes about 1.9s. If it hasn't finished by now, fly anyway.
+const GLASS_LIMIT_MS = 4500
 
-type Phase = "mark" | "shine" | "fly" | "done"
+type Phase = "mark" | "glass" | "shine" | "fly" | "done"
 
 let played = false
 
@@ -57,6 +62,8 @@ export default function AppIntro() {
   // launch screen's hoop (behind the page, see AppViewController.swift) shows
   // through and there's never a frame without a hoop.
   const [ready, setReady] = useState(false)
+  const layerRef = useRef<HTMLDivElement>(null)
+  const bgRef = useRef<HTMLDivElement>(null)
   const markRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const size = useRef(launchMarkSize()).current
@@ -79,6 +86,9 @@ export default function AppIntro() {
     const timers: number[] = []
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms * speed))
     let finished = false
+    let flown = false
+    let stopGlass: (() => void) | null = null
+    let cancelled = false
 
     const finish = () => {
       if (finished) return
@@ -90,6 +100,10 @@ export default function AppIntro() {
     }
 
     const fly = () => {
+      if (flown || cancelled) return
+      flown = true
+      stopGlass?.()
+      stopGlass = null
       const mark = markRef.current
       const target = findTarget()
       if (mark && target) {
@@ -123,10 +137,36 @@ export default function AppIntro() {
       })
       at(1000, finish)
     } else {
-      at(250, () => setPhase("shine"))
-      at(1250, fly)
+      const glimmer = () => {
+        setPhase("shine")
+        at(1000, fly)
+      }
+      at(200, async () => {
+        const img = imgRef.current
+        try {
+          await img?.decode()
+        } catch {
+          // Not loaded: the glimmer needs nothing from it.
+        }
+        if (cancelled) return
+        const layer = layerRef.current
+        if (layer && bgRef.current && img?.naturalWidth) {
+          stopGlass = playLiquidGlass(layer, {
+            image: img,
+            size,
+            background: getComputedStyle(bgRef.current).backgroundColor,
+            slow: speed,
+            onDone: fly,
+          })
+        }
+        if (!stopGlass) return glimmer()
+        setPhase("glass")
+        at(GLASS_LIMIT_MS, fly)
+      })
     }
     return () => {
+      cancelled = true
+      stopGlass?.()
       timers.forEach(clearTimeout)
       root.classList.remove("app-intro-open", "app-intro-arriving")
       root.style.removeProperty("--intro-speed")
@@ -138,11 +178,12 @@ export default function AppIntro() {
   // Outside #root, which stays hidden until the hoop flies.
   return createPortal(
     <div
+      ref={layerRef}
       className={`app-intro app-intro--${phase}${ready ? " app-intro-ready" : ""}`}
       aria-hidden="true"
       data-testid="app-intro"
     >
-      <div className="app-intro-bg" />
+      <div ref={bgRef} className="app-intro-bg" />
       <div
         ref={markRef}
         className="app-intro-mark"
@@ -164,8 +205,8 @@ export default function AppIntro() {
           decoding="sync"
           onLoad={() => setReady(true)}
         />
-        {/* A streak of light sweeps across the hoop, cut to its shape by
-            the logo itself. */}
+        {/* Without the glass, a streak of light sweeps across the hoop, cut to
+            its shape by the logo itself. */}
         <span
           className="app-intro-shine"
           style={{ WebkitMaskImage: `url("${SwishMark}")`, maskImage: `url("${SwishMark}")` }}
