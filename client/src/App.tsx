@@ -80,6 +80,7 @@ import PickemPage from "@/pages/PickemPage";
 import StatsPage from "@/pages/StatsPage";
 import PreferencesPage from "@/pages/PreferencesPage";
 import NotificationsPage from "@/pages/NotificationsPage";
+import SwishPlusPage from "@/pages/SwishPlusPage";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
 
@@ -144,6 +145,7 @@ function Router() {
       <Route path="/pickem" component={PickemPage} />
       <Route path="/preferences" component={PreferencesPage} />
       <Route path="/notifications" component={NotificationsPage} />
+      <Route path="/plus" component={SwishPlusPage} />
       <Route path="/news" component={NewsIndexPage} />
       <Route path="/british-basketball-history" component={BritishBasketballHistoryPage} />
       <Route path="/media" component={MediaSpotlightPage} />

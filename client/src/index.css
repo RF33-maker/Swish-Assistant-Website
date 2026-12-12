@@ -1638,3 +1638,17 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .story-open-in, .story-in-next, .story-in-prev, .story-card-in, .story-photo-in { animation: none; }
 }
+
+/* The Swish+ page (pages/SwishPlusPage.tsx): flipping between plans. */
+.plus-rise { animation: plus-rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes plus-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.plus-glow { transform: translate(-50%, -50%); transition: opacity 0.7s ease; animation: plus-breathe 3.6s ease-in-out infinite; }
+@keyframes plus-breathe { 50% { transform: translate(-50%, -50%) scale(1.07); } }
+.plus-thumb { transition: transform 0.5s cubic-bezier(0.3, 1.3, 0.4, 1); }
+.plus-row { transition: opacity 0.4s ease var(--row-delay, 0ms); }
+.plus-mark { animation: plus-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) var(--row-delay, 0ms) both; }
+@keyframes plus-pop { from { opacity: 0; transform: scale(0.5); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .plus-rise, .plus-glow, .plus-mark { animation: none; }
+  .plus-thumb, .plus-row { transition: none; }
+}

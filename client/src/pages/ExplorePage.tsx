@@ -13,6 +13,7 @@ import { useHeldCommentCount } from "@/lib/feedComments";
 import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
 import { useGreeting } from "@/lib/greeting";
+import { plusPath } from "@/lib/plusPlans";
 
 /**
  * /explore — the app's fifth tab. Everything that isn't Home, Scores, Stats or
@@ -96,21 +97,21 @@ function AccountButton() {
   );
 }
 
-/** Placeholder until Swish+ is in the app. */
+/** Opens the Swish+ page. */
 function SwishPlusBanner() {
   return (
-    <div className="relative mt-4 overflow-hidden rounded-[14px] bg-gradient-to-br from-orange-500 via-orange-600 to-orange-800 p-5 text-white">
+    <Link href={plusPath()} className="relative mt-4 block overflow-hidden rounded-[14px] bg-gradient-to-br from-orange-500 via-orange-600 to-orange-800 p-5 text-white active:scale-[0.99] transition-transform" data-testid="explore-plus">
       <span aria-hidden="true" className="pointer-events-none absolute -right-3 -top-10 select-none text-[150px] font-black leading-none text-white/10">+</span>
       <div className="relative">
         <div className="flex items-center gap-2">
           <span className="ch-display uppercase font-bold tracking-tight leading-none text-[1.75rem]">Swish+</span>
-          <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide">Coming soon</span>
+          <ChevronRight className="ml-auto h-5 w-5 text-white/90" aria-hidden="true" />
         </div>
         <p className="mt-2 max-w-[19rem] text-[14px] leading-snug text-white/90">
-          Lineups, clutch numbers and on/off for every team, coming to the app.
+          Live alerts, lineups, clutch numbers and on/off. See what you get.
         </p>
       </div>
-    </div>
+    </Link>
   );
 }
 

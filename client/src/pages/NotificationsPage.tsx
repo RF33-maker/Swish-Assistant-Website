@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Check, Lock } from "lucide-react";
+import { Check, ChevronRight, Lock } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { useFollows } from "@/lib/follows";
 import { usePlusAccess } from "@/lib/plus";
+import { plusPath } from "@/lib/plusPlans";
 import { useLeagueDirectory } from "@/lib/leagueDirectory";
 import type { LeagueOption } from "@/lib/leagueKeys";
 import { openAppSettings, usePushPermission } from "@/lib/push";
@@ -19,8 +20,8 @@ import { ALERT_GROUPS, NOTIFICATION_ALERTS, type AlertScope, type AlertType } fr
  * shared/notificationAlerts.ts.
  *
  * Scores (full time, half time, top performer, double-doubles) are free. The
- * rest are Swish+: without it they show, switched off and locked, naming
- * Swish+ and nothing more: no price, no buy link, no web link (App Store rules).
+ * rest are Swish+: without it they show, switched off and locked, and a tap on
+ * any of them opens the Swish+ page (never a web link: App Store rules).
  */
 
 const onError = () => toast({ title: "Couldn't save that", description: "Try again in a moment." });
@@ -41,9 +42,9 @@ function Section({ title, tag, right, children }: { title: string; tag?: ReactNo
 }
 
 const PLUS_TAG = (
-  <span className="whitespace-nowrap rounded-full bg-[color:var(--ch-accent-soft)] px-2 py-0.5 font-sans normal-case tracking-normal text-[11px] font-semibold text-[color:var(--ch-accent)]">
+  <Link href={plusPath()} className="whitespace-nowrap rounded-full bg-[color:var(--ch-accent-soft)] px-2 py-0.5 font-sans normal-case tracking-normal text-[11px] font-semibold text-[color:var(--ch-accent)]">
     Swish+
-  </span>
+  </Link>
 );
 
 /** An on/off switch drawn with the site's colours, so it reads the same in light and dark. */
@@ -88,6 +89,7 @@ function AlertRow({
   following,
   leagues,
   locked,
+  showPlus,
   leaguesOff,
   disabled,
   onChange,
@@ -96,12 +98,15 @@ function AlertRow({
   following: boolean;
   leagues: boolean;
   locked: boolean;
+  /** Without Swish+, the whole row opens the Swish+ page. */
+  showPlus: boolean;
   leaguesOff: boolean;
   disabled: boolean;
   onChange: (scope: AlertScope, on: boolean) => void;
 }) {
   return (
-    <div className="flex items-center gap-2 py-3 border-b border-[color:var(--ch-border)] last:border-b-0">
+    <div className="relative flex items-center gap-2 py-3 border-b border-[color:var(--ch-border)] last:border-b-0">
+      {showPlus && <Link href={plusPath()} aria-label={`${alert.label}: part of Swish+`} className="absolute inset-0 z-10" />}
       <div className="flex-1 min-w-0">
         <div className="text-[15px] font-semibold leading-snug text-[color:var(--ch-text)]">{alert.label}</div>
         {alert.detail && <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">{alert.detail}</div>}
@@ -289,12 +294,13 @@ export default function NotificationsPage() {
               return (
                 <Section key={group} title={title} tag={plus ? PLUS_TAG : undefined} right={<ColumnHeads leaguesOff={leaguesOff} />}>
                   {locked && (
-                    <p className="mt-3 flex items-center gap-2 text-[13.5px] text-[color:var(--ch-text-2)]">
+                    <Link href={plusPath()} className="flex items-center gap-2 py-3 border-b border-[color:var(--ch-border)] text-[14px] font-semibold text-[color:var(--ch-text)]" data-testid={`alerts-plus-${group}`}>
                       <span className="h-6 w-6 shrink-0 rounded-full grid place-items-center bg-[color:var(--ch-accent-soft)] text-[color:var(--ch-accent)]">
                         <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
-                      These are part of Swish+.
-                    </p>
+                      <span className="flex-1">These are part of Swish+</span>
+                      <ChevronRight className="h-4 w-4 text-[color:var(--ch-muted)]" aria-hidden="true" />
+                    </Link>
                   )}
                   <div className={settings.enabled ? "" : "opacity-50"}>
                     {alerts.map((a) => (
@@ -304,6 +310,7 @@ export default function NotificationsPage() {
                         following={settings.following.includes(a.key)}
                         leagues={settings.leagues.includes(a.key)}
                         locked={a.tier === "plus" && (locked || pending)}
+                        showPlus={a.tier === "plus" && locked}
                         leaguesOff={leaguesOff}
                         disabled={!settings.enabled}
                         onChange={(scope, on) => { askIfNeeded(on); setAlert(scope, a.key, on, { onError }); }}
