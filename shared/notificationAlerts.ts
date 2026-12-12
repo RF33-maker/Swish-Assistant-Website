@@ -61,7 +61,7 @@ export const NOTIFICATION_ALERTS: AlertType[] = [
   { key: "close_finish", group: "game", tier: "plus", label: "Close finish", detail: "Within 5 points in the last 3 minutes.", opens: "live" },
   { key: "overtime", group: "game", tier: "plus", label: "Overtime", detail: "When a game goes to extra time.", opens: "live" },
   { key: "comeback", group: "game", tier: "plus", label: "Big comeback", detail: "Down 15 or more, now within 3.", opens: "live" },
-  { key: "upset", group: "game", tier: "plus", label: "Upset on", detail: "The lower-placed team leading in the 4th.", opens: "live" },
+  { key: "upset", group: "game", tier: "plus", label: "Upset on", detail: "A team 5 or more places lower leading in the 4th.", opens: "live" },
   { key: "game_winner", group: "game", tier: "plus", label: "Game-winners", detail: "The go-ahead basket that wins it, in the last 24 seconds.", opens: "live" },
   { key: "run", group: "game", tier: "plus", label: "Scoring runs", detail: "10 or more points in a row.", opens: "live" },
 
