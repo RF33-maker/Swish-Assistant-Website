@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { useFollows, type Follow } from "@/lib/follows";
+import { rememberFor } from "@/lib/rememberFor";
 import { useMyClaim } from "@/lib/playerClaims";
 import { gameRecap } from "@shared/recaps";
 import { heatPost, hotShooting, shootingPost, teamHeat, type TeamGameLine, type TeamHeatVisual, type TeamShootingVisual } from "@/lib/feedTeamStats";
@@ -238,6 +239,11 @@ const STAT_MORE = { pts: "scored more", reb: "had more rebounds", ast: "had more
 const RECORD_LIST_MAX = 10;
 const RECORD_ROWS = 7;
 const RECORD_FETCH = 40;
+
+type RecordRow = { player_id: string | null; full_name: string | null; game_key: string; league_id: string } & Record<string, any>;
+type RecordLookup = { top: RecordRow[]; matchedBefore: boolean; careerGames: number };
+/** A finished game's place in the record books barely moves, so the Feed's 5-minute refresh reuses it for an hour. */
+const rememberRecord = rememberFor<RecordLookup>(60 * 60 * 1000);
 
 const listJoin = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
 
@@ -544,18 +550,27 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     // The league's name without its season, from a league competition rather than a cup.
     const league = withoutSeason((family.find((c) => !KNOCKOUT_NAME.test(c.name) && c.league_id === comp.league_id) ?? family.find((c) => !KNOCKOUT_NAME.test(c.name)) ?? comp).name);
 
-    const [{ data: top }, { data: mineById }, { data: mineByName }, { count: careerGames }] = await Promise.all([
-      supabase.from("player_stats").select(`player_id, full_name, game_key, league_id, ${column}`)
-        .in("league_id", familyIds).gte(column, value).order(column, { ascending: false }).limit(RECORD_FETCH),
-      supabase.from("player_stats").select("game_key").eq("player_id", n.playerId).gte(column, value).neq("game_key", n.gameKey).limit(1),
-      supabase.from("player_stats").select("game_key").eq("full_name", n.name).gte(column, value).neq("game_key", n.gameKey).limit(1),
-      supabase.from("player_stats").select("game_key", { count: "exact", head: true }).eq("full_name", n.name),
-    ]);
+    const { top, matchedBefore, careerGames } = await rememberRecord([n.gameKey, n.playerId, n.name, column, value, ...familyIds].join("|"), async () => {
+      const [best, mineById, mineByName, career] = await Promise.all([
+        supabase.from("player_stats").select(`player_id, full_name, game_key, league_id, ${column}`)
+          .in("league_id", familyIds).gte(column, value).order(column, { ascending: false }).limit(RECORD_FETCH),
+        supabase.from("player_stats").select("game_key").eq("player_id", n.playerId).gte(column, value).neq("game_key", n.gameKey).limit(1),
+        supabase.from("player_stats").select("game_key").eq("full_name", n.name).gte(column, value).neq("game_key", n.gameKey).limit(1),
+        supabase.from("player_stats").select("game_key", { count: "exact", head: true }).eq("full_name", n.name),
+      ]);
+      // A failed lookup must not read as "nobody has done better".
+      const error = best.error ?? mineById.error ?? mineByName.error ?? career.error;
+      if (error) throw error;
+      return {
+        top: (best.data ?? []) as unknown as RecordRow[],
+        matchedBefore: !!(mineById.data?.length || mineByName.data?.length),
+        careerGames: career.count ?? 0,
+      };
+    });
 
     // A game can carry the same player twice (an initial-only stub beside the full name); count it once.
     const seen = new Set<string>();
-    type TopRow = { player_id: string | null; full_name: string | null; game_key: string; league_id: string } & Record<string, any>;
-    const rows = ((top ?? []) as unknown as TopRow[]).filter((r) => {
+    const rows = top.filter((r) => {
       const surname = String(r.full_name ?? "").trim().split(/\s+/).pop()!.replace(/\W/g, "").toLowerCase();
       const k = `${r.game_key}|${r[column]}|${surname}`;
       if (seen.has(k)) return false;
@@ -565,13 +580,13 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     const above = rows.filter((r) => Number(r[column]) > value);
     const level = rows.filter((r) => Number(r[column]) === value && r.game_key !== n.gameKey);
     // Sorted high to low, so once a game level with this one is in, everything above it is too.
-    const complete = (top ?? []).length < RECORD_FETCH || rows.some((r) => Number(r[column]) === value);
+    const complete = top.length < RECORD_FETCH || rows.some((r) => Number(r[column]) === value);
 
     const thisSeasonGames = seasonGames.filter((sg) => sg.league_id === n.leagueId).length;
     const seasonAbove = rows.filter((r) => r.league_id === n.leagueId && Number(r[column]) > value).length;
     const seasonLevel = level.filter((r) => r.league_id === n.leagueId).length;
     const seasonBest = complete && thisSeasonGames >= 10 && seasonAbove === 0 ? { tied: seasonLevel } : null;
-    const careerHigh = !(mineById ?? []).length && !(mineByName ?? []).length && (careerGames ?? 0) >= 8;
+    const careerHigh = !matchedBefore && careerGames >= 8;
 
     let ladder: RecordLadder | null = null;
     // Only a list worth the name: several seasons on record.
@@ -588,7 +603,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         }
         return out;
       };
-      const aboveRows = above.map((r): TopRow & { _rank: number } => ({ ...r, _rank: 1 + above.filter((x) => Number(x[column]) > Number(r[column])).length }));
+      const aboveRows = above.map((r): RecordRow & { _rank: number } => ({ ...r, _rank: 1 + above.filter((x) => Number(x[column]) > Number(r[column])).length }));
       ladder = {
         stat, league, since: seasons[0] ?? null, rank, tied: level.length,
         rows: [

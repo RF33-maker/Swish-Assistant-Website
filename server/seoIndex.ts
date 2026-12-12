@@ -1,7 +1,7 @@
 import type { Express, Request, Response } from "express";
 import { supabaseAdmin } from "./supabaseServiceClient";
 import { SITE_BASE, isPlaceholderTeamName } from "@shared/seo";
-import { clubDisplayName, clubSlug, teamClubKey } from "@shared/teamIdentity";
+import { clubDisplayName, clubSlug, isFormerName, teamClubKey } from "@shared/teamIdentity";
 import { isUnder18, isYouthCompetition } from "@shared/youth";
 import { getLeagueSides } from "./teamSides";
 
@@ -21,7 +21,6 @@ import { getLeagueSides } from "./teamSides";
  */
 
 const INDEX_TTL_MS = 60 * 60 * 1000;
-const BATCH = 1000;
 /** A game this long past tip-off with no box score is treated as not played. */
 export const UNPLAYED_GRACE_MS = 2 * 24 * 60 * 60 * 1000;
 
@@ -124,13 +123,14 @@ export function playerSegment(player: { slug?: string | null; full_name?: string
  * vs "…Kings"): the most used, then the most recent, then alphabetical. The
  * team page canonicalises with this too, so the sitemap URL is the canonical.
  */
-export function pickTeamSpelling(rows: Array<{ team_name?: string | null; created_at?: string | null }>): string | null {
+export function pickTeamSpelling(rows: Array<{ team_name?: string | null; created_at?: string | null; count?: number }>): string | null {
   const tally = new Map<string, { count: number; latest: string }>();
   for (const row of rows) {
     const name = String(row.team_name || "").trim();
     if (!name) continue;
     const t = tally.get(name) || { count: 0, latest: "" };
-    t.count += 1;
+    // A row can stand for many box-score rows already counted by the database.
+    t.count += row.count ?? 1;
     const created = String(row.created_at || "");
     if (created > t.latest) t.latest = created;
     tally.set(name, t);
@@ -159,26 +159,73 @@ const day = (value: unknown): string | null => {
 };
 const later = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b ? a : b);
 
-/** Every row of a table, paged on a unique column so pages never overlap. */
-async function fetchAll<T>(table: string, columns: string, orderBy: string): Promise<T[]> {
-  const { count, error } = await supabaseAdmin.from(table).select(orderBy, { count: "exact", head: true });
-  if (error) throw error;
-  const pages = Math.ceil((count || 0) / BATCH);
-  const out: T[] = [];
-  // A few pages at a time: player_stats is ~25 pages.
-  for (let start = 0; start < pages; start += 6) {
-    const batch = await Promise.all(
-      Array.from({ length: Math.min(6, pages - start) }, (_, i) => {
-        const from = (start + i) * BATCH;
-        return supabaseAdmin.from(table).select(columns).order(orderBy).range(from, from + BATCH - 1);
-      }),
-    );
-    for (const { data, error: e } of batch) {
-      if (e) throw e;
-      out.push(...((data || []) as T[]));
+/**
+ * What the index needs from the box scores, already summarised by the database
+ * (supabase/migrations/20261120_seo_index_parts_one_pass.sql). Downloading
+ * every player_stats row to do this here stopped finishing inside a request
+ * once the history seasons were imported, so the database keeps the summary and
+ * refreshes it every fifteen minutes. It is stored in pieces of a few hundred KB
+ * because one multi-megabyte response is too much for the database server's API.
+ */
+interface IndexSource {
+  /** [league_id, team_name, rows, latest created_at, last game day] — one per spelling per competition. */
+  teams: Array<[string, string, number, string | null, string | null]>;
+  /**
+   * [game_key, league_id, matchtime, hometeam, awayteam, stats] — stats is 1 when the game's box score
+   * is filed under its own competition only, otherwise the competitions it is filed under (or 0 if none).
+   */
+  games: Array<[string, string, string | null, string | null, string | null, 1 | 0 | string[]]>;
+  /**
+   * [id, slug, full_name, date_of_birth, competitions] for players with a box score, where each
+   * competition is [league_id, games, last game day, latest created_at (epoch), latest team_name].
+   */
+  players: Array<[string, string | null, string | null, string | null, Array<[string, number, string | null, number | null, string | null]>]>;
+}
+
+/** Pieces read at once: enough to be quick, few enough to stay light on the database. */
+const PARTS_AT_ONCE = 3;
+
+/** Pieces this server already holds, by name, so an unchanged piece isn't downloaded again. */
+const partCache = new Map<string, { hash: string; rows: unknown[] }>();
+
+async function loadIndexSource(): Promise<IndexSource> {
+  // A rebuild can land while the pieces are being read; if it does, start again once.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { data: parts, error } = await supabaseAdmin.from("seo_index_parts").select("part, data_hash").order("part");
+    if (error) throw error;
+    if (!parts?.length) throw new Error("SEO index summary has not been built yet");
+
+    const missing = parts.filter((p) => partCache.get(p.part)?.hash !== p.data_hash);
+    let consistent = true;
+    for (let start = 0; start < missing.length && consistent; start += PARTS_AT_ONCE) {
+      const wanted = missing.slice(start, start + PARTS_AT_ONCE);
+      const batch = await Promise.all(
+        // Asked for as a list, not a single object: for one object the API re-parses the whole piece to unwrap it.
+        wanted.map((p) => supabaseAdmin.from("seo_index_parts").select("data, data_hash").eq("part", p.part).limit(1)),
+      );
+      batch.forEach(({ data, error: e }, i) => {
+        if (e) throw e;
+        const row = data?.[0];
+        // Changed since the list was read: a rebuild landed part-way through.
+        if (!row || row.data_hash !== wanted[i].data_hash) { consistent = false; return; }
+        partCache.set(wanted[i].part, { hash: row.data_hash, rows: row.data as unknown[] });
+      });
     }
+    if (!consistent) continue;
+
+    // Every piece now matches the one list, so together they are one build.
+    const current = new Set(parts.map((p) => p.part));
+    for (const name of Array.from(partCache.keys())) if (!current.has(name)) partCache.delete(name);
+    const source: IndexSource = { teams: [], games: [], players: [] };
+    for (const p of parts) {
+      const kind = p.part.split("-")[0] as keyof IndexSource;
+      if (!(kind in source)) continue;
+      const rows = partCache.get(p.part)!.rows;
+      for (const row of rows) (source[kind] as unknown[]).push(row);
+    }
+    return source;
   }
-  return out;
+  throw new Error("SEO index summary kept changing while it was being read");
 }
 
 /** League ids whose competitions can include under-18s (their own age, or a youth parent's). */
@@ -195,16 +242,16 @@ async function buildSeoIndex(): Promise<SeoIndex> {
   const today = day(new Date(now).toISOString())!;
   const sides = await getLeagueSides();
 
-  const [competitionRows, gameRows, statRows, playerRows, articleRows] = await Promise.all([
+  const [competitionRows, source, articleRows] = await Promise.all([
     supabaseAdmin.from("competitions").select("league_id, name, slug, is_public, parent_league_id, age_group").then(({ data, error }) => {
       if (error) throw error;
       return data || [];
     }),
-    fetchAll<any>("game_schedule", "game_key, league_id, matchtime, hometeam, awayteam", "game_key"),
-    fetchAll<any>("player_stats", "id, player_id, league_id, team_name, game_key, created_at", "id"),
-    fetchAll<any>("players", "id, slug, full_name, league_id, date_of_birth", "id"),
+    loadIndexSource(),
     supabaseAdmin.from("news_articles").select("id, slug, title, published_at").eq("is_published", true).then(({ data }) => data || []),
   ]);
+  const gameRows = source.games.map(([game_key, league_id, matchtime, hometeam, awayteam, stats]) => ({ game_key, league_id, matchtime, hometeam, awayteam, stats }));
+  const playerRows = source.players.map(([id, slug, full_name, date_of_birth, leagues]) => ({ id, slug, full_name, date_of_birth, leagues }));
 
   // Public competitions, and private children that display under a public parent.
   const byLeague = new Map<string, any>(competitionRows.map((c: any) => [c.league_id, c]));
@@ -227,38 +274,42 @@ async function buildSeoIndex(): Promise<SeoIndex> {
   const competitionNameBySlug = new Map<string, string>();
   for (const c of competitionRows as any[]) if (c.is_public && c.slug) competitionNameBySlug.set(c.slug, c.name || c.slug);
 
-  const gameDate = new Map<string, string | null>();
-  for (const g of gameRows) gameDate.set(g.game_key, g.matchtime || null);
+  // A box score only counts when it is filed under a competition the public can see.
   const gamesWithStats = new Set<string>();
+  for (const g of gameRows) {
+    const filedUnder = g.stats === 1 ? [g.league_id] : Array.isArray(g.stats) ? g.stats : [];
+    if (filedUnder.some((leagueId) => publicSlugOf.has(leagueId))) gamesWithStats.add(g.game_key);
+  }
 
   // Teams and players come from the box scores, so every URL has games behind it.
-  const teams = new Map<string, Omit<IndexTeam, "clubSlug" | "side"> & { leagueId: string; spellings: Array<{ team_name: string; created_at: string }> }>();
-  const playerStats = new Map<string, { games: Set<string>; lastmod: string | null; team: string | null; latestCreated: string; slug: string; slugs: Set<string>; youth: boolean }>();
-  for (const s of statRows) {
-    const slug = publicSlugOf.get(s.league_id);
-    if (!slug) continue;
-    const youth = youthLeagues.has(s.league_id);
-    if (s.game_key) gamesWithStats.add(s.game_key);
-    const date = day(gameDate.get(s.game_key) || s.created_at);
-    const created = String(s.created_at || "");
-    const teamName = String(s.team_name || "").trim();
-    if (teamName && !isPlaceholderTeamName(teamName)) {
-      const key = `${slug}|${slugifyName(teamName)}`;
-      const t = teams.get(key) || { competitionSlug: slug, name: teamName, leagueId: String(s.league_id), lastmod: null, rows: 0, youth: false, spellings: [] };
-      t.lastmod = later(t.lastmod, date);
-      t.rows += 1;
-      t.youth = t.youth || youth;
-      t.spellings.push({ team_name: teamName, created_at: created });
-      teams.set(key, t);
-    }
-    if (s.player_id) {
-      const p = playerStats.get(s.player_id) || { games: new Set<string>(), lastmod: null, team: null, latestCreated: "", slug, slugs: new Set<string>(), youth: false };
-      p.games.add(s.game_key || s.id);
+  const teams = new Map<string, Omit<IndexTeam, "clubSlug" | "side"> & { leagueId: string; spellings: Array<{ team_name: string; created_at: string; count: number }> }>();
+  for (const [leagueId, rawName, rows, latestCreated, lastGame] of source.teams) {
+    const slug = publicSlugOf.get(leagueId);
+    const teamName = String(rawName || "").trim();
+    if (!slug || !teamName || isPlaceholderTeamName(teamName)) continue;
+    const key = `${slug}|${slugifyName(teamName)}`;
+    const t = teams.get(key) || { competitionSlug: slug, name: teamName, leagueId: String(leagueId), lastmod: null, rows: 0, youth: false, spellings: [] };
+    t.lastmod = later(t.lastmod, day(lastGame));
+    t.rows += rows;
+    t.youth = t.youth || youthLeagues.has(leagueId);
+    t.spellings.push({ team_name: teamName, created_at: String(latestCreated || ""), count: rows });
+    teams.set(key, t);
+  }
+
+  const playerStats = new Map<string, { games: number; lastmod: string | null; team: string | null; latestCreated: number; slug: string; slugs: Set<string>; youth: boolean }>();
+  for (const row of playerRows) {
+    for (const [leagueId, games, lastGame, latestCreated, latestTeam] of row.leagues || []) {
+      const slug = publicSlugOf.get(leagueId);
+      if (!slug || !row.id) continue;
+      const p = playerStats.get(row.id) || { games: 0, lastmod: null, team: null, latestCreated: -Infinity, slug, slugs: new Set<string>(), youth: false };
+      p.games += games;
       p.slugs.add(slug);
-      p.youth = p.youth || youth;
-      p.lastmod = later(p.lastmod, date);
-      if (created >= p.latestCreated) { p.latestCreated = created; p.team = teamName || p.team; p.slug = slug; }
-      playerStats.set(s.player_id, p);
+      p.youth = p.youth || youthLeagues.has(leagueId);
+      p.lastmod = later(p.lastmod, day(lastGame));
+      // Their team and competition come from wherever they played most recently.
+      const created = Number(latestCreated) || 0;
+      if (created >= p.latestCreated) { p.latestCreated = created; p.team = latestTeam || p.team; p.slug = slug; }
+      playerStats.set(row.id, p);
     }
   }
 
@@ -275,7 +326,9 @@ async function buildSeoIndex(): Promise<SeoIndex> {
   }
   const draftClubs = Array.from(groups.entries()).map(([clubKey, members]) => {
     const adult = members.filter((m) => !m.youth);
-    const pool = adult.length ? adult : members;
+    // A club's old names (Glasgow Rocks, Surrey Scorchers) never title today's page.
+    const current = adult.filter((m) => !isFormerName(m.name));
+    const pool = current.length ? current : adult.length ? adult : members;
     // The most-used name across the side's competitions, without NBL's suffixes.
     const best = [...pool].sort((a, b) => b.rows - a.rows || a.name.localeCompare(b.name))[0];
     return {
@@ -292,7 +345,7 @@ async function buildSeoIndex(): Promise<SeoIndex> {
           leagueIds: leagueIdsBySlug.get(m.competitionSlug) || [],
         }))
         .sort((a, b) => String(b.lastmod || "").localeCompare(String(a.lastmod || ""))),
-      lastmod: pool.reduce<string | null>((acc, m) => later(acc, m.lastmod), null),
+      lastmod: (adult.length ? adult : members).reduce<string | null>((acc, m) => later(acc, m.lastmod), null),
       youth: adult.length === 0,
       rows: members.reduce((n, m) => n + m.rows, 0),
     };
@@ -330,7 +383,7 @@ async function buildSeoIndex(): Promise<SeoIndex> {
     const existing = players.get(segment);
     if (existing) {
       // Several rows can share one slug; the page merges them, so does the index.
-      existing.games += stats.games.size;
+      existing.games += stats.games;
       existing.lastmod = later(existing.lastmod, stats.lastmod);
       existing.youth = existing.youth || youth;
       stats.slugs.forEach((slug) => { if (!existing.competitionSlugs.includes(slug)) existing.competitionSlugs.push(slug); });
@@ -342,7 +395,7 @@ async function buildSeoIndex(): Promise<SeoIndex> {
       team: stats.team,
       competitionSlug: stats.slug,
       competitionSlugs: Array.from(stats.slugs),
-      games: stats.games.size,
+      games: stats.games,
       lastmod: stats.lastmod,
       youth,
     });
@@ -363,10 +416,11 @@ async function buildSeoIndex(): Promise<SeoIndex> {
     games.push({
       gameKey: g.game_key,
       competitionSlug: slug,
-      home: g.hometeam,
-      away: g.awayteam,
-      homeKey: teamClubKey(sides.name(g.hometeam, g.league_id)),
-      awayKey: teamClubKey(sides.name(g.awayteam, g.league_id)),
+      // isIndexableGame has already turned away games missing a side.
+      home: g.hometeam!,
+      away: g.awayteam!,
+      homeKey: teamClubKey(sides.name(g.hometeam!, g.league_id)),
+      awayKey: teamClubKey(sides.name(g.awayteam!, g.league_id)),
       date: g.matchtime || null,
       youth: youthLeagues.has(g.league_id),
     });
@@ -407,14 +461,23 @@ async function buildSeoIndex(): Promise<SeoIndex> {
   };
 }
 
+/** After a failed build, wait this long before trying again, so a struggling database isn't asked on every request. */
+const RETRY_AFTER_FAILURE_MS = 3 * 60 * 1000;
+
 let cached: SeoIndex | null = null;
 let inFlight: Promise<SeoIndex> | null = null;
+let lastFailure: { at: number; error: unknown } | null = null;
 
 export async function getSeoIndex(forceRefresh = false): Promise<SeoIndex> {
   if (!forceRefresh && cached && Date.now() - cached.builtAt < INDEX_TTL_MS) return cached;
+  if (!inFlight && lastFailure && Date.now() - lastFailure.at < RETRY_AFTER_FAILURE_MS) {
+    if (cached) return cached;
+    throw lastFailure.error;
+  }
   if (!inFlight) {
     inFlight = buildSeoIndex()
-      .then((index) => { cached = index; return index; })
+      .then((index) => { cached = index; lastFailure = null; return index; })
+      .catch((error) => { lastFailure = { at: Date.now(), error }; throw error; })
       .finally(() => { inFlight = null; });
   }
   try {
