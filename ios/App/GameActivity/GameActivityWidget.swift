@@ -15,7 +15,7 @@ private let accent = Color(red: 0.96, green: 0.45, blue: 0.13)
 struct GameActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: GameActivityAttributes.self) { context in
-            LockScreenView(attributes: context.attributes, state: context.state)
+            ActivityCard(attributes: context.attributes, state: context.state)
                 .activityBackgroundTint(Color(hex: context.attributes.homeColor) ?? Color.black.opacity(0.75))
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(gameURL(context.attributes.gameKey))
@@ -68,6 +68,48 @@ struct GameActivityWidget: Widget {
                 Text("\(s.homeScore)–\(s.awayScore)").font(.caption2.weight(.semibold)).monospacedDigit()
             }
             .widgetURL(gameURL(a.gameKey))
+        }
+        .withSmallCard()
+    }
+}
+
+private extension WidgetConfiguration {
+    /// Tells iOS there is a small card too, for the CarPlay dashboard and the Apple
+    /// Watch Smart Stack. Without it they show the Dynamic Island's compact pieces.
+    func withSmallCard() -> some WidgetConfiguration {
+        if #available(iOS 18.0, *) {
+            return supplementalActivityFamilies([.small])
+        } else {
+            return self
+        }
+    }
+}
+
+/// The lock screen card, or the small one where iOS asks for it.
+private struct ActivityCard: View {
+    let attributes: GameActivityAttributes
+    let state: GameActivityAttributes.ContentState
+
+    var body: some View {
+        if #available(iOS 18.0, *) {
+            SizedCard(attributes: attributes, state: state)
+        } else {
+            LockScreenView(attributes: attributes, state: state)
+        }
+    }
+}
+
+@available(iOS 18.0, *)
+private struct SizedCard: View {
+    @Environment(\.activityFamily) private var family
+    let attributes: GameActivityAttributes
+    let state: GameActivityAttributes.ContentState
+
+    var body: some View {
+        if family == .small {
+            SmallCard(attributes: attributes, state: state)
+        } else {
+            LockScreenView(attributes: attributes, state: state)
         }
     }
 }
@@ -129,6 +171,78 @@ private struct LockScreenView: View {
         .padding(.vertical, 12)
         .foregroundStyle(.white)
         .background(TeamColours(home: attributes.homeColor, away: attributes.awayColor))
+    }
+}
+
+/// The lock screen card cut down for a glance at the car's screen: logos, score and
+/// clock on the team colours. No last play or full names, which are too small to read
+/// there. Has to fit from 170 × 78 to 240 × 100 points, CarPlay's sizes.
+private struct SmallCard: View {
+    let attributes: GameActivityAttributes
+    let state: GameActivityAttributes.ContentState
+
+    var body: some View {
+        // The roomy size, or a tighter one for narrow cars and three-digit scores.
+        ViewThatFits(in: .horizontal) {
+            row(logo: 40, points: 30, clock: 13)
+            row(logo: 34, points: 24, clock: 12)
+            row(logo: 28, points: 21, clock: 11)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(.white)
+        .background(TeamColours(home: attributes.homeColor, away: attributes.awayColor))
+    }
+
+    private func row(logo: CGFloat, points: CGFloat, clock: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            SmallTeam(code: attributes.homeCode, logo: attributes.homeLogo, size: logo)
+            Spacer(minLength: 4)
+            VStack(spacing: 3) {
+                HStack(spacing: 4) {
+                    score(state.homeScore, behind: state.homeScore < state.awayScore)
+                    Text("–").fontWeight(.regular).foregroundStyle(.white.opacity(0.6))
+                    score(state.awayScore, behind: state.awayScore < state.homeScore)
+                }
+                .font(.system(size: points, weight: .bold))
+                HStack(spacing: 4) {
+                    if state.status == "live" { Circle().fill(Color.red).frame(width: 6, height: 6) }
+                    Text(state.period).fontWeight(.bold)
+                    if state.status == "live", let time = state.clock {
+                        Text(time).fontWeight(.semibold).monospacedDigit()
+                    }
+                }
+                .font(.system(size: clock))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Capsule().fill(Color.black.opacity(0.28)))
+            }
+            .fixedSize()
+            Spacer(minLength: 4)
+            SmallTeam(code: attributes.awayCode, logo: attributes.awayLogo, size: logo)
+        }
+    }
+
+    private func score(_ points: Int, behind: Bool) -> some View {
+        Text("\(points)").monospacedDigit().foregroundStyle(.white.opacity(behind ? 0.65 : 1))
+    }
+}
+
+/// A logo with the code under it. With no logo, the code's circle says it already.
+private struct SmallTeam: View {
+    let code: String
+    let logo: String?
+    let size: CGFloat
+
+    var body: some View {
+        VStack(spacing: 2) {
+            Logo(file: logo, code: code, size: size)
+            if logo != nil {
+                Text(code).font(.system(size: 11, weight: .bold)).lineLimit(1)
+            }
+        }
+        .fixedSize()
     }
 }
 
