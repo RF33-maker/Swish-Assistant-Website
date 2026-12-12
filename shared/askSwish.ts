@@ -140,11 +140,13 @@ export type AskTier = "free" | "plus" | "pro";
 
 export interface AskQuota {
   tier: AskTier;
+  /** A max of 0 means that window has no limit. The day starts at midnight, UK time. */
   hour: { used: number; max: number };
+  day: { used: number; max: number };
   week: { used: number; max: number };
   month: { used: number; max: number };
   /** The window that is full, if any. */
-  exhausted: "hour" | "week" | "month" | null;
+  exhausted: "hour" | "day" | "week" | "month" | null;
   /** ISO time the exhausted window frees a slot. */
   resetAt: string | null;
 }
