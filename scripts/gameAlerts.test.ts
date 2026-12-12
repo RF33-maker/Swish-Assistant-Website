@@ -55,7 +55,7 @@ test("a comeback is down 15 or more, then within 3; a close finish is within 5 i
   assert.equal(out[1].body, "GCK lead BAT 74–72 · 2:30 Q4");
 });
 
-test("upset: the lower-placed side leading in the 4th, once there are enough games", () => {
+test("upset: a side 5+ places lower leading in the 4th, once there are enough games", () => {
   n = 0;
   const events = [ev({ period: 3, score: "50-40" }), ev({ period: 4, score: "52-40" }), ev({ period: 4, score: "54-40" })];
   const standings = { home: { position: 8, played: 6 }, away: { position: 2, played: 6 } };
@@ -63,6 +63,11 @@ test("upset: the lower-placed side leading in the 4th, once there are enough gam
   assert.deepEqual(keys(out), ["upset:G1"]);
   assert.equal(out[0].body, "GCK (8th) lead BAT (2nd) 52–40 · 5:00 Q4");
   assert.equal(detectGameAlerts(game(), events, [], { home: { position: 8, played: 2 }, away: { position: 2, played: 6 } }).length, 0);
+  const at = (home: number, away: number) =>
+    detectGameAlerts(game(), events, [], { home: { position: home, played: 6 }, away: { position: away, played: 6 } }).length;
+  assert.equal(at(7, 2), 1);
+  assert.equal(at(6, 2), 0);
+  assert.equal(at(2, 8), 0);
 });
 
 test("a go-ahead basket in the last 24 seconds is a game-winner, named from the box score by shirt", () => {
