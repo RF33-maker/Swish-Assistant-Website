@@ -173,6 +173,7 @@ function TableBlock({ title, rows, empty }: { title: string; rows: TableRow[] | 
                   {r.is_me && r.name && <span className="font-semibold text-[color:var(--ch-text-2)]"> (you)</span>}
                 </span>
                 <span className="tabular-nums">{r.correct} of {r.settled}</span>
+                <span className="w-11 text-right font-bold tabular-nums">{Math.round((100 * r.correct) / r.settled)}%</span>
               </div>
             ))}
           </div>
