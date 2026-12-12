@@ -9,7 +9,9 @@ const at = (iso: string) => Date.parse(iso);
 const iso = (t: number) => new Date(t).toISOString();
 const none = { hour: 0, day: 0, week: 0, month: 0 };
 
-test("free is one a day, Swish+ ten times that", () => {
+test("free is one a day, Swish+ ten, coaches twenty", () => {
+  assert.equal(fullWindow({ ...none, day: 19 }, LIMITS.pro), null);
+  assert.equal(fullWindow({ ...none, day: 20 }, LIMITS.pro), "day");
   assert.equal(LIMITS.free.day, 1);
   assert.equal(LIMITS.plus.day, LIMITS.free.day * 10);
   assert.equal(fullWindow(none, LIMITS.free), null);
@@ -51,7 +53,7 @@ test("a bad override falls back, including the old three-number form", () => {
 test("wording", () => {
   assert.equal(limitMessage("free", "day", null), "You've used your free question for today. You can ask again tomorrow, or Swish+ gives you 10 a day.");
   assert.equal(limitMessage("plus", "day", null), "You've used your 10 questions for today. You can ask again tomorrow.");
-  assert.match(limitMessage("pro", "hour", "2026-12-12T15:30:00Z"), /^You've used your 150 questions this hour\. The next one opens Sat/);
+  assert.equal(limitMessage("pro", "day", null), "You've used your 20 questions for today. You can ask again tomorrow.");
 });
 
 test("the allowance line", () => {
