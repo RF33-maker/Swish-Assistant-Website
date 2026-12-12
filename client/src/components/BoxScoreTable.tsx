@@ -5,8 +5,8 @@ import EntityLink from '@/components/EntityLink';
 /**
  * Shared box score for a single team.
  *
- * Replaces three copies of the same table (GamePage, InlineGameDetail,
- * GameDetailModal) that had drifted apart.
+ * Shared by GamePage and InlineGameDetail, which each used to have their own
+ * copy that had drifted apart.
  *
  * The layout follows the structure of a FIBA LiveStats box score, which
  * solves the problem long names caused on a phone: the shirt number gets its
