@@ -112,6 +112,23 @@ const publicUrl = (bucket: string, path: string | null | undefined): string | nu
   return supabaseAdmin.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 };
 
+/**
+ * A picture small enough for an alert. The phone's notification extension gets
+ * very little memory: a club logo stored at 8334 × 8334 kills it, and the alert
+ * then shows no picture at all. Stored logos are resized by the file store;
+ * pictures hosted elsewhere pass through.
+ */
+export function alertPicture(url: string | null): string | null {
+  if (!url) return null;
+  const stored = "/storage/v1/object/public/";
+  if (!url.includes(stored)) return url;
+  const small = new URL(url.replace(stored, "/storage/v1/render/image/public/"));
+  small.searchParams.set("width", "300");
+  small.searchParams.set("height", "300");
+  small.searchParams.set("resize", "contain");
+  return small.toString();
+}
+
 const personName = (r: any) =>
   String(r.full_name || [r.firstname, r.familyname].filter(Boolean).join(" ") || "").trim() || "A player";
 
@@ -393,15 +410,17 @@ async function loadPeople(): Promise<Person[]> {
 }
 
 /**
- * The picture on one person's alert: the logo of the side it is about (a
- * player's alert shows their team's), or of the team this person follows, or
- * the home side's; the league's logo when the team has none; nothing when
- * neither exists.
+ * The picture on one person's alert. An alert about one side (a player's alert
+ * is about their team) shows that team's logo. One about the game itself, such
+ * as tip-off, shows the team this person follows, or the league's logo when
+ * they follow neither or both. Whichever is missing, the other stands in.
  */
-export function imageFor(person: Person, game: GameMoments, alert: DetectedAlert): string | null {
+export function imageFor(person: Pick<Person, "teamKeys">, game: Pick<GameMoments, "teamSlugs" | "images">, alert: Pick<DetectedAlert, "side">): string | null {
   const followsTeam = (side: 1 | 2) => Array.from(game.teamSlugs[side]).some((k) => person.teamKeys.has(k));
-  const side: 1 | 2 = alert.side ?? (followsTeam(2) && !followsTeam(1) ? 2 : 1);
-  return game.images.teams[side] ?? game.images.league;
+  const followed = followsTeam(1) === followsTeam(2) ? null : followsTeam(1) ? 1 : 2;
+  const side = alert.side ?? followed;
+  const { teams, league } = game.images;
+  return alertPicture(side ? teams[side] ?? league : league ?? teams[1]);
 }
 
 /** Does this person want this moment? Following and league scopes as docs/notifications.md sets out. */
