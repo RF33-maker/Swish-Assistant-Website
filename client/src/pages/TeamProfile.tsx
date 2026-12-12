@@ -27,7 +27,6 @@ import {
 } from "@/lib/playerName";
 import type { TeamSeasonCompetition } from "@/lib/teamSeasons";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import GameDetailModal from "@/components/GameDetailModal";
 import {
   Select,
   SelectContent,
@@ -454,8 +453,6 @@ export default function TeamProfile() {
   const [teamInstagramUrl, setTeamInstagramUrl] = useState<string | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const { user } = useAuth();
-  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
-  const [isGameModalOpen, setIsGameModalOpen] = useState(false);
   const [currentLeagueId, setCurrentLeagueId] = useState<string | null>(null);
   const [activeStatsTab, setActiveStatsTab] = useState<'overview' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'accolades'>('overview');
   const [competitionSheetOpen, setCompetitionSheetOpen] = useState(false);
@@ -1883,8 +1880,7 @@ export default function TeamProfile() {
                         key={index}
                         onClick={() => {
                           if (game.game_key) {
-                            setSelectedGameId(game.game_key);
-                            setIsGameModalOpen(true);
+                            navigate(gamePath(leagueSlug, game.game_key));
                           }
                         }}
                         data-testid={`recent-game-${index}`}
@@ -1896,7 +1892,6 @@ export default function TeamProfile() {
                             {game.game_key ? (
                               <EntityLink
                                 href={gamePath(leagueSlug, game.game_key)}
-                                onNavigate={() => { setSelectedGameId(game.game_key!); setIsGameModalOpen(true); }}
                                 className="hover:underline underline-offset-2"
                               >
                                 {game.opponent}
@@ -2221,17 +2216,6 @@ export default function TeamProfile() {
         />
       )}
 
-      {/* Game Detail Modal */}
-      {selectedGameId && (
-        <GameDetailModal 
-          gameId={selectedGameId} 
-          isOpen={isGameModalOpen} 
-          onClose={() => {
-            setIsGameModalOpen(false);
-            setSelectedGameId(null);
-          }} 
-        />
-      )}
       </div>
     </>
   );
