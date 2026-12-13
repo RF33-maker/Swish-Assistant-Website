@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { supabaseAdmin } from "./supabaseServiceClient";
+import { runLiveActivities } from "./liveActivities";
 import { apnsConfigured, sendPushes, type ApnsEnvironment } from "./apns";
 import {
   detectGameAlerts,
@@ -124,6 +125,23 @@ const publicUrl = (bucket: string, path: string | null | undefined): string | nu
   if (path.startsWith("/")) return `${SITE_URL}${path}`;
   return supabaseAdmin.storage.from(bucket).getPublicUrl(path).data.publicUrl;
 };
+
+/**
+ * A picture small enough for an alert. The phone's notification extension gets
+ * very little memory: a club logo stored at 8334 × 8334 kills it, and the alert
+ * then shows no picture at all. Stored logos are resized by the file store;
+ * pictures hosted elsewhere pass through.
+ */
+export function alertPicture(url: string | null): string | null {
+  if (!url) return null;
+  const stored = "/storage/v1/object/public/";
+  if (!url.includes(stored)) return url;
+  const small = new URL(url.replace(stored, "/storage/v1/render/image/public/"));
+  small.searchParams.set("width", "300");
+  small.searchParams.set("height", "300");
+  small.searchParams.set("resize", "contain");
+  return small.toString();
+}
 
 const personName = (r: any) =>
   String(r.full_name || [r.firstname, r.familyname].filter(Boolean).join(" ") || "").trim() || "A player";
@@ -350,12 +368,14 @@ async function plusHolders(userIds: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (!userIds.length) return out;
   const live = process.env.VITE_SWISH_PLUS_LIVE === "true";
-  if (live) {
-    const rows = await inBatches<any>(userIds, (b) =>
-      supabaseAdmin.from("user_entitlements").select("user_id, expires_at").eq("entitlement", "plus").in("user_id", b),
-    );
-    const now = Date.now();
-    for (const r of rows) if (!r.expires_at || new Date(r.expires_at).getTime() > now) out.add(r.user_id);
+  // After launch any live Swish+ row counts; before it, only grants made by hand (testers).
+  const rows = await inBatches<any>(userIds, (b) =>
+    supabaseAdmin.from("user_entitlements").select("user_id, expires_at, source").eq("entitlement", "plus").in("user_id", b),
+  );
+  const now = Date.now();
+  for (const r of rows) {
+    if (!live && r.source !== "manual") continue;
+    if (!r.expires_at || new Date(r.expires_at).getTime() > now) out.add(r.user_id);
   }
   // Admins (and, after launch, coaches) have it through their role.
   const rest = userIds.filter((id) => !out.has(id));
@@ -408,15 +428,17 @@ async function loadPeople({ checkPlus = true }: { checkPlus?: boolean } = {}): P
 }
 
 /**
- * The picture on one person's alert: the logo of the side it is about (a
- * player's alert shows their team's), or of the team this person follows, or
- * the home side's; the league's logo when the team has none; nothing when
- * neither exists.
+ * The picture on one person's alert. An alert about one side (a player's alert
+ * is about their team) shows that team's logo. One about the game itself, such
+ * as tip-off, shows the team this person follows, or the league's logo when
+ * they follow neither or both. Whichever is missing, the other stands in.
  */
-export function imageFor(person: Person, game: GameMoments, alert: DetectedAlert): string | null {
+export function imageFor(person: Pick<Person, "teamKeys">, game: Pick<GameMoments, "teamSlugs" | "images">, alert: Pick<DetectedAlert, "side">): string | null {
   const followsTeam = (side: 1 | 2) => Array.from(game.teamSlugs[side]).some((k) => person.teamKeys.has(k));
-  const side: 1 | 2 = alert.side ?? (followsTeam(2) && !followsTeam(1) ? 2 : 1);
-  return game.images.teams[side] ?? game.images.league;
+  const followed = followsTeam(1) === followsTeam(2) ? null : followsTeam(1) ? 1 : 2;
+  const side = alert.side ?? followed;
+  const { teams, league } = game.images;
+  return alertPicture(side ? teams[side] ?? league : league ?? teams[1]);
 }
 
 /** Does this person want this moment? Following and league scopes as docs/notifications.md sets out. */
@@ -752,9 +774,17 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
     if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });
     if (!cronAuthorised(req)) return res.status(401).json({ error: "Unauthorised" });
     try {
-      const out = await runPushAlerts();
+      // Live Activities (lock-screen scores) run alongside, and one failing doesn't stop the other.
+      const [out, live] = await Promise.all([
+        runPushAlerts(),
+        runLiveActivities().catch((err) => {
+          console.error("[LiveActivities] run failed", err?.message);
+          return null;
+        }),
+      ]);
       if (out.sent || out.failed) console.log(`[PushAlerts] ${out.games} games, ${out.moments} moments, sent ${out.sent}, failed ${out.failed}, removed ${out.removedTokens}`);
-      res.json({ ...out, planned: out.planned.length });
+      if (live && (live.sent || live.failed)) console.log(`[LiveActivities] ${live.games} games, sent ${live.sent}, ended ${live.ended}, failed ${live.failed}`);
+      res.json({ ...out, planned: out.planned.length, liveActivities: live });
     } catch (err: any) {
       console.error("[PushAlerts] run failed", err?.message);
       res.status(500).json({ error: err?.message || "The alert run failed." });

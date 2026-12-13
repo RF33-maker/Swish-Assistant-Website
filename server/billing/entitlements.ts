@@ -142,6 +142,11 @@ export interface PlanSummary {
   founding: boolean;
   /** A Stripe customer to open the billing portal for. */
   stripeCustomerId: string | null;
+  /**
+   * Swish+ given by hand (a live `manual` plus row): testers now, comps later.
+   * Unlike a purchase it counts before launch too (plusRules.ts).
+   */
+  granted: boolean;
 }
 
 /** Sums up a person's rows and role into what they can use now. */
@@ -162,6 +167,7 @@ export function summarise(rows: EntitlementRow[], role: string | null, now: Date
     cancelsAtPeriodEnd: !!billed?.cancel_at_period_end,
     founding: !!plusRow?.founding,
     stripeCustomerId: rows.find((r) => r.stripe_customer_id)?.stripe_customer_id ?? null,
+    granted: live.some((r) => r.entitlement === "plus" && r.source === "manual"),
   };
 }
 

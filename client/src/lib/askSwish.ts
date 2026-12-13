@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import type { AskCard, AskEvent, AskNavButton, AskQuota, AskRequest, AskScope, AskSuggestionGroup, AskSurface } from "@shared/askSwish";
 
+export { quotaLine } from "./askQuotaLine";
 export type { AskCard, AskEvent, AskNavButton, AskQuota, AskScope, AskSuggestionGroup, AskSurface };
 
 /** One question and everything that came back for it. */
@@ -77,22 +78,6 @@ export async function fetchQuota(): Promise<AskQuota | null> {
   if (!res.ok) return null;
   const json = await res.json();
   return json.quota ?? null;
-}
-
-/** "3 of 5 free questions left this hour": the window closest to running out. */
-export function quotaLine(quota: AskQuota | null): string | null {
-  if (!quota || quota.exhausted) return null;
-  const free = quota.tier === "free";
-  const windows = [
-    { label: "this hour", ...quota.hour },
-    { label: "this week", ...quota.week },
-    { label: "this month", ...quota.month },
-  ].filter((w) => w.max > 0).map((w) => ({ ...w, left: w.max - w.used, ratio: (w.max - w.used) / w.max })).sort((a, b) => a.ratio - b.ratio);
-  const tightest = windows[0];
-  if (!tightest) return null;
-  // Paid accounts only hear about it when they are close.
-  if (!free && tightest.ratio > 0.2) return null;
-  return `${tightest.left} of ${tightest.max}${free ? " free" : ""} questions left ${tightest.label}`;
 }
 
 /** A one-line label for the scope chip. */

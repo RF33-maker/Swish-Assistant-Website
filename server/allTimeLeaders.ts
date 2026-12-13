@@ -660,11 +660,11 @@ export async function buildAllTime(brandId: string, gender: string, scope: "all"
 // ── Built ahead of time ──────────────────────────────────────────────────────
 // A build reads every box score the brand has (22-35 s for Super League), so the
 // result is stored in all_time_boards and served from there. The cron below
-// rebuilds the oldest entries; a brand nobody has opened yet is built on its
+// rebuilds each entry once a night, away from live games; a brand nobody has opened yet is built on its
 // first visit.
 
 /** Older than this, a stored build is rebuilt by the cron (and served meanwhile). */
-const STALE_MS = 6 * 60 * 60 * 1000;
+const STALE_MS = 18 * 60 * 60 * 1000;
 /** The cron stops starting new builds after this, inside the 60 s function limit. */
 const CRON_BUDGET_MS = 35 * 1000;
 
@@ -778,7 +778,7 @@ export function registerAllTimeLeaderRoutes(app: Express) {
     }
   });
 
-  // GET /api/cron/all-time — every half hour, rebuild the stalest stored boards.
+  // GET /api/cron/all-time — every ten minutes from 1am to 5am UTC, rebuild the stalest stored boards.
   // Vercel sends CRON_SECRET as a bearer token.
   app.get("/api/cron/all-time", async (req: Request, res: Response) => {
     if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });

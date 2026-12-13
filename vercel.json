@@ -10,7 +10,7 @@
     { "path": "/api/cron/push-alerts", "schedule": "* * * * *" },
     { "path": "/api/cron/pickem-reminder", "schedule": "0 8 * * 1" },
     { "path": "/api/cron/pickem-reminder", "schedule": "0 9 * * 1" },
-    { "path": "/api/cron/all-time", "schedule": "*/30 * * * *" }
+    { "path": "/api/cron/all-time", "schedule": "5,15,25,35,45,55 1-4 * * *" }
   ],
   "functions": {
     "api/index.js": {

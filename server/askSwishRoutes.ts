@@ -4,7 +4,8 @@ import { supabaseAdmin } from "./supabaseServiceClient";
 import type { AskEvent, AskRequest, AskScope, AskSuggestionGroup, AskSurface } from "@shared/askSwish";
 import { runAskSwish } from "./askSwish/agent";
 import { anthropicClientOptions } from "./askSwish/anthropicClient";
-import { quotaFor, recordQuestion, recordUsage, LIMITS, type Tier } from "./askSwish/quota";
+import { quotaFor, recordQuestion, recordUsage, type Tier } from "./askSwish/quota";
+import { limitMessage } from "./askSwish/limits";
 import * as d from "./askSwish/data";
 import { planFor } from "./billing/entitlements";
 
@@ -15,7 +16,7 @@ import { planFor } from "./billing/entitlements";
  *   GET  /api/ask/suggestions chips for an empty panel, from live data, cached
  *
  * Who pays for what: every signed-in account can ask, on the everyday model
- * within a free allowance (see askSwish/quota.ts); Swish+ members get a
+ * within a free allowance (see askSwish/limits.ts); Swish+ members get a
  * bigger allowance on the same model; coach and admin accounts get the
  * stronger model and the largest allowance. Both
  * models are env-overridable so the split can move without a deploy of code.
@@ -35,16 +36,6 @@ async function identify(req: Request): Promise<{ userId: string; tier: Tier } | 
   // A paid coach row also counts as pro, even before the coach role has caught up.
   const plan = await planFor(data.user.id, role ?? null).catch(() => null);
   return { userId: data.user.id, tier: plan?.coach ? "pro" : plan?.plus ? "plus" : "free" };
-}
-
-const WINDOW_LABEL = { hour: "this hour", week: "this week", month: "this month" } as const;
-
-function limitMessage(tier: Tier, window: "hour" | "week" | "month", resetAt: string | null): string {
-  const max = LIMITS[tier][window];
-  const when = resetAt ? new Date(resetAt).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", hour: "2-digit", minute: "2-digit" }) : "later";
-  return tier === "free"
-    ? `You've used your ${max} free questions ${WINDOW_LABEL[window]}. The next one opens ${when}, or Swish+ gives you ${LIMITS.plus.month} a month.`
-    : `You've reached ${max} questions ${WINDOW_LABEL[window]}. The next one opens ${when}.`;
 }
 
 function cleanScope(raw: unknown): AskScope {
@@ -88,8 +79,9 @@ export function registerAskSwishRoutes(app: Express) {
       await recordUsage(rowId, usage, "done");
       emit({ type: "done", model, tier: who.tier, usage, quota: await quotaFor(who.userId, who.tier) });
     } catch (err) {
-      await recordUsage(rowId, null, "failed");
+      // Closing the page part way still counts: the answer was being paid for.
       if (!controller.signal.aborted) {
+        await recordUsage(rowId, null, "failed");
         if (err instanceof Anthropic.APIError) {
           console.error("[ask-swish] API error", err.status, err.message);
           const credit = err.status === 400 && /credit/i.test(err.message);

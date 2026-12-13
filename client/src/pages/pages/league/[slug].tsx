@@ -15,7 +15,6 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import React from "react";
 import { GameSummaryRow } from "./GameSummaryRow";
 import GameResultsCarousel from "@/components/GameResultsCarousel";
-import GameDetailModal from "@/components/GameDetailModal";
 
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -608,8 +607,6 @@ export default function LeaguePage() {
     const [aiSummary, setAiSummary] = useState<string | null>(null);
     const [prompt, setPrompt] = useState("");
     const [sortBy, setSortBy] = useState("points");
-    const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
-    const [isGameModalOpen, setIsGameModalOpen] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -2369,11 +2366,6 @@ export default function LeaguePage() {
       hasGamePage?: boolean;
     }) => {
       handleSelectGame(data.gameKey, activeSection);
-    };
-
-    const handleCloseGameModal = () => {
-      setIsGameModalOpen(false);
-      setSelectedGameId(null);
     };
 
     const handleLogoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -7008,15 +7000,6 @@ export default function LeaguePage() {
             </>)}
           </aside>
         </main>
-
-        {/* Game Detail Modal */}
-        {selectedGameId && (
-          <GameDetailModal
-            gameId={selectedGameId}
-            isOpen={isGameModalOpen}
-            onClose={handleCloseGameModal}
-          />
-        )}
 
         </div>
       </div>
