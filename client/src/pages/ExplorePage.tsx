@@ -108,7 +108,7 @@ function SwishPlusBanner() {
           <ChevronRight className="ml-auto h-5 w-5 text-white/90" aria-hidden="true" />
         </div>
         <p className="mt-2 max-w-[19rem] text-[14px] leading-snug text-white/90">
-          Live alerts, lineups, clutch numbers and on/off. See what you get.
+          Unlock the full experience: more data and live alerts for all the leagues you love.
         </p>
       </div>
     </Link>
