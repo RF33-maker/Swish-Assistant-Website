@@ -1259,9 +1259,10 @@ html.dark {
 html.app-intro-open #root {
   opacity: 0;
 }
-html.app-intro-open.app-intro-arriving #root {
+/* Covered by the opening's backdrop: the page draws itself underneath, so
+   there's nothing left to draw when the backdrop fades. */
+html.app-intro-open.app-intro-covered #root {
   opacity: 1;
-  transition: opacity calc(520ms * var(--intro-speed, 1)) ease-out calc(80ms * var(--intro-speed, 1));
 }
 /* The logo the hoop becomes stays hidden while the hoop is in the air, and
    shows in the frame it lands (components/AppIntro.tsx), so only one is ever seen. */
@@ -1297,10 +1298,6 @@ html.dark .app-intro-bg {
 html.native-app.dark .app-intro-bg {
   background: #000;
 }
-.app-intro--fly .app-intro-bg {
-  opacity: 0;
-  transition: opacity calc(560ms * var(--intro-speed, 1)) ease-out calc(120ms * var(--intro-speed, 1));
-}
 .app-intro-mark {
   position: absolute;
   left: 50%;
@@ -1315,9 +1312,13 @@ html.native-app.dark .app-intro-bg {
   user-select: none;
   -webkit-user-select: none;
 }
-/* One smooth move: eases off the spot, glides, and settles into the logo. */
-.app-intro--fly .app-intro-mark {
-  transition: transform calc(760ms * var(--intro-speed, 1)) cubic-bezier(0.65, 0, 0.25, 1);
+/* The glass, centred over the hoop; AppIntro.tsx fades it in as it starts. */
+.app-intro-glass {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  opacity: 0;
 }
 /* The glimmer: a streak of light crosses the hoop left to right (masked to
    the logo, so it only lights the orange) and the hoop swells a touch as it
@@ -1381,18 +1382,11 @@ html.native-app.dark .app-intro-bg {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-intro-mark {
-    transition: none !important;
-  }
   .app-intro-shine {
     display: none;
   }
   .app-intro--shine .app-intro-mark img {
     animation: none;
-  }
-  .app-intro--fly .app-intro-mark {
-    opacity: 0;
-    transition: opacity calc(400ms * var(--intro-speed, 1)) ease !important;
   }
 }
 
