@@ -105,7 +105,7 @@ function sheet(w: number, h: number): [HTMLCanvasElement, Ctx] {
 }
 
 /** An image trimmed of its file's empty padding, scaled to fit a box, as its own layer. */
-function trimmedLayer(img: HTMLImageElement, maxW: number, maxH: number): HTMLCanvasElement {
+export function trimmedLayer(img: HTMLImageElement, maxW: number, maxH: number): HTMLCanvasElement {
   const a = readLogo(img);
   const sw = img.naturalWidth * a.w;
   const sh = img.naturalHeight * a.h;
@@ -169,7 +169,7 @@ function figure(p: Player, h: number, d: Data): { art: HTMLCanvasElement; cut: b
   return { art: c, cut: false };
 }
 
-function solidShape(src: HTMLCanvasElement, colour: string, passes = 6): HTMLCanvasElement {
+export function solidShape(src: HTMLCanvasElement, colour: string, passes = 6): HTMLCanvasElement {
   const [c, x] = sheet(src.width, src.height);
   for (let i = 0; i < passes; i += 1) x.drawImage(src, 0, 0);
   x.globalCompositeOperation = "source-in";
@@ -179,7 +179,7 @@ function solidShape(src: HTMLCanvasElement, colour: string, passes = 6): HTMLCan
 }
 
 /** A die-cut sticker: the layer with an even border of one colour all the way round its outline. */
-function sticker(src: HTMLCanvasElement, border: number, colour = "#ffffff"): HTMLCanvasElement {
+export function sticker(src: HTMLCanvasElement, border: number, colour = "#ffffff"): HTMLCanvasElement {
   const pad = Math.ceil(border) + 2;
   const [c, x] = sheet(src.width + pad * 2, src.height + pad * 2);
   const sil = solidShape(src, colour);
