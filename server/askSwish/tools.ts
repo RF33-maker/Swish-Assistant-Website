@@ -4,6 +4,11 @@ import { gamePath, playerPath, teamPath } from "@shared/seo";
 import { shotZone, type ShotZoneKey } from "@shared/shotZones";
 import { clubDisplayName } from "@shared/teamIdentity";
 import * as d from "./data";
+import { toStatLine, type FormGame, type TeamStatLine } from "@shared/teamForm";
+import {
+  compareSpells, currentRun, describeRun, pairTeamGames, resultOf, runsOf, shiftSentence, sliceOf, spellBefore,
+  type SpellRange,
+} from "@shared/teamSpells";
 
 /**
  * Ask Swish — the tools the model can call.
@@ -1348,7 +1353,120 @@ export const getShotZones: ToolDef = {
   },
 };
 
-export const ALL_TOOLS: ToolDef[] = [searchEntities, getStandings, getLeaders, getPlayer, getTeam, compare, getScores, getGame, getOnOff, getShotZones, getGameRecords, getCompetitionHistory, getPlayerCareer, getPlayByPlay, getLineups, suggestFollowUps];
+// ---------- spells: a streak (or any run of games) against the games before it ----------
+
+const lineOf = (g: d.TeamGame): TeamStatLine => ({
+  ...toStatLine({}),
+  pts: Number(g.pts) || 0, fgm: Number(g.fgm) || 0, fga: Number(g.fga) || 0, tpm: Number(g.tpm) || 0, tpa: Number(g.tpa) || 0,
+  ftm: Number(g.ftm) || 0, fta: Number(g.fta) || 0, oreb: Number(g.oreb) || 0, dreb: Number(g.dreb) || 0, ast: Number(g.ast) || 0,
+  tov: Number(g.tov) || 0, stl: Number(g.stl) || 0, blk: Number(g.blk) || 0, paint: Number(g.pitp) || 0,
+  fastbreak: Number(g.fastbreak_pts) || 0, secondChance: Number(g.second_chance_pts) || 0,
+  offTurnovers: Number(g.pts_off_turnovers) || 0, bench: Number(g.bench_pts) || 0,
+});
+
+const dayOf = (iso: string) => iso.slice(0, 10);
+
+export const compareSpellsTool: ToolDef = {
+  name: "compare_spells",
+  description: "Compare one team against itself across two runs of games: by default its current winning or losing streak against the same number of games just before it. Also: its last N games vs the N before, its longest win/loss streak of the season vs the games before, or any two date ranges. Use for 'what changed during X's win streak', 'how are X different lately', 'X before and after', 'form compared with earlier'.",
+  input_schema: {
+    type: "object",
+    properties: {
+      team: { type: "string" },
+      league: { type: "string" },
+      spell: { type: "string", enum: ["current_streak", "last_games", "longest_win_streak", "longest_losing_streak", "dates"], description: "Which games make up the spell. Default current_streak." },
+      games: { type: "integer", minimum: 1, maximum: 30, description: "For last_games: how many." },
+      from: { type: "string", description: "For dates: first day of the spell, YYYY-MM-DD." },
+      to: { type: "string", description: "For dates: last day of the spell, YYYY-MM-DD." },
+      before_games: { type: "integer", minimum: 1, maximum: 40, description: "How many games before the spell to compare with. Default: the same number as the spell." },
+      before_from: { type: "string", description: "Instead of before_games: first day of the comparison spell, YYYY-MM-DD." },
+      before_to: { type: "string", description: "Last day of the comparison spell, YYYY-MM-DD." },
+    },
+    required: ["team"],
+  },
+  schema: z.object({
+    team: z.string().min(2), league: z.string().optional(),
+    spell: z.enum(["current_streak", "last_games", "longest_win_streak", "longest_losing_streak", "dates"]).optional(),
+    games: z.number().int().min(1).max(30).optional(), from: z.string().optional(), to: z.string().optional(),
+    before_games: z.number().int().min(1).max(40).optional(), before_from: z.string().optional(), before_to: z.string().optional(),
+  }),
+  async run(input, ctx) {
+    const comp = await resolveLeague(ctx, input.league);
+    status(ctx, `Looking at ${input.team}'s spells…`);
+    const ids = await d.leagueFamily(comp.league_id);
+    const rows = await d.teamGames(ids);
+    const name = rows.find((r) => d.isSameTeam(r.team_name, input.team))?.team_name
+      ?? rows.find((r) => r.team_name.toLowerCase().includes(input.team.toLowerCase()))?.team_name;
+    if (!name) return `No team matching "${input.team}" with completed games in ${comp.name}.`;
+    const games: FormGame[] = pairTeamGames(rows, {
+      gameKey: (r) => r.game_key, name: (r) => r.team_name, date: (r) => r.game_date ?? "", side: (r) => Number(r.side), line: lineOf,
+    }, (r) => d.isSameTeam(r.team_name, name));
+    if (games.length < 2) return `${name} has ${games.length} completed game${games.length === 1 ? "" : "s"} in ${comp.name}: not enough to compare spells.`;
+
+    const n = games.length;
+    const mode = input.spell ?? "current_streak";
+    let during: SpellRange | null = null;
+    let label = "Spell";
+    if (mode === "current_streak") {
+      const run = currentRun(games, 2);
+      if (run) { during = { start: run.start, end: run.end }; label = `Current ${describeRun(run)}`; }
+      else { during = { start: Math.max(1, n - 3), end: n - 1 }; label = `Last ${n - during.start} games (no streak on: latest result ${resultOf(games[n - 1]) ?? "T"})`; }
+    } else if (mode === "last_games") {
+      const k = Math.min(input.games ?? 5, n - 1);
+      during = { start: n - k, end: n - 1 }; label = `Last ${k} games`;
+    } else if (mode === "longest_win_streak" || mode === "longest_losing_streak") {
+      const want = mode === "longest_win_streak" ? "W" : "L";
+      const run = runsOf(games, 2).filter((r) => r.result === want).sort((a, b) => b.length - a.length || b.start - a.start)[0];
+      if (!run) return `${name} has had no ${want === "W" ? "winning" : "losing"} streak of two or more in ${comp.name}.`;
+      during = { start: run.start, end: run.end }; label = `Longest ${describeRun(run)}`;
+    } else {
+      if (!input.from) return "For spell 'dates', give from (and optionally to) as YYYY-MM-DD.";
+      const idx = games.map((g, i) => ({ g, i })).filter(({ g }) => dayOf(g.date) >= input.from! && (!input.to || dayOf(g.date) <= input.to!)).map(({ i }) => i);
+      if (!idx.length) return `${name} played no games between ${input.from} and ${input.to ?? "now"}.`;
+      during = { start: idx[0], end: idx[idx.length - 1] }; label = `${d.ukDate(games[idx[0]].date)} – ${d.ukDate(games[idx[idx.length - 1]].date)}`;
+    }
+
+    let before: SpellRange | null = null;
+    if (input.before_from) {
+      const idx = games.map((g, i) => ({ g, i })).filter(({ g }) => dayOf(g.date) >= input.before_from! && (!input.before_to || dayOf(g.date) <= input.before_to!)).map(({ i }) => i);
+      if (idx.length) before = { start: idx[0], end: idx[idx.length - 1] };
+    } else {
+      before = spellBefore(during, input.before_games ?? during.end - during.start + 1);
+    }
+    if (!before) return `${label}: it covers every game ${name} have played in ${comp.name} (${sliceOf(games, during).filter((g) => resultOf(g) === "W").length}-${sliceOf(games, during).filter((g) => resultOf(g) === "L").length}), so there are no earlier games to compare with. Offer last_games with a smaller number (e.g. last 3 vs the 3 before) instead.`;
+
+    const cmp = compareSpells(sliceOf(games, before), sliceOf(games, during));
+    const spellGames = sliceOf(games, during);
+    const beforeGames = sliceOf(games, before);
+    const rec = (w: { wins: number; losses: number }) => `${w.wins}-${w.losses}`;
+    const range = (list: FormGame[]) => `${d.ukDate(list[0].date)}–${d.ukDate(list[list.length - 1].date)}`;
+    card(ctx, {
+      kind: "compare",
+      title: `${name} · ${label}`,
+      a: `Before (${beforeGames.length}, ${rec(cmp.before)})`,
+      b: `Spell (${spellGames.length}, ${rec(cmp.during)})`,
+      rows: cmp.rows.map((r) => ({
+        label: r.label, a: r.beforeText, b: r.duringText,
+        better: r.neutral || r.change == null || r.change === 0 ? null : (r.lowerIsBetter ? r.change < 0 : r.change > 0) ? "b" : "a",
+      })),
+      footer: `${range(beforeGames)} vs ${range(spellGames)} · ${comp.name}`,
+    });
+    addNav(ctx, { label: name, href: teamPath(name, comp.slug) ?? "", kind: "team" });
+    if (comp.slug) addNav(ctx, { label: "Compare spells", href: `/league/${comp.slug}?section=comparison&compare=form&t1=${encodeURIComponent(name)}`, kind: "competition" });
+    const lines = (list: FormGame[]) => list.map((g) => `${d.ukDate(g.date)} ${resultOf(g) ?? "T"} ${g.own.pts}-${g.opp.pts} v ${g.opponent}`).join("; ");
+    return [
+      `${name} — ${comp.name}. Spell: ${label}, ${rec(cmp.during)} (${range(spellGames)}). Compared with the ${beforeGames.length} game${beforeGames.length === 1 ? "" : "s"} before: ${rec(cmp.before)} (${range(beforeGames)}).`,
+      `Spell games: ${lines(spellGames)}`,
+      `Before games: ${lines(beforeGames)}`,
+      `Stats (before → spell): ${cmp.rows.map((r) => `${r.label} ${r.beforeText} → ${r.duringText}`).join("; ")}`,
+      cmp.shifts.length ? `Biggest changes (past the noise threshold): ${cmp.shifts.slice(0, 5).map(shiftSentence).join("; ")}` : "No stat moved past its noise threshold between the two spells.",
+      spellGames.length < 3 || beforeGames.length < 3 ? "Small samples: say these are a few games each." : "",
+      "The user can adjust either spell on the league page's Compare → Streaks & spells.",
+    ].filter(Boolean).join("\n");
+  },
+};
+
+export const ALL_TOOLS: ToolDef[] = [searchEntities, getStandings, getLeaders, getPlayer, getTeam, compare, compareSpellsTool, getScores, getGame, getOnOff, getShotZones, getGameRecords, getCompetitionHistory, getPlayerCareer, getPlayByPlay, getLineups, suggestFollowUps];
 
 export function toolsFor(surface: AskSurface): ToolDef[] {
   return ALL_TOOLS.filter((t) => !t.surfaces || t.surfaces.includes(surface));
