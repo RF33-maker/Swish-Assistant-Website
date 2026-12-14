@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useLocation, useParams } from "wouter";
 import LeagueFollowButton, { useLeagueFollow } from "@/components/LeagueFollowButton";
@@ -67,6 +68,7 @@ import SeasonPreview from "@/components/league/SeasonPreview";
 import { getImportedPlayerName, resolvePlayerDisplayName } from "@/lib/playerName";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { EXCLUDE_LIVE_GAMES, isGameInProgress } from "@/lib/gameResults";
+import { fetchLeaguePlayerStats } from "@/lib/leaguePlayerStats";
 import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
 
@@ -602,14 +604,9 @@ export default function LeaguePage() {
     const { data: cupBracketRows = [] } = useCupBracketRows((league as any)?.league_id);
     // A knockout cup is decided by the bracket, not a table, so it has no standings anywhere.
     const hasBracket = cupBracketRows.length > 0;
-    const [topScorer, setTopScorer] = useState<PlayerStat | null>(null);
-    const [topRebounder, setTopRebounder] = useState<PlayerStat | null>(null);
-    const [topAssists, setTopAssists] = useState<PlayerStat | null>(null);
     const [standings, setStandings] = useState([]);
     const [teamLogoMap, setTeamLogoMap] = useState<Map<string, string>>(new Map());
     const [schedule, setSchedule] = useState<GameSchedule[]>([]);
-    const [gameSummaries, setGameSummaries] = useState<any[]>([]);
-    const [playerStats, setPlayerStats] = useState<any[]>([]);
     const [aiSummary, setAiSummary] = useState<string | null>(null);
     const [prompt, setPrompt] = useState("");
     const [sortBy, setSortBy] = useState("points");
@@ -2068,28 +2065,32 @@ export default function LeaguePage() {
           const queryLeagueIds = isParent ? childIds : [effectiveLeagueId];
 
           const logoLeagueIds = isParent ? [data.league_id, ...childIds] : [effectiveLeagueId];
-          try {
-            const logoRes = await fetch('/api/public/team-logos', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ leagueIds: logoLeagueIds }),
-            });
+          // Not waited for: the crests fill in while the results and tables load.
+          const loadTeamLogos = async () => {
             const map = new Map<string, string>();
-            if (logoRes.ok) {
-              const json = await logoRes.json();
-              const logoRows: Array<{ team_name: string; logo_url: string }> = json.rows || [];
-              logoRows.forEach((row) => {
-                const normalized = normalizeAndMapTeamName(row.team_name);
-                if (normalized && row.logo_url) {
-                  map.set(normalized, row.logo_url);
-                }
+            try {
+              const logoRes = await fetch('/api/public/team-logos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ leagueIds: logoLeagueIds }),
               });
+              if (logoRes.ok) {
+                const json = await logoRes.json();
+                const logoRows: Array<{ team_name: string; logo_url: string }> = json.rows || [];
+                logoRows.forEach((row) => {
+                  const normalized = normalizeAndMapTeamName(row.team_name);
+                  if (normalized && row.logo_url) {
+                    map.set(normalized, row.logo_url);
+                  }
+                });
+              }
+            } catch {
+              map.clear();
             }
             setTeamLogoMap(map);
-          } catch {
-            setTeamLogoMap(new Map());
-          }
-          
+          };
+          void loadTeamLogos();
+
           const childNameMap = new Map<string, string>();
           if (isParent) {
             fetchedChildCompetitions.forEach((c: any) => {
@@ -2102,69 +2103,8 @@ export default function LeaguePage() {
             return isParent ? query.in("league_id", queryLeagueIds) : query.eq("league_id", effectiveLeagueId);
           };
           
-          const fetchTopStats = async () => {
+          const loadSchedule = async () => {
             setIsLoadingSchedule(true);
-            const { data: scorerRows } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, spoints")
-            ).order("spoints", { ascending: false }).limit(1);
-            const scorerData = scorerRows?.[0] || null;
-
-            const { data: reboundRows } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, sreboundstotal")
-            ).order("sreboundstotal", { ascending: false }).limit(1);
-            const reboundData = reboundRows?.[0] || null;
-
-            const { data: assistRows } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, sassists")
-            ).order("sassists", { ascending: false }).limit(1);
-            const assistData = assistRows?.[0] || null;
-
-            const { data: recentGames } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, created_at, spoints, sassists, sreboundstotal")
-            ).order("created_at", { ascending: false }).limit(5);
-
-            const { data: allPlayerStats, error: allStatsError } = await applyLeagueFilter(
-              db.from("player_stats").select("*")
-            );
-
-            const featuredRows = [scorerData, reboundData, assistData, ...(recentGames || [])].filter(Boolean);
-            const featuredPlayerIds = [...new Set(featuredRows.map((row: any) => row.player_id).filter(Boolean))] as string[];
-            const featuredPlayerNames = new Map<string, CanonicalPlayerName>();
-            if (featuredPlayerIds.length > 0) {
-              const { data: featuredPlayers } = await supabase
-                .from("players")
-                .select("id, full_name, league_id")
-                .in("id", featuredPlayerIds);
-              featuredPlayers?.forEach((player: any) => {
-                if (player.id && player.full_name) {
-                  featuredPlayerNames.set(player.id, {
-                    name: player.full_name,
-                    leagueId: player.league_id || null,
-                  });
-                }
-              });
-            }
-
-            const processPlayerData = (player: any) => {
-              if (!player) return null;
-              return {
-                ...player,
-                name: resolvePlayerDisplayName(
-                  player,
-                  getCanonicalPlayerForStat(player, featuredPlayerNames)?.name,
-                ),
-                team: 'Team Not Available'
-              };
-            };
-            
-            setTopScorer(processPlayerData(scorerData));
-            setTopRebounder(processPlayerData(reboundData));
-            setTopAssists(processPlayerData(assistData));
-            
-            const processedRecentGames = recentGames?.map(processPlayerData) || [];
-            setGameSummaries(processedRecentGames);
-            setPlayerStats(allPlayerStats || []);
-            
             const [
               { data: gameResults, error: gameResultsError },
               { data: scheduledFixtures, error: scheduledFixturesError },
@@ -2248,17 +2188,23 @@ export default function LeaguePage() {
             } else {
               setSchedule([]);
             }
-            
+            setIsLoadingSchedule(false);
+          };
+
+          const loadStandings = async () => {
             if (isParent) {
               try {
                 const groups: {ageGroup: string, standings: any[], poolAStandings: any[], poolBStandings: any[], hasPools: boolean, groupedStandings: {name: string, standings: any[]}[]}[] = [];
-                for (const child of fetchedChildCompetitions) {
+                const results = await Promise.all(
+                  fetchedChildCompetitions.map((child) => calculateStandingsForLeague(child.league_id, league?.league_id)),
+                );
+                fetchedChildCompetitions.forEach((child, i) => {
                   const ageGroup = childNameMap.get(child.league_id) || child.name;
-                  const result = await calculateStandingsForLeague(child.league_id, league?.league_id);
+                  const result = results[i];
                   if (result.standings.length > 0) {
                     groups.push({ ageGroup, standings: result.standings, poolAStandings: result.poolAStandings, poolBStandings: result.poolBStandings, hasPools: result.hasPools, groupedStandings: result.groupedStandings });
                   }
-                }
+                });
                 setParentStandingsGroups(groups);
                 const allStandings = groups.flatMap(g => g.standings.map((s: any) => ({ ...s, ageGroup: g.ageGroup })));
                 setFullLeagueStandings(allStandings);
@@ -2267,26 +2213,19 @@ export default function LeaguePage() {
                 console.error("Error calculating parent league standings:", standingsErr);
               }
             } else {
-              try {
-                await calculateStandingsWithTeamStats(effectiveLeagueId, allPlayerStats || [], league?.parent_league_id ?? undefined);
-              } catch (standingsErr) {
-                console.error("Error in calculateStandingsWithTeamStats:", standingsErr);
-              }
-              
-              try {
-                await calculatePoolStandings(effectiveLeagueId, league?.parent_league_id ?? undefined);
-              } catch (poolErr) {
-                console.error("Error in calculatePoolStandings:", poolErr);
-              }
+              // Each handles its own errors and fills its own table.
+              await Promise.all([
+                calculateStandingsWithTeamStats(effectiveLeagueId, league?.parent_league_id ?? undefined),
+                calculatePoolStandings(effectiveLeagueId, league?.parent_league_id ?? undefined),
+              ]);
             }
             
             setIsLoadingLeaders(false);
             setIsLoadingStandings(false);
-            setIsLoadingSchedule(false);
           };
 
-          const loadLeagueData = () => fetchTopStats().catch(err => {
-            console.error("Error in fetchTopStats:", err);
+          const loadLeagueData = () => Promise.all([loadSchedule(), loadStandings()]).catch(err => {
+            console.error("Error loading results and standings:", err);
             setIsLoadingLeaders(false);
             setIsLoadingStandings(false);
             setIsLoadingSchedule(false);
@@ -2328,11 +2267,14 @@ export default function LeaguePage() {
       };
     }, [league?.league_id, childCompetitions, leagueDataWanted]);
 
+    // Keyed on the ids: the list of children is a new (often empty) array on
+    // every load, which used to fetch the same team stats twice.
+    const childLeagueKey = childCompetitions.map(c => c.league_id).sort().join(',');
     useEffect(() => {
       if (league?.league_id && leagueDataWanted) {
         fetchTeamStats();
       }
-    }, [league?.league_id, childCompetitions, leagueDataWanted]);
+    }, [league?.league_id, childLeagueKey, leagueDataWanted]);
 
     const sortMap: Record<string, string> = {
       "Top Scorers": "spoints",
@@ -3253,93 +3195,30 @@ export default function LeaguePage() {
           }
         });
         
-        let allPlayerStats: any[] = [];
-        let page = 0;
-        const pageSize = 500;
-        let hasMore = true;
-        const maxRetries = 2;
-        
-        while (hasMore) {
+        const psIds = isParentFetch ? parentChildIds : [statsLeagueId];
+        const labelAgeGroups = (rows: any[]) => {
+          if (!isParentFetch) return;
+          rows.forEach((stat: any) => {
+            if (stat.league_id && parentChildNameMap.has(stat.league_id)) {
+              stat.age_group = parentChildNameMap.get(stat.league_id);
+            }
+          });
+        };
+
+        const allPlayerStats = await fetchLeaguePlayerStats(db, psIds, (firstRows) => {
           if (isCancelled()) return;
-
-          let pageData: any[] | null = null;
-          let lastError: any = null;
-          
-          for (let attempt = 0; attempt <= maxRetries; attempt++) {
-            try {
-              let data: any[] | null = null;
-              let error: any = null;
-
-              {
-                const psIds = isParentFetch && parentChildIds.length > 0 ? parentChildIds : [statsLeagueId];
-                const psQ = psIds.length === 1
-                  ? db.from("player_stats").select("*").eq("league_id", psIds[0])
-                  : db.from("player_stats").select("*").in("league_id", psIds);
-                const result = await psQ
-                  .order("player_id", { ascending: true, nullsFirst: false })
-                  .range(page * pageSize, (page + 1) * pageSize - 1);
-                data = result.data;
-                error = result.error;
-              }
-
-              if (error) {
-                lastError = error;
-                debugLog("📊 Step 1: Retry", attempt, "failed for page", page, ":", error.message);
-                if (attempt < maxRetries) {
-                  await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-                  continue;
-                }
-              } else {
-                pageData = data;
-                lastError = null;
-                break;
-              }
-            } catch (fetchErr: any) {
-              lastError = fetchErr;
-              debugLog("📊 Step 1: Retry", attempt, "fetch error page", page, ":", fetchErr.message);
-              if (attempt < maxRetries) {
-                await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-              }
-            }
+          labelAgeGroups(firstRows);
+          const intermediateResults = aggregatePlayerStats(firstRows, slugLookup, nameLookup, playerIdToName, isParentFetch ? new Set(parentChildIds) : undefined);
+          if (intermediateResults.length > 0) {
+            setAllPlayerAverages(intermediateResults);
+            setFilteredPlayerAverages(intermediateResults);
+            setDisplayedPlayerCount(20);
+            setIsLoadingStats(false);
+            setIsLoadingMoreStats(true);
           }
-          
-          if (lastError) {
-            console.error("Error fetching player stats page", page, "after retries:", lastError);
-            break;
-          }
-          
-          if (pageData && pageData.length > 0) {
-            if (isParentFetch) {
-              pageData.forEach((stat: any) => {
-                if (stat.league_id && parentChildNameMap.has(stat.league_id)) {
-                  stat.age_group = parentChildNameMap.get(stat.league_id);
-                }
-              });
-            }
-            allPlayerStats = [...allPlayerStats, ...pageData];
-            debugLog("📊 Step 1: Fetched page", page, "with", pageData.length, "records, total:", allPlayerStats.length);
-            hasMore = pageData.length === pageSize;
-            page++;
+        });
+        labelAgeGroups(allPlayerStats);
 
-            if (!isCancelled()) {
-              const intermediateResults = aggregatePlayerStats(allPlayerStats, slugLookup, nameLookup, playerIdToName, isParentFetch ? new Set(parentChildIds) : undefined);
-              if (intermediateResults.length > 0) {
-                setAllPlayerAverages(intermediateResults);
-                setFilteredPlayerAverages(intermediateResults);
-                setDisplayedPlayerCount(20);
-                if (page === 1) {
-                  setIsLoadingStats(false);
-                }
-                if (hasMore) {
-                  setIsLoadingMoreStats(true);
-                }
-              }
-            }
-          } else {
-            hasMore = false;
-          }
-        }
-        
         if (isCancelled()) return;
         
         debugLog("📊 Step 1: Fetched", allPlayerStats.length, "total stat records");
@@ -3367,12 +3246,15 @@ export default function LeaguePage() {
           ] as string[];
           if (uncoveredIds.length > 0) {
             const chunkSize = 200;
+            const chunks: string[][] = [];
             for (let ci = 0; ci < uncoveredIds.length; ci += chunkSize) {
-              const chunk = uncoveredIds.slice(ci, ci + chunkSize);
-              const { data: extraPlayers } = await supabase
-                .from("players")
-                .select("id, full_name, slug, league_id, photo_path_bg_removed")
-                .in("id", chunk);
+              chunks.push(uncoveredIds.slice(ci, ci + chunkSize));
+            }
+            const extras = await Promise.all(chunks.map((chunk) => supabase
+              .from("players")
+              .select("id, full_name, slug, league_id, photo_path_bg_removed")
+              .in("id", chunk)));
+            for (const { data: extraPlayers } of extras) {
               extraPlayers?.forEach((p: any) => {
                 if (p.slug) {
                   slugLookup.set(p.id, p.slug);
@@ -3603,7 +3485,7 @@ export default function LeaguePage() {
     };
 
     // Calculate team standings using team_stats table first, fallback to player_stats
-    const calculateStandingsWithTeamStats = async (leagueId: string, playerStats: any[], parentLeagueId?: string) => {
+    const calculateStandingsWithTeamStats = async (leagueId: string, parentLeagueId?: string) => {
       try {
         const { data: teamRows, error: teamsError } = await db
           .from("teams")
@@ -4445,7 +4327,7 @@ export default function LeaguePage() {
             <div className="absolute inset-x-0 bottom-0 p-5 md:p-8 flex items-end gap-4 md:gap-5">
               {displayLogoUrl && (
                 <div className="hidden sm:flex w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-white ring-1 ring-black/5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.5)] items-center justify-center overflow-hidden shrink-0">
-                  <img src={compactLogoUrl(displayLogoUrl)} alt="" className="w-12 h-12 md:w-16 md:h-16 object-contain" />
+                  <SizedImage src={compactLogoUrl(displayLogoUrl)} px={64} alt="" className="w-12 h-12 md:w-16 md:h-16 object-contain" />
                 </div>
               )}
               <div className="min-w-0 flex-1">

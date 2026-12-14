@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Download, Share2, Loader2, RefreshCw, AlertTriangle, Lock, Bell, Sparkles } from "lucide-react";
-import html2canvas from "html2canvas";
 import {
   Dialog,
   DialogContent,
@@ -392,6 +391,7 @@ export default function ShareableCard({
       }
     }
 
+    const { default: html2canvas } = await import("html2canvas");
     const canvas = await html2canvas(captureEl, {
       backgroundColor: isCompactCapture ? null : "#ffffff",
       scale: isCompactCapture ? 3 : 2,

@@ -218,8 +218,20 @@ export async function getTeamLogoCached(
 
   const fetchPromise = (async (): Promise<string | null> => {
     try {
-      const parentId = await getParentLeagueId(leagueId);
-      const childIds = await getChildLeagueIds(leagueId);
+      // Most logos sit under the game's own league, so look there first and
+      // only work out the related leagues when it has nothing.
+      const ownLogos = await getDbLogosForLeague(leagueId);
+      const ownUrl = ownLogos.get(teamName) || ownLogos.get(normalizeTeamName(teamName));
+      if (ownUrl) {
+        logoCache.set(cacheKey, ownUrl);
+        inFlight.delete(cacheKey);
+        return ownUrl;
+      }
+
+      const [parentId, childIds] = await Promise.all([
+        getParentLeagueId(leagueId),
+        getChildLeagueIds(leagueId),
+      ]);
 
       const leagueIdsToTry: string[] = [];
       const seenLeagueIds = new Set<string>();
@@ -235,8 +247,8 @@ export async function getTeamLogoCached(
 
       // Step 1: check team_logos DB table via server endpoint
       let dbUrl: string | undefined;
-      for (const tryLeagueId of leagueIdsToTry) {
-        const dbLogos = await getDbLogosForLeague(tryLeagueId);
+      const dbLogosByLeague = await Promise.all(leagueIdsToTry.map(getDbLogosForLeague));
+      for (const dbLogos of dbLogosByLeague) {
         const found = dbLogos.get(teamName) || dbLogos.get(normalizeTeamName(teamName));
         if (found) {
           dbUrl = found;

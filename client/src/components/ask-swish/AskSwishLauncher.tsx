@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { useLocation } from "wouter";
 import { Sparkles } from "lucide-react";
 import { useAskSwish } from "./AskSwishProvider";
-import AskSwishPanel from "./AskSwishPanel";
+import { AskSwishPanel } from "./lazyPanel";
 
 /**
  * The one entry point mounted for the whole site: a pill (bottom-right on
@@ -52,7 +52,9 @@ export default function AskSwishLauncher() {
           aria-label="Ask Swish"
           className="fixed z-[9000] inset-0 lg:inset-auto lg:top-0 lg:right-0 lg:bottom-0 lg:w-[420px] xl:w-[460px] bg-white dark:bg-[#0a0a0f] lg:border-l lg:border-slate-200 lg:dark:border-neutral-800 lg:shadow-2xl animate-in slide-in-from-bottom lg:slide-in-from-right duration-200"
         >
-          <AskSwishPanel onClose={close} />
+          <Suspense fallback={null}>
+            <AskSwishPanel onClose={close} />
+          </Suspense>
         </div>
       )}
     </>

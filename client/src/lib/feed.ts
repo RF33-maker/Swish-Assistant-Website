@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { useFollows, type Follow } from "@/lib/follows";
+import { everyRow, RECORD_FETCH, recordLookups, type RecordLookup, type RecordRow } from "@/lib/recordLookups";
 import { rememberFor } from "@/lib/rememberFor";
 import { useMyClaim } from "@/lib/playerClaims";
 import { gameRecap } from "@shared/recaps";
@@ -235,15 +236,13 @@ const RECORD_BARS = { pts: 30, reb: 16, ast: 12 } as const;
 const STAT_COLUMN = { pts: "spoints", reb: "sreboundstotal", ast: "sassists" } as const;
 const STAT_WORD = { pts: "points", reb: "rebounds", ast: "assists" } as const;
 const STAT_MORE = { pts: "scored more", reb: "had more rebounds", ast: "had more assists" } as const;
-/** All-time places worth a mention, rows drawn on the list, and games fetched to find them. */
+/** All-time places worth a mention, and rows drawn on the list. */
 const RECORD_LIST_MAX = 10;
 const RECORD_ROWS = 7;
-const RECORD_FETCH = 40;
 
-type RecordRow = { player_id: string | null; full_name: string | null; game_key: string; league_id: string } & Record<string, any>;
-type RecordLookup = { top: RecordRow[]; matchedBefore: boolean; careerGames: number };
 /** A finished game's place in the record books barely moves, so the Feed's 5-minute refresh reuses it for an hour. */
 const rememberRecord = rememberFor<RecordLookup>(60 * 60 * 1000);
+const lookUpRecord = recordLookups(supabase);
 
 const listJoin = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : xs[0] ?? "");
 
@@ -425,7 +424,76 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     return c && !isYouthCompetition(c) && g.hometeam && g.awayteam;
   });
 
-  const [{ data: teamRows }, { data: big }] = gameKeys.length
+  // Everything below that needs only the list of games is asked for now, side by
+  // side, and awaited where it's used: in a queue these took several seconds.
+  const comingLeagues = Array.from(new Set(coming.map((g) => g.league_id)));
+  const played = Array.from(new Set(senior.map((g) => g.league_id)));
+  type AvgRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null };
+  type OnOffRow = { league_id: string; player_id: string; player_name: string; games: number; on_secs: number; on_nrtg: number; off_nrtg: number; nrtg_diff: number };
+  type LeaderRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null; avg_tpm: number | null; avg_stl: number | null };
+  const averagesSoon = !comingLeagues.length ? Promise.resolve([]) : allRows<AvgRow>((a, b) =>
+    supabase
+      .from("v_player_season_averages")
+      .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast")
+      .in("league_id", comingLeagues)
+      .gte("games_played", 2)
+      .order("avg_pts", { ascending: false })
+      .range(a, b), 4);
+  const readOnOff = async () => {
+    const onOffRows = !played.length ? [] : await allRows<OnOffRow>((a, b) =>
+      supabase
+        .from("player_on_off_season")
+        .select("league_id, player_id, player_name, games, on_secs, on_nrtg, off_nrtg, nrtg_diff")
+        .in("league_id", played)
+        .eq("qualified", true)
+        .order("on_secs", { ascending: false })
+        .range(a, b), 2);
+    // On/off: of each league's ten busiest players, the five whose team is most better with them on court.
+    const onOffPick = new Map<string, OnOffRow[]>();
+    for (const leagueId of played) {
+      const busiest = onOffRows.filter((r) => r.league_id === leagueId && r.games >= 3).slice(0, 10);
+      const best = [...busiest].sort((a, b) => Number(b.nrtg_diff) - Number(a.nrtg_diff)).slice(0, 5);
+      if (best.length >= 3 && Number(best[0].nrtg_diff) > 0) onOffPick.set(leagueId, best);
+    }
+    const onOffIds = Array.from(onOffPick.values()).flat().map((r) => r.player_id);
+    const { data: onOffTeams } = onOffIds.length
+      ? await supabase.from("player_stats").select("player_id, team_name, league_id").in("player_id", onOffIds).in("league_id", played).limit(2000)
+      : { data: [] as Array<{ player_id: string; team_name: string; league_id: string }> };
+    return { onOffPick, onOffTeams };
+  };
+  const boardsSoon = Promise.all([
+    readOnOff(),
+    !played.length ? Promise.resolve([]) : allRows<LeaderRow>((a, b) =>
+      supabase
+        .from("v_player_season_averages")
+        .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast, avg_tpm, avg_stl")
+        .in("league_id", played)
+        .gte("games_played", 3)
+        .order("avg_pts", { ascending: false })
+        .range(a, b), 5),
+  ]);
+
+  const activeLeagues = Array.from(new Set([...senior, ...coming].map((g) => g.league_id)));
+  const seasonGamesSoon = !activeLeagues.length ? Promise.resolve([]) : allRows<{ game_key: string; matchtime: string; hometeam: string; awayteam: string; league_id: string }>((a, b) =>
+    supabase.from("game_schedule").select("game_key, matchtime, hometeam, awayteam, league_id").eq("status", "final").in("league_id", activeLeagues).order("matchtime").order("game_key").range(a, b));
+  const seasonTeamsSoon = !activeLeagues.length ? Promise.resolve([]) : allRows<SeasonTeamRow>((a, b) =>
+    supabase.from("team_stats").select(SEASON_TEAM_COLUMNS).in("league_id", activeLeagues).order("id").range(a, b));
+
+  /** The number a big night is checked on, and every season and cup of its league. */
+  type Night = { playerId: string; name: string; gameKey: string; leagueId: string; pts: number; reb: number; ast: number };
+  const recordQuestion = (n: Night) => {
+    const stat: RecordLadder["stat"] | null = n.pts >= RECORD_BARS.pts ? "pts" : n.reb >= RECORD_BARS.reb ? "reb" : n.ast >= RECORD_BARS.ast ? "ast" : null;
+    const comp = compById.get(n.leagueId);
+    const key = leagueKeyOf(comp);
+    if (!stat || !comp || !key) return null;
+    const family = (comps ?? []).filter((c) => !isYouthCompetition(c) && leagueKeyOf(c as LeagueCompRow) === key) as LeagueCompRow[];
+    return { stat, value: n[stat], column: STAT_COLUMN[stat], comp, family, familyIds: family.map((c) => c.league_id) };
+  };
+  const readRecord = (n: Night, { column, value, familyIds }: NonNullable<ReturnType<typeof recordQuestion>>) =>
+    rememberRecord([n.gameKey, n.playerId, n.name, column, value, ...familyIds].join("|"), () =>
+      lookUpRecord({ gameKey: n.gameKey, playerId: n.playerId, name: n.name, column, value, familyIds }));
+
+  const [{ data: teamRows }, { data: big }, { data: windowScorers }] = gameKeys.length
     ? await Promise.all([
         supabase
           .from("team_stats")
@@ -437,8 +505,9 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
           .in("game_key", gameKeys)
           .or("spoints.gte.25,sreboundstotal.gte.14,sassists.gte.10,and(spoints.gte.20,sreboundstotal.gte.10),and(spoints.gte.20,sassists.gte.10),and(spoints.gte.10,sreboundstotal.gte.10,sassists.gte.10)")
           .limit(400),
+        supabase.from("player_stats").select("player_id").in("game_key", gameKeys).gte("spoints", 20).limit(1000),
       ])
-    : [{ data: [] }, { data: [] }];
+    : [{ data: [] }, { data: [] }, { data: [] as Array<{ player_id: string | null }> }];
 
   const teamsByGame = new Map<string, TeamRow[]>();
   for (const t of (teamRows ?? []) as TeamRow[]) {
@@ -453,23 +522,22 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
   };
 
   // The season so far in every league with a recent game, for streaks and season highs.
-  const activeLeagues = Array.from(new Set([...senior, ...coming].map((g) => g.league_id)));
-  const { data: windowScorers } = gameKeys.length
-    ? await supabase.from("player_stats").select("player_id").in("game_key", gameKeys).gte("spoints", 20).limit(1000)
-    : { data: [] as Array<{ player_id: string | null }> };
   const candidateIds = Array.from(new Set([...(windowScorers ?? []), ...(big ?? [])].map((r) => r.player_id).filter(Boolean))) as string[];
-  const [seasonGames, seasonTeams, history] = activeLeagues.length
-    ? await Promise.all([
-        allRows<{ game_key: string; matchtime: string; hometeam: string; awayteam: string; league_id: string }>((a, b) =>
-          supabase.from("game_schedule").select("game_key, matchtime, hometeam, awayteam, league_id").eq("status", "final").in("league_id", activeLeagues).order("matchtime").order("game_key").range(a, b)),
-        allRows<SeasonTeamRow>((a, b) =>
-          supabase.from("team_stats").select(SEASON_TEAM_COLUMNS).in("league_id", activeLeagues).order("id").range(a, b)),
-        candidateIds.length
-          ? allRows<{ player_id: string; game_key: string; full_name: string; team_name: string; spoints: number | null; sreboundstotal: number | null; sassists: number | null }>((a, b) =>
-              supabase.from("player_stats").select("player_id, game_key, full_name, team_name, spoints, sreboundstotal, sassists").in("player_id", candidateIds).in("league_id", activeLeagues).order("id").range(a, b))
-          : Promise.resolve([]),
-      ])
-    : [[], [], []];
+  type HistoryRow = { player_id: string; game_key: string; full_name: string; team_name: string; spoints: number | null; sreboundstotal: number | null; sassists: number | null };
+  const historySoon: Promise<HistoryRow[]> = activeLeagues.length && candidateIds.length
+    ? everyRow((a, b, counted) =>
+        supabase.from("player_stats").select("player_id, game_key, full_name, team_name, spoints, sreboundstotal, sassists", counted ? { count: "exact" } : undefined)
+          .in("player_id", candidateIds).in("league_id", activeLeagues).order("id").range(a, b)).catch(() => [])
+    : Promise.resolve([]);
+  // The record books take longest, so they start here too; rankBigNight picks up the answers.
+  for (const p of big ?? []) {
+    const g = gameByKey.get(p.game_key);
+    if (!g || !p.player_id) continue;
+    const n = { playerId: p.player_id, name: p.full_name, gameKey: p.game_key, leagueId: g.league_id, pts: p.spoints ?? 0, reb: p.sreboundstotal ?? 0, ast: p.sassists ?? 0 };
+    const q = recordQuestion(n);
+    if (q) readRecord(n, q).catch(() => undefined);
+  }
+  const [seasonGames, seasonTeams, history] = await Promise.all([seasonGamesSoon, seasonTeamsSoon, historySoon]);
   const seasonGameByKey = new Map(seasonGames.map((g) => [g.game_key, g]));
   const seasonSides = new Map<string, Array<{ name: string; pts: number }>>();
   const seasonBoxes = new Map<string, SeasonTeamRow[]>();
@@ -528,7 +596,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
     });
   }
 
-  type BigNight = { post: FeedPost; playerId: string; name: string; gameKey: string; leagueId: string; pts: number; reb: number; ast: number; seasonHigh: boolean; label: string | null };
+  type BigNight = Night & { post: FeedPost; seasonHigh: boolean; label: string | null };
   const bigNights: BigNight[] = [];
 
   /**
@@ -537,36 +605,14 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
    * player's own games anywhere, and this competition this season.
    */
   const rankBigNight = async (n: BigNight) => {
-    const stat: RecordLadder["stat"] | null = n.pts >= RECORD_BARS.pts ? "pts" : n.reb >= RECORD_BARS.reb ? "reb" : n.ast >= RECORD_BARS.ast ? "ast" : null;
-    if (!stat) return null;
-    const value = n[stat];
-    const column = STAT_COLUMN[stat];
-    const comp = compById.get(n.leagueId);
-    const key = leagueKeyOf(comp);
-    if (!comp || !key) return null;
-    const family = (comps ?? []).filter((c) => !isYouthCompetition(c) && leagueKeyOf(c as LeagueCompRow) === key) as LeagueCompRow[];
-    const familyIds = family.map((c) => c.league_id);
+    const question = recordQuestion(n);
+    if (!question) return null;
+    const { stat, value, column, comp, family } = question;
     const seasonOf = (c: LeagueCompRow | undefined) => (c ? seasonLabel(c.name) : null);
     // The league's name without its season, from a league competition rather than a cup.
     const league = withoutSeason((family.find((c) => !KNOCKOUT_NAME.test(c.name) && c.league_id === comp.league_id) ?? family.find((c) => !KNOCKOUT_NAME.test(c.name)) ?? comp).name);
 
-    const { top, matchedBefore, careerGames } = await rememberRecord([n.gameKey, n.playerId, n.name, column, value, ...familyIds].join("|"), async () => {
-      const [best, mineById, mineByName, career] = await Promise.all([
-        supabase.from("player_stats").select(`player_id, full_name, game_key, league_id, ${column}`)
-          .in("league_id", familyIds).gte(column, value).order(column, { ascending: false }).limit(RECORD_FETCH),
-        supabase.from("player_stats").select("game_key").eq("player_id", n.playerId).gte(column, value).neq("game_key", n.gameKey).limit(1),
-        supabase.from("player_stats").select("game_key").eq("full_name", n.name).gte(column, value).neq("game_key", n.gameKey).limit(1),
-        supabase.from("player_stats").select("game_key", { count: "exact", head: true }).eq("full_name", n.name),
-      ]);
-      // A failed lookup must not read as "nobody has done better".
-      const error = best.error ?? mineById.error ?? mineByName.error ?? career.error;
-      if (error) throw error;
-      return {
-        top: (best.data ?? []) as unknown as RecordRow[],
-        matchedBefore: !!(mineById.data?.length || mineByName.data?.length),
-        careerGames: career.count ?? 0,
-      };
-    });
+    const { top, matchedBefore, careerGames } = await readRecord(n, question);
 
     // A game can carry the same player twice (an initial-only stub beside the full name); count it once.
     const seen = new Set<string>();
@@ -903,16 +949,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
 
   // Upcoming games: each side's season so far, the player to watch, and whatever makes it worth a look.
   if (coming.length) {
-    const comingLeagues = Array.from(new Set(coming.map((g) => g.league_id)));
-    type AvgRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null };
-    const averages = await allRows<AvgRow>((a, b) =>
-      supabase
-        .from("v_player_season_averages")
-        .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast")
-        .in("league_id", comingLeagues)
-        .gte("games_played", 2)
-        .order("avg_pts", { ascending: false })
-        .range(a, b), 4);
+    const averages = await averagesSoon;
 
     // Every team's results in each league, newest first, for records, form and the table.
     type Result = { won: boolean; for: number; against: number; opponent: string; at: string };
@@ -1081,7 +1118,6 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
 
   // Season boards, one of each per league per round: on/off for its busiest
   // players, the league landscape, and a category's leaders.
-  const played = Array.from(new Set(senior.map((g) => g.league_id)));
   if (played.length) {
     // Each league's boards go up the morning after a round, spread through the
     // day (leaders 9am, landscape 1pm, on/off 6pm), so they don't land on top
@@ -1093,38 +1129,8 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       if (Date.parse(ukClock(g.matchtime, 1, 9, spread(g.league_id))) <= Date.now()) roundTip.set(g.league_id, g.matchtime);
     }
     const signedN = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${n1(Math.abs(v))}`;
-    type OnOffRow = { league_id: string; player_id: string; player_name: string; games: number; on_secs: number; on_nrtg: number; off_nrtg: number; nrtg_diff: number };
-    type LeaderRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null; avg_tpm: number | null; avg_stl: number | null };
-    const [onOffRows, leaderRows] = await Promise.all([
-      allRows<OnOffRow>((a, b) =>
-        supabase
-          .from("player_on_off_season")
-          .select("league_id, player_id, player_name, games, on_secs, on_nrtg, off_nrtg, nrtg_diff")
-          .in("league_id", played)
-          .eq("qualified", true)
-          .order("on_secs", { ascending: false })
-          .range(a, b), 2),
-      allRows<LeaderRow>((a, b) =>
-        supabase
-          .from("v_player_season_averages")
-          .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast, avg_tpm, avg_stl")
-          .in("league_id", played)
-          .gte("games_played", 3)
-          .order("avg_pts", { ascending: false })
-          .range(a, b), 5),
-    ]);
+    const [{ onOffPick, onOffTeams }, leaderRows] = await boardsSoon;
 
-    // On/off: of each league's ten busiest players, the five whose team is most better with them on court.
-    const onOffPick = new Map<string, OnOffRow[]>();
-    for (const leagueId of played) {
-      const busiest = onOffRows.filter((r) => r.league_id === leagueId && r.games >= 3).slice(0, 10);
-      const best = [...busiest].sort((a, b) => Number(b.nrtg_diff) - Number(a.nrtg_diff)).slice(0, 5);
-      if (best.length >= 3 && Number(best[0].nrtg_diff) > 0) onOffPick.set(leagueId, best);
-    }
-    const onOffIds = Array.from(onOffPick.values()).flat().map((r) => r.player_id);
-    const { data: onOffTeams } = onOffIds.length
-      ? await supabase.from("player_stats").select("player_id, team_name, league_id").in("player_id", onOffIds).in("league_id", played).limit(2000)
-      : { data: [] as Array<{ player_id: string; team_name: string; league_id: string }> };
     const teamOf = (playerId: string, leagueId: string) => (onOffTeams ?? []).find((r) => r.player_id === playerId && r.league_id === leagueId)?.team_name ?? "";
 
     const STATS: Array<{ stat: LeaderStat; label: string; unit: string; col: keyof LeaderRow }> = [

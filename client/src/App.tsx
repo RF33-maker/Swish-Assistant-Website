@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Redirect, Route, Switch } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -15,75 +15,108 @@ import AppTour from "@/components/app/AppTour";
 import { isNativeApp } from "@/lib/nativeApp";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import NotFound from "@/pages/not-found";
-import AuthPage from "@/pages/auth";
 import LandingPage from "@/pages/landing-page";
-import LeaguePage from "./pages/pages/league/[slug]";
-import CompetitionPage from "./pages/pages/competition/[slug]";
 
-import PlayerStatsPage from "./pages/pages/player/[id]";
-import PlayersListPage from "./pages/players-list";
-import PostLoginDashboard from "@/pages/post-login-dashboard";
-import CoachesHub from "@/pages/CoachesHub";
-import TeamProfile from "@/pages/TeamProfile";
-import TeamsList from "@/pages/TeamsList";
-import LeagueTeams from "@/pages/LeagueTeams";
-import TeamLogoManager from "@/pages/TeamLogoManager";
-import LeagueAdmin from "@/pages/LeagueAdmin";
-import LeagueManagement from "@/pages/LeagueManagement";
-import SocialToolsPage from "@/pages/social-tools";
-import WidgetBuilder from "@/pages/widget-builder";
-import NewsManager from "@/pages/NewsManager";
-import NewsEditorPage from "@/pages/NewsEditorPage";
-import NewsPreviewPage from "@/pages/NewsPreviewPage";
-import NewsArticlePage from "@/pages/NewsArticlePage";
-import NewsIndexPage from "@/pages/NewsIndexPage";
-import BritishBasketballHistoryPage from "@/pages/BritishBasketballHistoryPage";
-import MediaSpotlightPage from "@/pages/media/MediaSpotlightPage";
-import PhotographersDirectoryPage from "@/pages/media/PhotographersDirectoryPage";
-import PhotographerProfilePage from "@/pages/media/PhotographerProfilePage";
-import PhotographerDashboardPage from "@/pages/media/PhotographerDashboardPage";
-import MediaClaimPage from "@/pages/media/MediaClaimPage";
-import MediaSpotlightAdminPage from "@/pages/admin/media-spotlight";
-import SwishScorePage from "@/pages/SwishScorePage";
-import WidgetPage from "@/pages/widgets/WidgetPage";
-import EmbedGuide from "@/pages/embed-guide";
-import GamePage from "@/pages/GamePage";
-import ScoresPage from "@/pages/ScoresPage";
-import PlaybookSharePage from "@/pages/PlaybookSharePage";
 import { AuthProvider } from "./hooks/use-auth";
 import { AdminRoute, ProtectedRoute, TeamRoute } from "./lib/protected-route";
-import ResetPassword from "./pages/reset-password";
-import AuthConfirm from "./pages/auth-confirm";
-import SettingsPage from "@/pages/settings-page";
-import ProfilePage from "./pages/profile-page";
-import ImportPlayersPage from "@/pages/admin/import-players";
-import UnconfirmedAccountsPage from "@/pages/admin/unconfirmed-accounts";
-import PlayerClaimsAdminPage from "@/pages/admin/player-claims";
-import ClaimProfilePage from "@/pages/claim-profile";
-import PublicProfilePage from "@/pages/public-profile";
-import EditMyProfilePage from "@/pages/edit-my-profile";
-import PaymentPage from "@/pages/payment";
-import ContactSalesPage from "@/pages/contact-sales";
-import CoachAccessPage from "@/pages/coach-access";
-import CoachAccessSuccessPage from "@/pages/coach-access-success";
-import CoachAccessAdminPage from "@/pages/admin/coach-access";
-import GameTimesAdminPage from "@/pages/admin/game-times";
-import FeedCommentsAdminPage from "@/pages/admin/feed-comments";
-import PrivacyPolicyPage from "@/pages/privacy";
-import TermsOfServicePage from "@/pages/terms";
-import CookiePolicyPage from "@/pages/cookies";
 import { CookieBanner } from "@/components/CookieBanner";
-import AskSwishPage from "@/pages/AskSwishPage";
-import FeedPage from "@/pages/FeedPage";
-import ExplorePage from "@/pages/ExplorePage";
-import PickemPage from "@/pages/PickemPage";
-import StatsPage from "@/pages/StatsPage";
-import PreferencesPage from "@/pages/PreferencesPage";
-import NotificationsPage from "@/pages/NotificationsPage";
-import SwishPlusPage from "@/pages/SwishPlusPage";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
+import { lazyWithReload } from "@/lib/lazyWithReload";
+import { AskSwishPanel } from "@/components/ask-swish/lazyPanel";
 
+// Home and the 404 ship in the main bundle. Every other page is its own file,
+// read when it's first opened, so the phone doesn't have to work through the
+// admin tools, Coaches Hub and social studio before it can show Home.
+const AuthPage = lazyWithReload(() => import("@/pages/auth"));
+const LeaguePage = lazyWithReload(() => import("./pages/pages/league/[slug]"));
+const CompetitionPage = lazyWithReload(() => import("./pages/pages/competition/[slug]"));
+const PlayerStatsPage = lazyWithReload(() => import("./pages/pages/player/[id]"));
+const PlayersListPage = lazyWithReload(() => import("./pages/players-list"));
+const PostLoginDashboard = lazyWithReload(() => import("@/pages/post-login-dashboard"));
+const CoachesHub = lazyWithReload(() => import("@/pages/CoachesHub"));
+const TeamProfile = lazyWithReload(() => import("@/pages/TeamProfile"));
+const TeamsList = lazyWithReload(() => import("@/pages/TeamsList"));
+const LeagueTeams = lazyWithReload(() => import("@/pages/LeagueTeams"));
+const TeamLogoManager = lazyWithReload(() => import("@/pages/TeamLogoManager"));
+const LeagueAdmin = lazyWithReload(() => import("@/pages/LeagueAdmin"));
+const LeagueManagement = lazyWithReload(() => import("@/pages/LeagueManagement"));
+const SocialToolsPage = lazyWithReload(() => import("@/pages/social-tools"));
+const WidgetBuilder = lazyWithReload(() => import("@/pages/widget-builder"));
+const NewsManager = lazyWithReload(() => import("@/pages/NewsManager"));
+const NewsEditorPage = lazyWithReload(() => import("@/pages/NewsEditorPage"));
+const NewsPreviewPage = lazyWithReload(() => import("@/pages/NewsPreviewPage"));
+const NewsArticlePage = lazyWithReload(() => import("@/pages/NewsArticlePage"));
+const NewsIndexPage = lazyWithReload(() => import("@/pages/NewsIndexPage"));
+const BritishBasketballHistoryPage = lazyWithReload(() => import("@/pages/BritishBasketballHistoryPage"));
+const MediaSpotlightPage = lazyWithReload(() => import("@/pages/media/MediaSpotlightPage"));
+const PhotographersDirectoryPage = lazyWithReload(() => import("@/pages/media/PhotographersDirectoryPage"));
+const PhotographerProfilePage = lazyWithReload(() => import("@/pages/media/PhotographerProfilePage"));
+const PhotographerDashboardPage = lazyWithReload(() => import("@/pages/media/PhotographerDashboardPage"));
+const MediaClaimPage = lazyWithReload(() => import("@/pages/media/MediaClaimPage"));
+const MediaSpotlightAdminPage = lazyWithReload(() => import("@/pages/admin/media-spotlight"));
+const SwishScorePage = lazyWithReload(() => import("@/pages/SwishScorePage"));
+const WidgetPage = lazyWithReload(() => import("@/pages/widgets/WidgetPage"));
+const EmbedGuide = lazyWithReload(() => import("@/pages/embed-guide"));
+const GamePage = lazyWithReload(() => import("@/pages/GamePage"));
+const ScoresPage = lazyWithReload(() => import("@/pages/ScoresPage"));
+const PlaybookSharePage = lazyWithReload(() => import("@/pages/PlaybookSharePage"));
+const ResetPassword = lazyWithReload(() => import("./pages/reset-password"));
+const AuthConfirm = lazyWithReload(() => import("./pages/auth-confirm"));
+const SettingsPage = lazyWithReload(() => import("@/pages/settings-page"));
+const ProfilePage = lazyWithReload(() => import("./pages/profile-page"));
+const ImportPlayersPage = lazyWithReload(() => import("@/pages/admin/import-players"));
+const UnconfirmedAccountsPage = lazyWithReload(() => import("@/pages/admin/unconfirmed-accounts"));
+const PlayerClaimsAdminPage = lazyWithReload(() => import("@/pages/admin/player-claims"));
+const ClaimProfilePage = lazyWithReload(() => import("@/pages/claim-profile"));
+const PublicProfilePage = lazyWithReload(() => import("@/pages/public-profile"));
+const EditMyProfilePage = lazyWithReload(() => import("@/pages/edit-my-profile"));
+const PaymentPage = lazyWithReload(() => import("@/pages/payment"));
+const ContactSalesPage = lazyWithReload(() => import("@/pages/contact-sales"));
+const CoachAccessPage = lazyWithReload(() => import("@/pages/coach-access"));
+const CoachAccessSuccessPage = lazyWithReload(() => import("@/pages/coach-access-success"));
+const CoachAccessAdminPage = lazyWithReload(() => import("@/pages/admin/coach-access"));
+const GameTimesAdminPage = lazyWithReload(() => import("@/pages/admin/game-times"));
+const FeedCommentsAdminPage = lazyWithReload(() => import("@/pages/admin/feed-comments"));
+const PrivacyPolicyPage = lazyWithReload(() => import("@/pages/privacy"));
+const TermsOfServicePage = lazyWithReload(() => import("@/pages/terms"));
+const CookiePolicyPage = lazyWithReload(() => import("@/pages/cookies"));
+const AskSwishPage = lazyWithReload(() => import("@/pages/AskSwishPage"));
+const FeedPage = lazyWithReload(() => import("@/pages/FeedPage"));
+const ExplorePage = lazyWithReload(() => import("@/pages/ExplorePage"));
+const PickemPage = lazyWithReload(() => import("@/pages/PickemPage"));
+const StatsPage = lazyWithReload(() => import("@/pages/StatsPage"));
+const PreferencesPage = lazyWithReload(() => import("@/pages/PreferencesPage"));
+const NotificationsPage = lazyWithReload(() => import("@/pages/NotificationsPage"));
+const SwishPlusPage = lazyWithReload(() => import("@/pages/SwishPlusPage"));
+
+/** Shown while a page's file is read: the page background and nothing else. */
+function PageFallback() {
+  return <div className="sa-pro min-h-screen" aria-hidden="true" />;
+}
+
+/**
+ * Gets the pages people open most ready a few seconds after the app starts,
+ * one at a time, so the first tap on a tab is instant. In the app they're
+ * files on the phone; on the website they're downloads, so data saver skips it.
+ */
+function usePreloadPages() {
+  useEffect(() => {
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? "")) return;
+    let stopped = false;
+    const timer = window.setTimeout(async () => {
+      for (const page of [AskSwishPanel, FeedPage, ScoresPage, ExplorePage, StatsPage, LeaguePage, PlayerStatsPage, TeamProfile]) {
+        if (stopped) return;
+        await page.preload().catch(() => {});
+      }
+    }, 4000);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+}
 
 // The old league-leaders pages now live in each league page's Leaders section.
 function LeadersRedirect({ params }: { params: { slug: string } }) {
@@ -207,6 +240,7 @@ function ConditionalAnalytics() {
 function App() {
   // Decided once: the opening plays on the app's cold start only.
   const [intro] = useState(shouldPlayIntro);
+  usePreloadPages();
   return (
     <ErrorBoundary>
       <HelmetProvider>
@@ -216,7 +250,9 @@ function App() {
               <TooltipProvider>
                 <AskSwishProvider>
                   <Toaster />
-                  <Router />
+                  <Suspense fallback={<PageFallback />}>
+                    <Router />
+                  </Suspense>
                   {/* The app reaches Ask Swish from its tab bar instead. */}
                   {!isNativeApp && <AskSwishLauncher />}
                   {isNativeApp && <AppTabBar />}
