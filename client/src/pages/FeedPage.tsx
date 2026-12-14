@@ -18,6 +18,7 @@ import { clubDisplayName } from "@shared/teamIdentity";
 import { withoutSeason } from "@/lib/leagueKeys";
 import { isNativeApp } from "@/lib/nativeApp";
 import { extractTeamColors, type TeamColors } from "@/lib/colorExtractor";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /feed — the app's Feed tab: final scores, big games and news, with the
@@ -531,7 +532,7 @@ export default function FeedPage() {
           </div>
         )}
 
-        {isLoading && <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading the Feed…</p>}
+        {isLoading && <SwishLoader size="lg" label="Loading the Feed" className="min-h-[50dvh]" />}
         {isError && <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">The Feed didn't load. Try again in a moment.</p>}
 
         <div className="mt-2 divide-y divide-[color:var(--ch-border)]">

@@ -12,6 +12,7 @@ import type { LeagueOption } from "@/lib/leagueKeys";
 import { openAppSettings, usePushPermission } from "@/lib/push";
 import { DEFAULT_NOTIFICATION_SETTINGS, useNotificationSettings, useSaveNotificationSettings } from "@/lib/notificationSettings";
 import { ALERT_GROUPS, NOTIFICATION_ALERTS, type AlertScope, type AlertType } from "@shared/notificationAlerts";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /notifications — which alerts a signed-in user gets, each switched on
@@ -228,7 +229,7 @@ export default function NotificationsPage() {
             </div>
           </div>
         ) : authLoading || isLoading ? (
-          <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading…</p>
+          <SwishLoader size="lg" label="Loading your alerts" className="min-h-[40vh]" />
         ) : (
           <>
             {phoneOff && (
@@ -282,7 +283,7 @@ export default function NotificationsPage() {
                 (directory ? (
                   <LeagueGrid options={[...leagueOptions, ...extra]} picked={settings.league_keys} onToggle={(k, on) => setLeague(k, on, { onError })} />
                 ) : (
-                  <p className="py-4 text-sm text-[color:var(--ch-muted)]">Loading leagues…</p>
+                  <SwishLoader label="Loading leagues" />
                 ))}
             </Section>
 

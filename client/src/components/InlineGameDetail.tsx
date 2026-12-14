@@ -27,6 +27,7 @@ import AppGameView, { type AppGameTab } from "./game/app/AppGameView";
 import BrandedCourt from "./game/app/BrandedCourt";
 import PlayerQuickView, { type QuickViewPlayer } from "./game/app/PlayerQuickView";
 import AppPreGame from "./game/app/AppPreGame";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export interface GameInfo {
   date: string;
@@ -744,12 +745,7 @@ export function InlineGameDetail({
       );
     }
     return (
-      <div className="space-y-4" aria-busy="true">
-        <div className="ch-skel h-9 w-24" />
-        <div className="ch-skel h-[240px] md:h-[300px] !rounded-[14px]" />
-        <div className="ch-skel h-11" />
-        <div className="ch-skel h-48 !rounded-[14px]" />
-      </div>
+      <SwishLoader size="lg" label="Loading game" className="min-h-[60vh]" />
     );
   }
 

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, Clock3, ExternalLink, Headphones, Play, Podcast } from "lucide-react";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 type PodcastEpisode = {
   title: string;
@@ -81,20 +82,6 @@ function formatDate(value: string | null): string {
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function PodcastSkeleton() {
-  return (
-    <div className="grid animate-pulse gap-6 md:grid-cols-[220px_1fr] md:items-center">
-      <div className="aspect-square rounded-2xl bg-white/10" />
-      <div className="space-y-4">
-        <div className="h-3 w-28 rounded bg-white/10" />
-        <div className="h-8 max-w-lg rounded bg-white/10" />
-        <div className="h-16 max-w-2xl rounded bg-white/10" />
-        <div className="h-11 w-52 rounded-xl bg-white/10" />
-      </div>
-    </div>
-  );
-}
-
 export default function PodcastSection() {
   const { data, isLoading, isError } = useQuery<PodcastResponse>({
     queryKey: ["/api/public/podcast/latest"],
@@ -138,7 +125,7 @@ export default function PodcastSection() {
 
         <div className="rounded-3xl border border-orange-300/20 bg-gradient-to-br from-white/[0.11] to-white/[0.04] p-5 shadow-2xl shadow-orange-950/20 md:p-7">
           {isLoading ? (
-            <PodcastSkeleton />
+            <SwishLoader label="Loading the podcast" className="min-h-[220px]" />
           ) : isError || !episode ? (
             <div className="flex flex-col items-start gap-3 py-5 sm:flex-row sm:items-center">
               <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-orange-500/20 text-orange-300">

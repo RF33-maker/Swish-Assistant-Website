@@ -18,6 +18,7 @@ import { foldName } from "@shared/playerNameKey";
 import { playerPath } from "@shared/seo";
 import { namesMatch } from "@/lib/fuzzyMatch";
 import { isInitialOnlyName } from "@/lib/profileMatches";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /preferences — pick the leagues, teams and players you follow. They lead
@@ -484,7 +485,7 @@ export default function PreferencesPage() {
             </div>
           </div>
         ) : isLoading || !directory ? (
-          <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading…</p>
+          <SwishLoader size="lg" label="Loading leagues and teams" className="min-h-[40vh]" />
         ) : (
           <>
             <Section title="Leagues" hint={counts.leagues ? `${counts.leagues} picked. Their games and stories lead your Feed.` : "Tap the leagues you follow."}>

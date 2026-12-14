@@ -8,6 +8,7 @@ import TradingCard, { type TradingCardPerformance } from "@/components/cards/Tra
 import { Flame, Loader2, Trophy } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { withoutSeason } from "@/lib/leagueKeys";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface PerfRow {
   league_id: string;
@@ -320,19 +321,8 @@ export default function TrendingPerformanceSection({
           a hovered card's lift, so it never covers the heading. */}
       <div className="max-w-7xl mx-auto px-3 md:px-8 pt-6 md:pt-10 overflow-x-clip">
         {isLoading ? (
-          <div className="fan-layout flex items-start justify-center gap-4" style={{ height: "calc(var(--fan-card-h) + 4rem)" }} aria-busy="true">
-            {[-1, 0, 1].map((i) => (
-              <div
-                key={i}
-                className="ch-skel rounded-[18px] shrink-0"
-                style={{
-                  width: "var(--fan-card-w)",
-                  height: "var(--fan-card-h)",
-                  transform: `translateY(${Math.abs(i) * 24}px) rotate(${i * 7}deg) scale(${i === 0 ? 1 : 0.93})`,
-                  opacity: i === 0 ? 1 : 0.6,
-                }}
-              />
-            ))}
+          <div className="fan-layout flex items-center justify-center" style={{ height: "calc(var(--fan-card-h) + 4rem)" }}>
+            <SwishLoader label="Loading performances" />
           </div>
         ) : perfs.length === 0 ? (
           <div className="mx-auto max-w-md py-10 text-center text-sm text-[color:var(--ch-text-2)]">

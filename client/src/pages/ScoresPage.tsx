@@ -7,6 +7,7 @@ import ScoreGameCard from "@/components/scores/ScoreGameCard";
 import { dayLabel, useScores, type ScoreGame } from "@/lib/scores";
 import AppScores from "@/components/scores/AppScores";
 import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /scores — every live game, what's coming up next, and results from the
@@ -135,11 +136,7 @@ function WebScoresPage() {
         )}
 
         {isLoading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="ch-skel h-[104px] rounded-2xl" />
-            ))}
-          </div>
+          <SwishLoader size="lg" label="Loading games" className="min-h-[40vh]" />
         )}
 
         {isError && !data && (

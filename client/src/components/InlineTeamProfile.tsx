@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { TeamLogo } from "@/components/TeamLogo";
 import { normalizeTeamName } from "@/lib/teamUtils";
-import { ArrowLeft, Loader2, LayoutDashboard, BarChart3, Crosshair, Users } from "lucide-react";
+import { ArrowLeft, LayoutDashboard, BarChart3, Crosshair, Users } from "lucide-react";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { Link, useLocation } from "wouter";
 import ShotChart, { type ShotData } from "@/components/ShotChart";
@@ -31,6 +31,7 @@ import {
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { FlatStat, StatBar } from "@/components/FlatStat";
 import { parseMinutesPlayed, playedInGame } from "@/lib/gamesPlayed";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface InlineTeamProfileProps {
   teamName: string;
@@ -559,9 +560,7 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: readableBrand.accent }} />
-      </div>
+      <SwishLoader size="lg" label="Loading team" className="min-h-[50vh]" />
     );
   }
 

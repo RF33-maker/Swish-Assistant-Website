@@ -16,6 +16,7 @@ import { aggregateTeamStats } from "@/lib/teamStatsAggregate";
 import { playerPath, teamPath } from "@shared/seo";
 import EntityLink from "@/components/EntityLink";
 import { isSameTeam } from "@shared/teamIdentity";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export type PreviewGame = {
   league_id: string;
@@ -604,13 +605,13 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
             <h2 className="ch-section-title">Matchup context</h2>
             {!contextLoading && context?.rows.length ? <span className="text-xs font-medium text-[color:var(--ch-text-2)]">{contextLabel}</span> : null}
           </div>
+          {contextLoading ? <SwishLoader label="Loading team context" className="min-h-[160px]" /> : (
           <p className="mt-2 text-sm text-[color:var(--ch-text-2)]">
-            {contextLoading
-              ? "Loading team context…"
-              : summaries.home.form.length || summaries.away.form.length
+            {summaries.home.form.length || summaries.away.form.length
                 ? `Recent form and records from ${context?.previous ? "the corresponding previous competition season" : "the current competition season"}.`
                 : "No previous results are available for these teams yet."}
           </p>
+          )}
 
           {(leaders.home.length > 0 || leaders.away.length > 0) && (
             <div className="mt-4 border-t border-[color:var(--ch-border)] pt-4">

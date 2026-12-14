@@ -10,6 +10,7 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { type MyClaim, claimEntry, useMyClaim } from "@/lib/playerClaims";
 import { useMyPhotographer } from "@/lib/mediaSpotlight";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 type SuggestedLeague = {
   name: string;
@@ -463,8 +464,8 @@ export default function DashboardLanding() {
             </div>
 
             {leaguesLoading ? (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="suggested-leagues-loading" aria-busy="true">
-                {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-[88px] rounded-[14px]" />)}
+              <div data-testid="suggested-leagues-loading">
+                <SwishLoader label="Loading leagues" className="min-h-[160px]" />
               </div>
             ) : leaguesError ? (
               <div className="py-8 text-center" data-testid="suggested-leagues-error">

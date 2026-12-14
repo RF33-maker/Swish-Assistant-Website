@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ArrowRight, ChevronRight, Loader2, Lock } from "lucide-react";
+import { ArrowRight, ChevronRight, Lock } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { cleanTeamLabel } from "@/lib/cardStyle";
@@ -10,6 +10,7 @@ import { formatMetric, LANDSCAPE_PRESETS, landscapeCallouts, type LandscapeAxis 
 import type { LandscapeResponse, LandscapeTeam } from "@/types/landscape";
 import { AxisCaption, LandscapeGate } from "@/components/LandscapeParts";
 import { PlayerLandscape } from "@/components/PlayerLandscape";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /** The chart anyone can see; the rest come with a free account. */
 const FREE_PRESET = LANDSCAPE_PRESETS[0];
@@ -251,9 +252,7 @@ function TeamLandscape({ slug, brandColor, scopedLeagueIds, onTeamSelect, switch
       </div>
 
       {loading ? (
-        <div className="flex h-64 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" />
-        </div>
+        <SwishLoader label="Loading the landscape" className="min-h-[256px]" />
       ) : error ? (
         <p className="py-10 text-center text-sm text-[color:var(--ch-text-2)]">{error}</p>
       ) : (

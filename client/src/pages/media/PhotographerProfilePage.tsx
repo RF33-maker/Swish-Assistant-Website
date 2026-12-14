@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Helmet } from "react-helmet-async";
-import { ArrowLeft, ArrowUpRight, Loader2, MapPin, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, MapPin, Pencil } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import PhotoLightbox from "@/components/media/PhotoLightbox";
 import { HandleText, PhotographerAvatar, SocialLinks, TeamChips } from "@/components/media/PhotographerBits";
 import { Reveal } from "@/components/home/motion";
 import { useAuth } from "@/hooks/use-auth";
 import { contactHref, creditLine, photoSrcSet, photoUrl, usePhotographerProfile, type Photo } from "@/lib/mediaSpotlight";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
 
@@ -43,7 +44,7 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
     return (
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
         <SiteHeader />
-        <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>
+        <SwishLoader size="lg" label="Loading" className="min-h-[50vh]" />
       </div>
     );
   }

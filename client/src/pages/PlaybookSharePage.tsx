@@ -3,6 +3,7 @@ import { useRoute } from 'wouter';
 import { createPlaybook, type PlaybookData, type PlaybookHandle } from '@/lib/playbook/engine';
 import { printPlaybook, type PrintablePlaybookMeta } from '@/lib/printPlaybook';
 import '@/lib/playbook/playbook.css';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Read-only playbook for sharing with a team by link: /playbook/share/<code>.
@@ -78,7 +79,7 @@ export default function PlaybookSharePage() {
     <div className="coach-hub sa-pro min-h-screen">
       <div className="max-w-3xl mx-auto px-4 py-6 pb-host">
         {state.kind === 'loading' && (
-          <div className="py-8 text-center text-[13px] text-[color:var(--ch-text-2)]">Opening the playbook…</div>
+          <SwishLoader size="lg" label="Opening the playbook" className="min-h-[50vh]" />
         )}
         {state.kind === 'missing' && (
           <div className="py-8 text-center">

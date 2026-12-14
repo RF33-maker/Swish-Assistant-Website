@@ -20,6 +20,7 @@ import {
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface ChildLeague {
   league_id: string;
@@ -678,10 +679,7 @@ export default function LeagueLeadersPage() {
       <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-neutral-950">
         <Header />
         <main className="flex-grow flex items-center justify-center">
-          <div className="text-center space-y-4">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto" style={{ borderColor: brandColor }}></div>
-            <p style={{ color: readableBrand.body }}>Loading league leaders...</p>
-          </div>
+          <SwishLoader size="lg" label="Loading league leaders" />
         </main>
         <Footer />
       </div>

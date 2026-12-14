@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { Helmet } from "react-helmet-async";
-import { BadgeCheck, BarChart3, ChevronRight, Instagram, Loader2, Pencil, PlayCircle, Plus, UserRound } from "lucide-react";
+import { BadgeCheck, BarChart3, ChevronRight, Instagram, Pencil, PlayCircle, Plus, UserRound } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { useAuth } from "@/hooks/use-auth";
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
@@ -17,6 +17,7 @@ import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { TeamLogo } from "@/components/TeamLogo";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { followHref, useFollows, type Follow, type FollowKind } from "@/lib/follows";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 // /p/:slug — a claimed player's shareable profile. Data comes from
 // get_public_profile, which applies the age tiers server-side: under-18 and
@@ -65,9 +66,7 @@ export default function PublicProfilePage() {
 
       <main className="max-w-3xl mx-auto px-4 md:px-6 pt-6 md:pt-9 pb-16">
         {profile === undefined ? (
-          <div className="flex justify-center py-24">
-            <Loader2 className="h-7 w-7 animate-spin text-[color:var(--ch-muted)]" />
-          </div>
+          <SwishLoader size="lg" label="Loading profile" className="min-h-[50vh]" />
         ) : profile === null ? (
           <div className="ch-rise py-10 text-center">
             <UserRound className="mx-auto h-10 w-10 text-[color:var(--ch-muted)]" />
@@ -270,7 +269,7 @@ function ProfilePreferences() {
             </div>
 
             {isLoading ? (
-              <Loader2 className="mt-4 h-5 w-5 animate-spin text-[color:var(--ch-muted)]" />
+              <SwishLoader size="sm" label="Loading follows" className="mt-4 min-h-[96px]" />
             ) : (
               <ul className="mt-4 -mx-4 px-4 flex gap-4 overflow-x-auto snap-x pb-1 [scrollbar-width:none]">
                 {items.map((f) => (

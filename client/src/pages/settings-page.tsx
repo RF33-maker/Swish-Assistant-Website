@@ -6,7 +6,7 @@
  */
 import { useEffect } from "react";
 import { useLocation } from "wouter";
-import { Loader2 } from "lucide-react";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export default function SettingsPage() {
   const [, navigate] = useLocation();
@@ -17,7 +17,7 @@ export default function SettingsPage() {
 
   return (
     <div className="sa-pro flex items-center justify-center min-h-screen">
-      <Loader2 className="h-8 w-8 animate-spin text-[color:var(--ch-accent)]" />
+      <SwishLoader size="lg" label="Loading settings" />
     </div>
   );
 }

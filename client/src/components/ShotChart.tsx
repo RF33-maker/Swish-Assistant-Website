@@ -47,6 +47,7 @@ import {
   CW, CH, CENTER_X, BASKET_CY, RIM_R, BB_HALF, BB_Y, RA_R, PAINT_W, PAINT_TOP, PAINT_BOT, PAINT_L,
   FT_RADIUS, TP_R, CORNER_LINE_X_L, CORNER_LINE_X_R, CORNER_END_Y, projectShot, shotZone,
 } from "@shared/shotZones";
+import { SwishLoader } from "@/components/ui/swish-loader";
 export { CW, CH, projectShot, shotZone };
 
 // Court geometry lives in shared/shotZones.ts, so Ask Swish zones shots the same way.
@@ -404,10 +405,7 @@ export default function ShotChart({
 
   if (loading) {
     return (
-      <div className="p-8 text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500 mx-auto"></div>
-        <p className="mt-4 text-slate-600 dark:text-slate-400">Loading shot data...</p>
-      </div>
+      <SwishLoader label="Loading shots" className="min-h-[260px]" />
     );
   }
 

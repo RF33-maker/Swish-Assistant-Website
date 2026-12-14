@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import AuthShell, { ERROR, LINK, SUBMIT } from "@/components/layout/AuthShell";
 import { useAuth } from "@/hooks/use-auth";
 import { MEDIA_QUERY_KEY, mediaApi } from "@/lib/mediaSpotlight";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 type Preview =
   | { ok: true; photographer: { slug: string; display_name: string; handle: string | null } }
@@ -54,7 +55,7 @@ export default function MediaClaimPage({ params }: { params: { token: string } }
   if (isLoading || !preview) {
     return (
       <AuthShell title="Claim your profile">
-        <div className="flex justify-center py-6"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>
+        <SwishLoader label="Loading" />
       </AuthShell>
     );
   }

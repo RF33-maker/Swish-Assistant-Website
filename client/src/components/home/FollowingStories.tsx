@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "wouter";
-import { Loader2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { TeamLogo } from "@/components/TeamLogo";
 import { HalfCourt, CW, CH, MADE_STROKE, projectShot, type ShotData } from "@/components/ShotChart";
 import { followHref } from "@/lib/follows";
@@ -17,6 +17,7 @@ import {
 import type { TableRow } from "@/lib/leagueTables";
 import { ZONE_GROUP } from "@shared/shotZones";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Following as stories: tap a face on the app Home and its latest news plays
@@ -1132,9 +1133,7 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
                 {slide ? (
                   <div key={slide.id} ref={cardRef} className={reduced ? "h-full" : "h-full story-card-in"}>{slide.body}</div>
                 ) : (
-                  <div className="flex h-full items-center justify-center text-[color:var(--ch-text-2)]">
-                    <Loader2 className="h-7 w-7 animate-spin" aria-label="Loading" />
-                  </div>
+                  <SwishLoader size="lg" label="Loading" className="h-full" />
                 )}
               </div>
             )}

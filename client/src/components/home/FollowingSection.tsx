@@ -16,6 +16,7 @@ import { TeamLogo } from "@/components/TeamLogo";
 import SectionHeader from "@/components/home/SectionHeader";
 import FollowingStories from "@/components/home/FollowingStories";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's Home starts with the people who opened it: a row of faces, your
@@ -296,6 +297,7 @@ export default function FollowingSection() {
         </div>
       ) : (
         <>
+          {isLoading && items.length === 0 && <SwishLoader size="sm" label="Loading who you follow" className="h-[104px] py-0" />}
           {items.length > 0 && (
             <div className="-mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x scroll-px-5">
               <div className="flex gap-2 w-max pb-1">

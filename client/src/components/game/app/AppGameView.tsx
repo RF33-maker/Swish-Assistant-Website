@@ -20,6 +20,7 @@ import {
   AppTabRow, BannerLogo, SAFE, bannerBackground, bannerFadeIn as fadeIn, bannerFadeOut as fadeOut, bannerMove as move,
   roundBtn, useBannerProgress, useCutOutLogo, useHtmlClass,
 } from "@/components/app/appChrome";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's game screen. The teams' colours fill the top of the screen, up
@@ -496,11 +497,7 @@ export default function AppGameView({
         role="tabpanel"
       >
         {loading ? (
-          <div className="space-y-4" aria-busy="true">
-            <div className="ch-skel h-24 !rounded-[12px]" />
-            <div className="ch-skel h-56 !rounded-[12px]" />
-            <div className="ch-skel h-40 !rounded-[12px]" />
-          </div>
+          <SwishLoader size="lg" label="Loading" className="min-h-[40dvh]" />
         ) : (
           tabs.find((t) => t.id === tab)?.content ?? tabs[0]?.content
         )}

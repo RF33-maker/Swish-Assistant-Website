@@ -1646,3 +1646,36 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
   .plus-rise, .plus-glow, .plus-mark { animation: none; }
   .plus-thumb, .plus-row { transition: none; }
 }
+
+/* ── Section loader (components/ui/swish-loader.tsx) ─────────────────────────
+   The Swish hoop draws itself: rim, net, base, then the colour comes in. One
+   clock for every part, so they all meet again when the drawing starts over. */
+.swish-loader { animation: swish-loader-in .2s .12s ease-out both; }
+/* Taking over from another loader: no fade, so the hoop never blinks. */
+.swish-loader-joined { animation: none; }
+.swish-loader-ghost { fill: currentColor; opacity: .09; }
+.swish-loader-fill { fill: #f5841f; animation: swish-loader-fill var(--swish-loader-cycle) var(--swish-loader-offset) linear infinite both; }
+.swish-loader-lines {
+  fill: none;
+  stroke: #f5841f;
+  stroke-width: 9;
+  stroke-linejoin: round;
+  animation: swish-loader-lines var(--swish-loader-cycle) var(--swish-loader-offset) linear infinite both;
+}
+.swish-loader-lines path {
+  stroke-dasharray: 100 100;
+  animation: swish-loader-rim var(--swish-loader-cycle) var(--swish-loader-offset) cubic-bezier(.5,.1,.5,1) infinite both;
+}
+.swish-loader-lines .swish-loader-net { animation-name: swish-loader-net; }
+.swish-loader-lines .swish-loader-base { animation-name: swish-loader-base; }
+@keyframes swish-loader-in { from { opacity: 0; } }
+@keyframes swish-loader-rim { 0% { stroke-dashoffset: 100; } 34%, 100% { stroke-dashoffset: 0; } }
+@keyframes swish-loader-net { 0%, 12% { stroke-dashoffset: 100; } 54%, 100% { stroke-dashoffset: 0; } }
+@keyframes swish-loader-base { 0%, 36% { stroke-dashoffset: 100; } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes swish-loader-fill { 0%, 50% { opacity: 0; } 68%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes swish-loader-lines { 0%, 56% { opacity: 1; } 70%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .swish-loader, .swish-loader-fill, .swish-loader-lines, .swish-loader-lines path { animation: none; }
+  .swish-loader-fill { opacity: 1; }
+  .swish-loader-lines { opacity: 0; }
+}

@@ -6,6 +6,7 @@ import { dayLabel, pickAcrossLeagues, useScores, type ScoreDay, type ScoreGame }
 import { Reveal } from "@/components/home/motion";
 import { isNativeApp } from "@/lib/nativeApp";
 import { useMyGames } from "@/lib/myGames";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Homepage scores panel — the first real content on the page. Live, upcoming
@@ -118,9 +119,7 @@ export default function ScoresBlock() {
 
       <div className="pt-4 md:pt-5">
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className={`ch-skel h-[104px] rounded-2xl ${i >= 4 ? "hidden lg:block" : ""}`} />)}
-          </div>
+          <SwishLoader label="Loading scores" className="min-h-[280px]" />
         ) : games.length === 0 ? (
           <div className="flex flex-col items-center justify-center text-center py-10 border-t border-[color:var(--ch-border-strong)]">
             <CalendarClock className="h-6 w-6 text-[color:var(--ch-muted)] mb-2" />

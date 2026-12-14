@@ -7,6 +7,7 @@ import { normalizeHex } from "@/lib/colorContrast";
 import {
   BASKET_CY, BB_HALF, BB_Y, CORNER_END_Y, CORNER_LINE_X_L, FT_RADIUS, PAINT_BOT, PAINT_W, RA_R, RIM_R, TP_R,
 } from "@shared/shotZones";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's game shot chart: the whole floor, dressed as the home team's
@@ -183,7 +184,7 @@ export default function BrandedCourt({
             );
           })}
         </svg>
-        {loading && shots.length === 0 && <div className="absolute inset-0 ch-skel !rounded-[10px]" aria-hidden="true" />}
+        {loading && shots.length === 0 && <SwishLoader label="Loading shots" className="absolute inset-0 rounded-[10px] bg-[color:var(--ch-surface-2)]" />}
       </div>
 
       {/* Each side's shooting under its own end. */}

@@ -5,6 +5,7 @@ import { SendIcon } from "@/components/ui/animated-state-icons";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/use-auth";
 import { REPORT_REASONS, useBlockedUsers, useComments, usePostComment, useRemoveComment, useReportComment, useSetBlocked, type FeedComment } from "@/lib/feedComments";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const MAX = 500;
 
@@ -173,7 +174,7 @@ export function CommentsSheet({ postKey, headline, onClose }: { postKey: string 
         </div>
 
         <div className="min-h-[120px] flex-1 overflow-y-auto overscroll-contain px-5">
-          {isLoading && <p className="py-8 text-center text-sm text-[color:var(--ch-muted)]">Loading comments…</p>}
+          {isLoading && <SwishLoader label="Loading comments" className="min-h-[120px]" />}
           {isError && <p className="py-8 text-center text-sm text-[color:var(--ch-muted)]">Comments didn't load. Try again in a moment.</p>}
           {!isLoading && !isError && !all.length && <p className="py-8 text-center text-sm text-[color:var(--ch-muted)]">No comments yet. Start the conversation.</p>}
           <ul className="divide-y divide-[color:var(--ch-border)]">
