@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useEffect, useState } from "react";
 import { ArrowRight, Trophy } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -140,8 +141,9 @@ export default function ExploreSection() {
                 className={`ch-shine ch-dribble-on-hover w-full group relative h-36 sm:h-40 md:h-44 overflow-hidden rounded-[14px] text-left bg-[#111317] shadow-[var(--ch-shadow)] ring-1 ring-black/5 dark:ring-white/5 hover:-translate-y-0.5 hover:shadow-[var(--ch-shadow-lg)] transition-all duration-300`}
               >
                 {league.banner_url && (
-                  <img
+                  <SizedImage
                     src={league.banner_url}
+                    px={540}
                     alt=""
                     loading="lazy"
                     className="absolute inset-0 h-full w-full object-cover opacity-55 group-hover:opacity-70 group-hover:scale-[1.04] transition-all duration-500"
@@ -164,7 +166,7 @@ export default function ExploreSection() {
                   </div>
                   <span className="ch-dribble-target h-9 w-9 sm:h-12 sm:w-12 rounded-lg sm:rounded-xl bg-white flex items-center justify-center overflow-hidden shrink-0 shadow-lg">
                     {league.logo_url
-                      ? <img src={compactLogoUrl(league.logo_url)} alt={`${league.name} logo`} className="h-7 w-7 sm:h-10 sm:w-10 object-contain" />
+                      ? <SizedImage src={compactLogoUrl(league.logo_url)} px={40} alt={`${league.name} logo`} className="h-7 w-7 sm:h-10 sm:w-10 object-contain" />
                       : <Trophy className="h-5 w-5 text-orange-500" />}
                   </span>
                 </div>

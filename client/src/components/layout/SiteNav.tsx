@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
 import { Home, Radio, Newspaper, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, Mail, Moon, Sun, Camera } from "lucide-react"
@@ -181,7 +182,7 @@ export default function SiteNav({
           {leagues.map((l) => internalLink(l.href, location.startsWith(l.href), row(
             <span className="h-5 w-5 rounded bg-white/95 overflow-hidden flex items-center justify-center">
               {l.logoUrl
-                ? <img src={compactLogoUrl(l.logoUrl)} alt="" className="h-full w-full object-contain" />
+                ? <SizedImage src={compactLogoUrl(l.logoUrl)} px={20} alt="" className="h-full w-full object-contain" />
                 : <Trophy className="h-3 w-3 text-orange-500" aria-hidden="true" />}
             </span>,
             l.label,

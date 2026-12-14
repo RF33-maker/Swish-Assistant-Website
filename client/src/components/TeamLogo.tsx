@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { getTeamLogoCached, invalidateLogoCacheEntry } from "@/utils/teamLogoCache";
 import { debugLog } from "@/utils/debug";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { useSizedImage } from "@/lib/sizedImage";
 
 interface TeamLogoProps {
   teamName: string;
@@ -11,6 +12,8 @@ interface TeamLogoProps {
   logoUrl?: string;
   crossOrigin?: "" | "anonymous" | "use-credentials";
   extraLeagueIds?: string[];
+  /** Use the uploaded file as it is, for cards people download. */
+  fullSize?: boolean;
 }
 
 export const LOGO_CACHE_INVALIDATE_EVENT = 'teamLogoCacheInvalidate';
@@ -24,6 +27,9 @@ export function invalidateLogoCache(teamName?: string, leagueId?: string) {
   }));
 }
 
+/** What each size is drawn at, in pixels. */
+const sizePx = { xs: 20, sm: 32, md: 48, lg: 64, xl: 96 };
+
 const sizeClasses = {
   xs: "w-5 h-5",
   sm: "w-8 h-8",
@@ -32,11 +38,16 @@ const sizeClasses = {
   xl: "w-24 h-24"
 };
 
-export function TeamLogo({ teamName, leagueId, size = "md", className = "", logoUrl: providedLogoUrl, crossOrigin, extraLeagueIds }: TeamLogoProps) {
+export function TeamLogo({ teamName, leagueId, size = "md", className = "", logoUrl: providedLogoUrl, crossOrigin, extraLeagueIds, fullSize }: TeamLogoProps) {
   const [logoUrl, setLogoUrl] = useState<string | null>(providedLogoUrl || null);
   const [isLoading, setIsLoading] = useState(!providedLogoUrl);
   const [hasError, setHasError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  // A logo that asks for crossOrigin is on its way into a canvas, so it keeps the original too.
+  const image = useSizedImage(
+    logoUrl ? compactLogoUrl(logoUrl) : null,
+    fullSize || crossOrigin !== undefined ? Infinity : typeof size === "number" ? size : sizePx[size],
+  );
 
   useEffect(() => {
     const handleInvalidate = (event: CustomEvent<{ teamName?: string; leagueId?: string }>) => {
@@ -100,6 +111,7 @@ export function TeamLogo({ teamName, leagueId, size = "md", className = "", logo
   }, [leagueId, teamName, refreshKey, providedLogoUrl, extraLeagueIds?.join(",")]);
 
   const handleImageError = () => {
+    if (image.onError()) return;
     setHasError(true);
     setLogoUrl(null);
   };
@@ -125,7 +137,7 @@ export function TeamLogo({ teamName, leagueId, size = "md", className = "", logo
     return (
       <div className={`${baseClasses} overflow-hidden`}>
         <img
-          src={compactLogoUrl(logoUrl)}
+          src={image.src}
           alt={`${teamName} logo`}
           className="max-w-full max-h-full object-contain"
           onError={handleImageError}

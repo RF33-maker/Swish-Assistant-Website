@@ -12,6 +12,16 @@
     { "path": "/api/cron/pickem-reminder", "schedule": "0 9 * * 1" },
     { "path": "/api/cron/all-time", "schedule": "5,15,25,35,45,55 1-4 * * *" }
   ],
+  "regions": ["lhr1"],
+  "images": {
+    "sizes": [64, 128, 256, 640, 1080],
+    "qualities": [75],
+    "formats": ["image/webp"],
+    "minimumCacheTTL": 3600,
+    "remotePatterns": [
+      { "protocol": "https", "hostname": "omkwqpcgttrgvbhcxgqf.supabase.co", "pathname": "/storage/v1/object/public/**" }
+    ]
+  },
   "functions": {
     "api/index.js": {
       "maxDuration": 60,
@@ -51,6 +61,6 @@
     { "source": "/cookies", "destination": "/api/index" },
     { "source": "/swish-score", "destination": "/api/index" },
     { "source": "/chart_summary/:path*", "destination": "/api/index" },
-    { "source": "/(.*)", "destination": "/app.html" }
+    { "source": "/((?!assets/).*)", "destination": "/app.html" }
   ]
 }
