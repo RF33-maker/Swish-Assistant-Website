@@ -8,7 +8,11 @@ class AppViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         // Until the page draws, show the phone's own background (black in dark
         // mode) rather than the web view's white, so the opening never flashes.
+        // Once the app has a theme of its own, the screen follows that instead
+        // (DevicePlugin.setAppearance): the page shrinks when the keyboard
+        // opens, and what shows behind it must match the page, not the phone.
         view.backgroundColor = .systemBackground
+        AppAppearance.applySaved(to: view)
         webView?.isOpaque = false
         webView?.backgroundColor = .clear
         webView?.scrollView.backgroundColor = .clear
@@ -27,6 +31,13 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(PhotosPlugin())
         bridge?.registerPluginInstance(DevicePlugin())
         bridge?.registerPluginInstance(LiveActivityPlugin())
+    }
+
+    // The window doesn't exist yet in capacitorDidLoad, so it gets last run's
+    // theme here.
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        AppAppearance.applySaved(to: view)
     }
 }
 
@@ -70,8 +81,23 @@ public class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "Device"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "pushEnvironment", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise)
     ]
+
+    /// The app's own light or dark theme, which can differ from the phone's.
+    /// The screen behind the page, the keyboard and the system sheets follow
+    /// it, and it is kept for the next launch.
+    @objc func setAppearance(_ call: CAPPluginCall) {
+        let dark = call.getBool("dark") ?? false
+        UserDefaults.standard.set(dark ? "dark" : "light", forKey: AppAppearance.key)
+        DispatchQueue.main.async {
+            if let view = self.bridge?.viewController?.view {
+                AppAppearance.apply(dark: dark, to: view)
+            }
+            call.resolve()
+        }
+    }
 
     /// Which Apple push service this build's device token belongs to: Xcode
     /// runs (Debug) use the sandbox, TestFlight and App Store builds production.
@@ -91,5 +117,30 @@ public class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
             }
             call.resolve()
         }
+    }
+}
+
+/// Matches the native screen to the app's theme. The colours are the page's
+/// own backgrounds (white and #0a0a0f), so nothing shows at the edges. The
+/// window matters most: it is what shows round the keyboard's corners and
+/// under the page while the keyboard opens, and it is black by default.
+enum AppAppearance {
+    static let key = "appAppearance"
+
+    static func apply(dark: Bool, to view: UIView) {
+        let style: UIUserInterfaceStyle = dark ? .dark : .light
+        let colour = dark ? UIColor(red: 10 / 255, green: 10 / 255, blue: 15 / 255, alpha: 1) : UIColor.white
+        view.overrideUserInterfaceStyle = style
+        view.backgroundColor = colour
+        if let window = view.window {
+            window.overrideUserInterfaceStyle = style
+            window.backgroundColor = colour
+        }
+    }
+
+    /// The theme from the last run, before the page has said which it is.
+    static func applySaved(to view: UIView) {
+        guard let saved = UserDefaults.standard.string(forKey: key) else { return }
+        apply(dark: saved == "dark", to: view)
     }
 }

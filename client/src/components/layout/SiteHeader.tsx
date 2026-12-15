@@ -71,7 +71,7 @@ export default function SiteHeader({
 
       {/* In the app the header has no rule: its white runs on from the status
           bar and fades into the page (and the Home's orange glow) below. */}
-      {/* site-header: on the app's Ask screens (html.ask-backdrop) it turns see-through over the aurora. */}
+      {/* site-header: on the app's Ask screens (html.ask-backdrop) it turns see-through so the page runs up under the logo. */}
       <header
         className={
           "site-header " + (compact

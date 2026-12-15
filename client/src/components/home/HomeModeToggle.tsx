@@ -50,8 +50,8 @@ let lastPick: { mode: HomeMode; at: number } | null = null;
  *
  * On Search, the thumb nudges towards Ask every few seconds and the sparkle
  * jumps when it's bumped, asking to be tried. Picking Ask wakes it: the thumb
- * slides over, orange aurora light spreads through the switch and a glow
- * floods the bar, and the aurora keeps drifting while Ask is on. Styles are
+ * slides over and a glow floods the bar, and the switch stays orange while
+ * Ask is on. Styles are
  * the .home-switch rules in index.css.
  */
 export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
@@ -93,11 +93,6 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
       style={{ viewTransitionName: "home-switch" }}
       className={`home-switch ${ask ? "is-ask" : "is-search"}${arrived ? " is-arriving" : ""} relative shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full`}
     >
-      {ask && (
-        <span className="home-aurora" aria-hidden="true">
-          <i /><i /><i /><i />
-        </span>
-      )}
       {ask && arrived && <span className="home-wake" aria-hidden="true" />}
       <span className="home-switch-thumb" aria-hidden="true" />
       <button type="button" role="tab" aria-selected={!ask} aria-label="Search" onClick={() => pick("search")} className="home-switch-btn" data-testid="home-mode-search">

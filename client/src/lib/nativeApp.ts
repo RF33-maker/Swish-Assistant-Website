@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
-import { Keyboard } from "@capacitor/keyboard";
+import { Keyboard, KeyboardStyle } from "@capacitor/keyboard";
 import { Share } from "@capacitor/share";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { toast } from "@/hooks/use-toast";
@@ -12,6 +12,7 @@ export const isNativeApp = Capacitor.isNativePlatform();
 
 // The app's own plugin, in ios/App/App/AppViewController.swift.
 const Photos = registerPlugin<{ saveImage(options: { data: string }): Promise<void> }>("Photos");
+const Device = registerPlugin<{ setAppearance(options: { dark: boolean }): Promise<void> }>("Device");
 
 type WindowWithCapacitor = Window & { CapacitorWebFetch?: typeof fetch };
 
@@ -110,6 +111,19 @@ function syncStatusBar() {
   const root = document.documentElement;
   const dark = root.classList.contains("dark") || root.classList.contains("story-open") || root.classList.contains("status-bar-light");
   void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
+  syncAppearance(root.classList.contains("dark"));
+}
+
+// The app's theme is its own (ThemeProvider), not the phone's. The native
+// screen behind the page shows while the keyboard opens and the page shrinks,
+// so it, and the keyboard, must follow the app: otherwise a phone in dark
+// mode puts a black band and a dark keyboard under a light app.
+let appearance: boolean | undefined;
+function syncAppearance(dark: boolean) {
+  if (dark === appearance) return;
+  appearance = dark;
+  void Device.setAppearance({ dark }).catch(() => {});
+  void Keyboard.setStyle({ style: dark ? KeyboardStyle.Dark : KeyboardStyle.Light }).catch(() => {});
 }
 
 export function installNativeApp() {

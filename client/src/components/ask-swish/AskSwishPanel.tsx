@@ -12,31 +12,21 @@ import { withoutSeason } from "@/lib/leagueKeys";
 import { useAskSwish } from "./AskSwishProvider";
 import AskCardView from "./AskCards";
 import AskBar from "./AskBar";
-import MetaballField from "./MetaballField";
-import AuroraField from "./AuroraField";
-import AuroraWords from "./AuroraWords";
 import { AskBallStage, DotBall, FloatingBall, floatingBallTurn, type BallMode, type BallStart } from "./AskBall";
 import { isNativeApp } from "@/lib/nativeApp";
 
 // How many full Ask panels are on screen in the app. While any is, the html
 // element carries `ask-backdrop`: the strip under the clock and the header go
-// see-through, so the background runs to the top of the screen under the logo.
+// see-through, so the page runs to the top of the screen under the logo.
 let backdrops = 0;
-
-/** The full page's living background: "none" (a plain page, with the orange
- *  glow pulsing behind the basketball), "aurora" (orange light curtains) or
- *  "ball" (the earlier orange metaball, MetaballField). Kept switchable so
- *  either can come back by changing this one word. */
-const ASK_BACKGROUND = "none" as "none" | "aurora" | "ball";
 
 /**
  * The conversation itself: used inside the side drawer and mobile sheet, on
  * the /ask page, and embedded in the scouting editor. The provider owns the
  * thread; this only draws it and takes input.
  *
- * Before the first question it's a greeting over a soft orange glow (a live
- * metaball field on the full page), with
- * questions to try; once you ask, the greeting steps aside and the answers
+ * Before the first question it's a greeting over a soft orange glow (on the
+ * full page, the glow behind the basketball), with questions to try; once you ask, the greeting steps aside and the answers
  * stream in above the bar.
  *
  * On the full page a dotted basketball floats on the welcome, an orange
@@ -164,13 +154,6 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   // The sign-in prompt sits under everything, so that one still scrolls into view.
   useEffect(() => { if (wantsSignIn) endRef.current?.scrollIntoView({ block: "end" }); }, [wantsSignIn]);
 
-  // The free strip between the end of the conversation and the bar, for the aurora's words.
-  const openSpace = () => {
-    const thread = threadRef.current;
-    const content = lastTurnRef.current?.firstElementChild;
-    return thread && content ? { top: content.getBoundingClientRect().bottom + 24, bottom: thread.getBoundingClientRect().bottom } : null;
-  };
-
   const bar = (
     <>
       <AskBar onSubmit={(t) => submit(t)} groups={groups} autoFocus={autoFocus && (!started || (finePointer && !flight))} big={big} dropDown={!started} leading={barLeading} beam={barBeam} />
@@ -192,23 +175,8 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
 
   return (
     <div ref={panelRef} className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
-      {/* The full page gets the living background (aurora, or the earlier metaball); the drawer and embeds keep the plain glow. Both dim once a conversation is under way. */}
-      {big ? (
-        // In the app it fills the whole screen (fixed), behind the clock, the logo and the tab bar.
-        ASK_BACKGROUND !== "none" && (
-          <div aria-hidden="true" className={backdrop ? "pointer-events-none fixed inset-0" : "contents"}>
-            {ASK_BACKGROUND === "aurora" ? (
-              <>
-                <AuroraField busy={busy} dim={started} />
-                {/* Words only until the answer starts arriving, and only in the open space under the conversation. */}
-                <AuroraWords active={!flight && busy && !!last && !last.answer && last.cards.length === 0} question={last?.question} status={last?.status} room={openSpace} />
-              </>
-            ) : (
-              <MetaballField busy={busy} dim={started} />
-            )}
-          </div>
-        )
-      ) : (
+      {/* The full page is plain (the basketball brings its own glow); the drawer and embeds keep this glow, dimmed once a conversation is under way. */}
+      {!big && (
         <div
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-0 flex justify-center transition-all duration-700 ${started ? "opacity-30 top-[55%]" : "top-[12%]"}`}
