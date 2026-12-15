@@ -42,7 +42,7 @@ const ROWS: Array<{ group: string; rows: Row[] }> = [
       { label: "Clutch and competitive minutes, with garbage time taken out", free: false, plus: true, pro: true },
       { label: "Deeper numbers: on-court four factors, shot profile against league average", free: false, plus: true, pro: true },
       { label: "Alerts on your players and teams: tip-off, big lines, close finishes", free: "Final scores", plus: "Live", pro: "Live" },
-      { label: "Ask Swish questions a month", free: "80", plus: "300", pro: "5,000" },
+      { label: "Ask Swish questions", free: "1 a day", plus: "10 a day", pro: "20 a day" },
     ],
   },
   {
@@ -239,7 +239,7 @@ export default function PlusPage() {
             <div className="mt-8 grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-y-0 sm:divide-x divide-[color:var(--ch-border)]">
               <Tier
                 testId="tier-plus" name="Swish+" who="For fans and players"
-                blurb="Lineups, clutch numbers, deeper stats, live alerts and 300 Ask Swish questions a month."
+                blurb="Lineups, clutch numbers, deeper stats, live alerts and 10 Ask Swish questions a day."
                 price={chosen && (
                   <Price
                     amount={money(chosen.yourAmount, chosen.currency)} was={founding ? money(chosen.amount, chosen.currency) : undefined} per={per}

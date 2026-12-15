@@ -22,7 +22,6 @@ import {
   hexToRgb,
   italicWidth,
   layer,
-  placeCover,
   placeCutout,
   poster,
   withAlpha,
@@ -104,10 +103,14 @@ function clubInitials(name: string): string {
   return words.length >= 2 ? words.map((w) => w[0].toUpperCase()).join("") : name;
 }
 
-/** The largest size, stepping down to `min`, at which tracked text fits `maxWidth`. */
+/** The largest size, stepping down to `min`, at which tracked text fits `maxWidth`.
+ *  `min` is a readability floor, not a licence to overflow: if the text still does not
+ *  fit there it keeps shrinking (to 8px) rather than run off the card. */
 function fitTracked(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, size: number, spacingEm: number, make: (size: number) => TextOptsLike, min: number): number {
+  const fits = (s: number) => spacedWidth(ctx, text, s * spacingEm, make(s)) - s * spacingEm <= maxWidth;
   let s = size;
-  while (s > min && spacedWidth(ctx, text, s * spacingEm, make(s)) - s * spacingEm > maxWidth) s -= 1;
+  while (s > min && !fits(s)) s -= 1;
+  while (s > 8 && !fits(s)) s -= 1;
   return s;
 }
 
@@ -304,31 +307,91 @@ function drawSmoke(ctx: CanvasRenderingContext2D, accent: string, cx: number, cy
 }
 
 /**
+ * Where a full photo (no cut-out) sits. It fills the card's height and covers the right of the
+ * card; the sliders move it the way they read, as they do a cut-out: Right moves the player
+ * right, Down moves them down, and zoom grows the photo about its middle. Right can take the
+ * photo's left edge well into the fade, so a player can stand as far right as the shot allows.
+ */
+function placePhoto(img: HTMLImageElement, fr: Framing): { left: number; top: number; dw: number; dh: number } {
+  const box: Box = { x: 440, y: 0, w: CARD_W - 440, h: CARD_H };
+  const scale = Math.max(box.w / img.naturalWidth, box.h / img.naturalHeight) * Math.max(1, fr.zoom);
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  // Furthest left: the photo's right edge on the card's. Furthest right: its left edge deep in the fade.
+  const minLeft = CARD_W - dw;
+  const maxLeft = Math.max(minLeft, 620);
+  const mid = Math.max(minLeft, Math.min(maxLeft, box.x + (box.w - dw) / 2));
+  const t = (fr.x - 50) / 50;
+  const left = t >= 0 ? mid + t * (maxLeft - mid) : mid + t * (mid - minLeft);
+  const top = box.y + (box.h - dh) * ((100 - fr.y) / 100);
+  return { left, top, dw, dh };
+}
+
+/**
  * Without a cut-out: the sharp game photo fills the right of the card, top to bottom, so the
  * player lands right of centre, and melts in from the middle. It reaches the top edge (the
  * marks sit on a soft darkening, not a band) and thins out at the foot, where the context line
- * and footer sit. What it melts into is the `look`: the same shot blurred and dimmed under the
- * whole card, or the dark ground with the accent drifting over the ladder's side as smoke.
+ * and footer sit. What it melts into is the `look`: the same shot blurred and dimmed in the very
+ * same place (so it never shows a second player), or the dark ground with the accent drifting
+ * over the ladder's side as smoke.
  */
 function drawPhotoFallback(ctx: CanvasRenderingContext2D, img: HTMLImageElement, fr: Framing, accent: string, look: PhotoLook) {
-  const box: Box = { x: 440, y: 0, w: CARD_W - 440, h: CARD_H };
-  const p = placeCover(img, box, fr);
+  const p = placePhoto(img, fr);
   const [sheet, s] = layer();
+  // Any left edge of the photo that comes into view feathers away instead of standing as a line.
+  const featherLeft = (c: CanvasRenderingContext2D) => {
+    if (p.left > 0) rampAlpha(c, [p.left, 0], [p.left + 220, 0], 0, 1);
+  };
 
   if (look === "blur") {
-    // The bed: the same shot grown about the player's spot until it covers the whole card, then
-    // blurred and dimmed, so the ladder's side is the photo's own light rather than a slab of black.
-    const ax = box.x + box.w / 2;
-    const ay = 600;
-    const k = Math.max(1, ax / (ax - p.left), (CARD_W - ax) / (p.left + p.dw - ax), ay / (ay - p.top), (CARD_H - ay) / (p.top + p.dh - ay));
-    const bed = { left: ax + (p.left - ax) * k, top: ay + (p.top - ay) * k, dw: p.dw * k, dh: p.dh * k };
-    s.save();
-    if (canBlur(s)) s.filter = "blur(30px)";
-    // Oversize so the blur's soft edge never shows the ground through it.
-    s.drawImage(img, bed.left - 60, bed.top - 60, bed.dw + 120, bed.dh + 120);
-    s.restore();
+    // The bed: the same shot, in the same place as the sharp one, blurred and dimmed, so where the
+    // sharp photo fades the picture goes soft rather than turning into another copy of it.
+    // Built on a sheet wider than the card, so the photo carries on past the card's edges and
+    // the blur never pulls the ground in around the rim.
+    const pad = 90;
+    const bed = document.createElement("canvas");
+    bed.width = CARD_W + pad * 2;
+    bed.height = CARD_H + pad * 2;
+    const b = bed.getContext("2d")!;
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+    const edge = Math.max(1, Math.round(iw * 0.01));
+    const soften = (radius: number) => {
+      const soft = document.createElement("canvas");
+      soft.width = bed.width;
+      soft.height = bed.height;
+      const so = soft.getContext("2d")!;
+      if (canBlur(so)) so.filter = `blur(${radius}px)`;
+      so.drawImage(bed, 0, 0);
+      return soft;
+    };
+    // Where the photo stops short of the ladder's side, the gap is filled with the photo's own
+    // light. Stretching its edge sideways leaves streaks, so the photo is mirrored about that
+    // edge instead (the colours carry on the way they were going) and that side is blurred far
+    // more heavily than the rest, until nothing in it can be made out.
+    const gap = p.left > -pad;
+    const mirror = gap && canBlur(b);
+    if (gap) b.drawImage(img, 0, 0, edge, ih, 0, pad + p.top, pad + p.left + 4, p.dh);
+    if (mirror) {
+      b.save();
+      b.translate(pad + p.left + 2, 0);
+      b.scale(-1, 1);
+      b.drawImage(img, 0, pad + p.top, p.dw, p.dh);
+      b.restore();
+    }
+    b.drawImage(img, pad + p.left, pad + p.top, p.dw, p.dh);
+    s.drawImage(soften(30), -pad, -pad);
+    if (mirror && p.left > 0) {
+      const [far, f] = layer();
+      f.drawImage(soften(120), -pad, -pad);
+      // The heavy blur owns the gap and eases off across the photo's edge, so there is no seam.
+      rampAlpha(f, [p.left - 60, 0], [p.left + 220, 0], 1, 0);
+      s.drawImage(far, 0, 0);
+    }
     s.fillStyle = "rgba(14,12,17,0.58)";
     s.fillRect(0, 0, CARD_W, CARD_H);
+    // ...and the whole bed thins out towards the card's left edge, into the ground.
+    if (p.left > 0) rampAlpha(s, [0, 0], [Math.min(p.left + 120, 600), 0], 0.45, 1);
   } else {
     drawSmoke(ctx, accent, 300, 720);
   }
@@ -340,7 +403,9 @@ function drawPhotoFallback(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
   h.fillStyle = "rgba(14,12,17,0.2)";
   h.fillRect(0, 0, CARD_W, CARD_H);
   rampAlpha(h, [430, 0], [750, 0], 0, 1);
+  featherLeft(h);
   s.drawImage(sharp, 0, 0);
+  if (look !== "blur") featherLeft(s);
 
   // Into the ground at the top (the marks) and the foot (the context line, the footer).
   rampAlpha(s, [0, 0], [0, 250], 0.4, 1);
@@ -353,7 +418,7 @@ function drawPhotoFallback(ctx: CanvasRenderingContext2D, img: HTMLImageElement,
     ellipseGlow(ctx, CARD_W * 0.66, CARD_H * 0.4, CARD_W * 0.46, CARD_H * 0.42, [[0, "rgba(255,255,255,0.08)"], [0.7, "rgba(0,0,0,0)"]], "screen");
   } else {
     // The photo's edge smokes into the ground, as a cut-out's glow does.
-    ellipseGlow(ctx, 600, 640, 230, 640, [[0, withAlpha(accent, 0.2)], [1, "rgba(0,0,0,0)"]], "screen");
+    ellipseGlow(ctx, Math.max(600, p.left + 110), 640, 230, 640, [[0, withAlpha(accent, 0.2)], [1, "rgba(0,0,0,0)"]], "screen");
   }
 }
 
@@ -448,15 +513,28 @@ export async function renderPotwStack(
   // ── header, hanging off the ladder's right edge ──
   const competition = competitionShort(brand.leagueName);
   const headerLine = [competition, weekLabel.toUpperCase()].filter(Boolean).join(" · ");
-  let y = reading === "shortlist" ? 286 : 228;
   const headWidth = RIGHT - LEFT;
+  const headerColour = "rgba(255,255,255,0.62)";
+  // A long name ("BRITISH CHAMPIONSHIP BASKETBALL") gets its own line instead of shrinking to a
+  // whisper; the block then starts one line higher so everything under it keeps its place.
+  const splitHeader =
+    Boolean(competition && weekLabel) &&
+    fitTracked(ctx, headerLine, headWidth, 19, 0.24, (s) => body(s, 700), 8) < 16;
+  let y = reading === "shortlist" ? 286 : 228;
   const tracked = (text: string, top: number, size: number, weight: number, spacingEm: number, colour: string) => {
-    const fitted = fitTracked(ctx, text, headWidth, size, spacingEm, (s) => body(s, weight), 9);
+    const fitted = fitTracked(ctx, text, headWidth, size, spacingEm, (s) => body(s, weight), 13);
     const o = body(fitted, weight, { color: colour, align: "right" });
     drawSpaced(ctx, text, RIGHT, top, fitted * spacingEm, o);
     return capHeight(ctx, o);
   };
-  y += tracked(headerLine, y, 12, 700, 0.3, "rgba(255,255,255,0.55)") + 14;
+  if (splitHeader) {
+    const competitionSize = fitTracked(ctx, competition, headWidth, 19, 0.24, (s) => body(s, 700), 13);
+    y -= capHeight(ctx, body(competitionSize, 700)) + 10;
+    y += tracked(competition, y, 19, 700, 0.24, headerColour) + 10;
+    y += tracked(weekLabel.toUpperCase(), y, 19, 700, 0.24, headerColour) + 16;
+  } else {
+    y += tracked(headerLine, y, 19, 700, 0.24, headerColour) + 16;
+  }
   const titleSize = fitTracked(ctx, "PLAYER OF THE WEEK", headWidth, 58, 0.02, (s) => poster(s), 40);
   const title = poster(titleSize, { color: "#ffffff", align: "right" });
   drawSpaced(ctx, "PLAYER OF THE WEEK", RIGHT, y, titleSize * 0.02, title);
@@ -465,11 +543,11 @@ export async function renderPotwStack(
   ctx.fillRect(RIGHT - 56, y, 56, 3);
   y += 3 + 18;
   if (reading === "shortlist") {
-    tracked("THE WEEK'S TOP FIVE BY SWISH SCORE", y - 2, 12, 600, 0.22, "rgba(255,255,255,0.36)");
+    tracked("THE WEEK'S TOP FIVE BY SWISH SCORE", y - 2, 18, 600, 0.16, "rgba(255,255,255,0.5)");
   } else {
-    y += tracked(winner.full_name.toUpperCase(), y, 18, 700, 0.14, "#ffffff") + 7;
+    y += tracked(winner.full_name.toUpperCase(), y, 28, 700, 0.1, "#ffffff") + 10;
     const club = cleanTeamLabel(winner.team_name).toUpperCase();
-    tracked([club, winner.shirt && `#${winner.shirt}`].filter(Boolean).join(" · "), y, 12, 600, 0.18, "rgba(255,255,255,0.62)");
+    tracked([club, winner.shirt && `#${winner.shirt}`].filter(Boolean).join(" · "), y, 19, 600, 0.14, "rgba(255,255,255,0.72)");
   }
 
   // ── the ladder ──
@@ -477,8 +555,8 @@ export async function renderPotwStack(
   const numSize = reading === "shortlist" ? 88 : 92;
   const numOpts = poster(numSize, { align: "right" });
   const numCap = capHeight(ctx, numOpts);
-  const rowH = Math.max(numCap, 16 + 7 + 12);
-  const subOpts = body(12, 600, { color: "rgba(255,255,255,0.62)", align: "right" });
+  const rowH = Math.max(numCap, 25 + 9 + 19);
+  const subOpts = body(19, 600, { color: "rgba(255,255,255,0.72)", align: "right" });
   let top = LADDER_TOP;
   rows.forEach((row, i) => {
     const cy = top + rowH / 2;
@@ -490,30 +568,30 @@ export async function renderPotwStack(
     // the label block to its left, shrunk (and the club abbreviated) when a long name would run off the card
     const labelRight = RIGHT - numW - ROW_GAP;
     const labelWidth = labelRight - LEFT;
-    const labelSize = fitTracked(ctx, row.label, labelWidth, 16, 0.14, (s) => body(s, 700), 11);
+    const labelSize = fitTracked(ctx, row.label, labelWidth, 25, 0.1, (s) => body(s, 700), 16);
     let sub = row.sub;
-    if (row.subShort && spacedWidth(ctx, sub, 12 * 0.18, subOpts) - 12 * 0.18 > labelWidth) sub = row.subShort;
-    const subSize = fitTracked(ctx, sub, labelWidth, 12, 0.18, (s) => body(s, 600), 9);
+    if (row.subShort && spacedWidth(ctx, sub, 19 * 0.12, subOpts) - 19 * 0.12 > labelWidth) sub = row.subShort;
+    const subSize = fitTracked(ctx, sub, labelWidth, 19, 0.12, (s) => body(s, 600), 14);
     const labelO = body(labelSize, 700, { color: "#ffffff", align: "right" });
-    const subO = body(subSize, 600, { color: "rgba(255,255,255,0.62)", align: "right" });
-    const blockH = capHeight(ctx, labelO) + 7 + capHeight(ctx, subO);
+    const subO = body(subSize, 600, { color: "rgba(255,255,255,0.72)", align: "right" });
+    const blockH = capHeight(ctx, labelO) + 9 + capHeight(ctx, subO);
     const blockTop = cy - blockH / 2;
-    drawSpaced(ctx, row.label, labelRight, blockTop, labelSize * 0.14, labelO);
-    drawSpaced(ctx, sub, labelRight, blockTop + capHeight(ctx, labelO) + 7, subSize * 0.18, subO);
+    drawSpaced(ctx, row.label, labelRight, blockTop, labelSize * 0.1, labelO);
+    drawSpaced(ctx, sub, labelRight, blockTop + capHeight(ctx, labelO) + 9, subSize * 0.12, subO);
     ctx.restore();
     if (i === 0 && ring) drawRing(ctx, RIGHT, cy, reading === "box" ? 380 : 440, accent);
     top += rowH + ROW_GAP;
   });
 
   // ── context ──
-  const italic: ItalicOpts = { size: 17, weight: 500, family: INTER_ITALIC, color: "rgba(255,255,255,0.88)", align: "center" };
+  const italic: ItalicOpts = { size: 25, weight: 500, family: INTER_ITALIC, color: "rgba(255,255,255,0.92)", align: "center" };
   const maxWidth = CARD_W - 120;
   const lines: string[] = [];
   contextLines(reading, awards, showGameScore).forEach((sentence) => {
     let line = "";
     sentence.split(/\s+/).forEach((word) => {
       const next = line ? `${line} ${word}` : word;
-      if (line && italicWidth(ctx, next, italic, 17 * 0.05) > maxWidth) {
+      if (line && italicWidth(ctx, next, italic, 25 * 0.03) > maxWidth) {
         lines.push(line);
         line = word;
       } else {
@@ -522,10 +600,12 @@ export async function renderPotwStack(
     });
     if (line) lines.push(line);
   });
-  let ly = 1194;
-  lines.slice(0, 3).forEach((line) => {
-    drawItalic(ctx, line, CARD_W / 2, ly, italic, 17 * 0.05);
-    ly += 17 * 1.75;
+  // Bottom-anchored, so two lines or three both end clear of the footer.
+  const shown = lines.slice(0, 3);
+  let ly = 1226 - (shown.length - 1) * 25 * 1.6;
+  shown.forEach((line) => {
+    drawItalic(ctx, line, CARD_W / 2, ly, italic, 25 * 0.03);
+    ly += 25 * 1.6;
   });
 
   // ── footer ──
@@ -533,16 +613,17 @@ export async function renderPotwStack(
   const club = cleanTeamLabel(winner.team_name).toUpperCase();
   const opp = cleanTeamLabel(winner.opponent_name).toUpperCase();
   const footer = [sc && opp ? `${club} ${sc[0]} – ${sc[1]} ${opp}` : club, shortDate(winner.game_date)].filter(Boolean).join(" · ");
-  const footOpts = body(12, 600, { color: "rgba(255,255,255,0.42)" });
-  const footW = spacedWidth(ctx, footer, 12 * 0.22, footOpts) - 12 * 0.22;
-  const crestW = crest ? 22 + 12 : 0;
+  const footSize = fitTracked(ctx, footer, CARD_W - 120 - 44, 18, 0.14, (s) => body(s, 600), 13);
+  const footOpts = body(footSize, 600, { color: "rgba(255,255,255,0.58)" });
+  const footW = spacedWidth(ctx, footer, footSize * 0.14, footOpts) - footSize * 0.14;
+  const crestW = crest ? 32 + 12 : 0;
   let fx = (CARD_W - footW - crestW) / 2;
-  const fcy = CARD_H - 40 - 11;
+  const fcy = CARD_H - 34 - 16;
   if (crest) {
-    drawContain(ctx, crest, fx, fcy - 11, 22, 22);
+    drawContain(ctx, crest, fx, fcy - 16, 32, 32);
     fx += crestW;
   }
-  drawSpaced(ctx, footer, fx, fcy - capHeight(ctx, footOpts) / 2, 12 * 0.22, footOpts);
+  drawSpaced(ctx, footer, fx, fcy - capHeight(ctx, footOpts) / 2, footSize * 0.14, footOpts);
 
   drawMottle(ctx);
   drawGrain(ctx, 0.3);

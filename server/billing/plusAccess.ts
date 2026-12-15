@@ -17,7 +17,8 @@ async function caller(req: Request): Promise<Caller> {
 export async function plusAccessFor(req: Request): Promise<PlusAccess> {
   const who = await caller(req);
   const live = plusLive();
-  if (!who || who.role === "admin" || who.role === "coach" || !live) return decidePlusAccess(live, who, false);
+  if (!who || who.role === "admin" || (who.role === "coach" && live)) return decidePlusAccess(live, who, false);
+  // Before launch only a hand-made grant (a tester) counts, but it still has to be read.
   const plan = await planFor(who.id, who.role).catch(() => null);
-  return decidePlusAccess(live, who, !!plan?.plus);
+  return decidePlusAccess(live, who, !!plan?.plus, !!plan?.granted);
 }

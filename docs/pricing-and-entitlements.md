@@ -22,7 +22,7 @@ Fills in section 2 of `swish-pricing-spec.md` (the pricing and entitlements spec
 
 *Changed 2026-11-05 at the user's request.*
 
-**Nothing that is free on Swish today goes behind Swish+.** Swish+ sells only depth that isn't freely available anywhere: lineups, clutch and context numbers, advanced metrics beyond the ones already on the site, and in-depth alerts. That covers every page on the site today, including profiles with every season, splits, shot zones, rank badges, game On/Off, player comparison and the landscape.
+**Nothing that is free on Swish today goes behind Swish+**, with one exception: Ask Swish costs money per answer, so on 2026-12-12 Free went from 80 questions a month to 1 a day. Swish+ sells only depth that isn't freely available anywhere: lineups, clutch and context numbers, advanced metrics beyond the ones already on the site, and in-depth alerts. That covers every page on the site today, including profiles with every season, splits, shot zones, rank badges, game On/Off, player comparison and the landscape.
 
 Each Swish+ feature is new work. Gates go on as each one is built, and Swish+ goes on sale once there is enough behind it.
 
@@ -42,7 +42,7 @@ Each Swish+ feature is new work. Gates go on as each one is built, and Swish+ go
 | On/off four factors (built): each player's on and off net rating, swing, and eFG% / TOV% / OREB% / FT/FGA on vs off, for and against | ❌ preview | ✅ | ✅ | ❌ | `plus` |
 | Still to build: shot profile against league average, competitive minutes (garbage time out) | ❌ preview | ✅ | ✅ | ❌ | `plus` |
 | Alerts on followed players and teams: tip-off, live big lines, close finishes, milestones | Final scores | ✅ | ✅ | Final scores | `plus` |
-| Ask Swish | 80 a month | 300 a month | 5,000 a month | 80 a month | `plus` / `coach` |
+| Ask Swish | 1 a day | 10 a day | 20 a day | 1 a day | `plus` / `coach` |
 | **Only on Swish+ Pro (sold on the web)** | | | | | |
 | Coaches Hub, advanced insights (own team, last 3/5 games), scouting, reports, playbook | ❌ | ❌ | ✅ | ❌ | `coach` |
 | Players with a claimed profile: a report on the next opponent before every game (built) | ❌ | ❌ | ✅ | ❌ | `coach` |
@@ -62,7 +62,7 @@ Swish+ Pro includes Swish+ automatically (`plus` row with `source = 'coach_bundl
 
 - **Coach billing exists, now sold as Swish+ Pro.** PR 217 (merged 2026-10-16) sold Coach at £10 a month or a £75 season pass through Stripe. Since 2026-11-12 it sells Swish+ Pro at £9.99 a month or £79.99 a year, both subscriptions. It writes `coach_access` and turns on the `coach` role in auth metadata. No one has paid yet (`coach_access` is empty), so it can move onto `user_entitlements` cleanly. The Stripe webhook would write `coach` and its bundled `plus` row, and the role would follow from those.
 - **A `leagues` table already exists** and means something else. A "league" in the spec is a `competitions` row here. `competition_managers` already gives organisers shared access. The League plan should therefore use `competition_subscriptions` and `competition_members` / `competition_invites` rather than the spec's table names.
-- **Ask Swish has free and pro tiers in code** (5 an hour, 30 a week, 80 a month; pro is the coach/admin tier). The `ask_swish_questions` table was never created, so only the hourly limit is enforced, and only in memory. It must exist before Ask limits can be sold.
+- **Ask Swish has free and pro tiers in code** (then 5 an hour, 30 a week, 80 a month; pro is the coach/admin tier). The `ask_swish_questions` table was never created, so only the hourly limit is enforced, and only in memory. It must exist before Ask limits can be sold.
 - **`/payment` advertises old "Individual / All Access" plans.** It would become the Swish+ page on the web.
 - **Apple in-app purchase needs the paid Apple Developer account**, the same blocker as push. Swish+ on the web through Stripe can ship first. The app shows Swish+ unlocked for web buyers, and IAP is added when the account is ready.
 
@@ -92,7 +92,7 @@ Swish+ Pro includes Swish+ automatically (`plus` row with `source = 'coach_bundl
 - **Swish+ Pro includes Swish+:** every write to `coach_access` also writes a `coach` row and a `plus` row (source `coach_bundle`) with the same end date. They end together. Admins and hand-set coaches count as having both.
 - **Stripe:** `/api/billing/plan` (what you have, with your prices), `/api/billing/plus/checkout`, and the billing portal for Swish+ customers. The webhook handles Swish+ events first, then coach events. The daily cron also re-checks Swish+ renewals that look missed. `scripts/stripe-setup.ts` creates the Swish+ product, the `plus_monthly` / `plus_annual` prices and the `swish_plus_founding_20` coupon. They exist in test mode as of 2026-11-05.
 - **Founding price:** `SWISH_PLUS_LAUNCH_AT` (an ISO date) is the cut-off. While it is unset, every account counts as made before launch, so set it on launch day.
-- **Ask limits:** free stays at 80 a month (5 an hour, 30 a week), as in the code before Swish+; Swish+ 300 a month (30 an hour), Swish+ Pro 5,000. Pro also gets the stronger model. `ask_swish_questions` exists since 2026-11-05, so all three windows are counted.
+- **Ask limits:** Free is 1 a day and Swish+ 10 a day and Coach 20 a day (midnight to midnight, UK time), set 2026-12-12 to stop Free running at a loss, and to be reviewed against real use after release. Set in `server/askSwish/limits.ts`. A question that fails on our side is not counted. Logged answers average about 2p each on the everyday model and 5p to 6p on the Coach model. Coach also gets the stronger model. `ask_swish_questions` exists since 2026-11-05, so all three windows are counted.
 - **Pages:** `/plus` (both tiers side by side with one Annual / Monthly switch, Swish+ checkout, a Free / Swish+ / Pro table, status), `/coach-access` (Swish+ Pro: pick a team, monthly or annual), and a "Your plan" line in the account centre.
 - **Gates:** `PlusGate` (blurred preview, lock and a Get Swish+ link) and `usePlusAccess()` wrap the new features only. Nothing on the site today is gated. The first version gated profiles, game On/Off, comparison and the landscape, and that was removed on 2026-11-05. The server checks too: Swish+ routes answer 404 before launch (admins excepted), 402 to non-members after, and `Cache-Control: private, no-store`.
 - **Every lineup + On/off:** `GET /api/league/:slug/lineups/explore?team_name&size=1|2|3|5&minMinutes` (`server/lineupCombos.ts`, `server/lineupsService.ts`), shown as "Every lineup" under the free panel on the team page's Lineups tab (`LineupExplorer.tsx`). Same trusted games as the free panel (lineup tracking matches the box score). A pair or three is every minute they shared, whoever else was on. On/off: off is the team in the same games while the player sat, shown with 4+ minutes and 12+ possessions off.

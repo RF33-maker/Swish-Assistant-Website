@@ -25,9 +25,10 @@ const TEMPLATES: Record<string, string> = {
 export function PlayerPerformanceCardV1({ data, template: templateKey = "default" }: Props) {
   const { base: template, halloween } = parseCardTemplate(templateKey);
   if (isPerformanceStyle(template)) return <PerformanceStyleCard data={data} style={template} />;
-  if (template === "photo-overlay" || template === "photo-overlay-reel") {
-    const reel = template === "photo-overlay-reel";
-    const card = <PhotoOverlayPlayerPerformanceCardV1 data={data} reel={reel} halloween={halloween} />;
+  if (template.startsWith("photo-overlay")) {
+    const reel = template.endsWith("-reel");
+    const historic = template.startsWith("photo-overlay-historic");
+    const card = <PhotoOverlayPlayerPerformanceCardV1 data={data} reel={reel} historic={historic} halloween={halloween} />;
     if (!halloween) return card;
     // Same outer size as the card itself, so the capture still takes the card's first child.
     return (

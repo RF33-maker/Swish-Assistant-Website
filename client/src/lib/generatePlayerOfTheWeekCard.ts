@@ -174,7 +174,7 @@ export async function renderPlayerOfTheWeek(
   const opponent = cleanTeamLabel(award.opponent_name);
   if (opponent) {
     const text = `vs ${opponent}`;
-    const size = fitSize(ctx, text, right - SIDE - 220, 32, 20, 400);
+    const size = fitSize(ctx, text, right - SIDE - 220, 36, 24, 400);
     const cap = drawTextTop(ctx, text, SIDE, y, { size, alpha: 0.8 });
     if (award.game_result) {
       setFont(ctx, { size });
@@ -195,16 +195,16 @@ export async function renderPlayerOfTheWeek(
   headline.forEach(([label, value], i) => {
     const cx = SIDE + 48 + i * 130;
     drawTextTop(ctx, String(value ?? 0), cx, y, numOpts);
-    drawTextTop(ctx, label, cx, y + numCap + 12, { size: 26, alpha: 0.8, align: "center" });
+    drawTextTop(ctx, label, cx, y + numCap + 12, { size: 30, alpha: 0.88, align: "center" });
   });
 
   if (showGameScore) {
     const gsX = right - 130;
-    drawSpaced(ctx, "SWISH SCORE", gsX, y - 14, 2.5, { size: 22, weight: 500, alpha: 0.82, align: "center" });
+    drawSpaced(ctx, "SWISH SCORE", gsX, y - 18, 2.5, { size: 26, weight: 500, alpha: 0.88, align: "center" });
     drawTextTop(ctx, fmtGameScore(award.game_score), gsX, y + 30, { size: 110, weight: 700, color: theme.rank, align: "center" });
   }
 
-  y += numCap + 12 + capHeight(ctx, { size: 26 }) + 40;
+  y += numCap + 12 + capHeight(ctx, { size: 30 }) + 36;
   const splits: [string, string][] = [
     ["FG", splitStat(award.fgm, award.fga)],
     ["3PT", splitStat(award.tpm, award.tpa)],
@@ -212,11 +212,11 @@ export async function renderPlayerOfTheWeek(
   ];
   let sx = SIDE;
   splits.forEach(([label, value]) => {
-    drawTextTop(ctx, label, sx, y + 10, { size: 24, alpha: 0.7 });
-    setFont(ctx, { size: 24 });
+    drawTextTop(ctx, label, sx, y + 10, { size: 28, alpha: 0.8 });
+    setFont(ctx, { size: 28 });
     sx += ctx.measureText(label).width + 12;
-    drawTextTop(ctx, value, sx, y, { size: 38, weight: 500, alpha: 0.92 });
-    setFont(ctx, { size: 38, weight: 500 });
+    drawTextTop(ctx, value, sx, y, { size: 44, weight: 500, alpha: 0.95 });
+    setFont(ctx, { size: 44, weight: 500 });
     sx += ctx.measureText(value).width + 46;
   });
   ctx.restore();

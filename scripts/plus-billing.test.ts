@@ -142,6 +142,16 @@ test("admins and hand-set coaches have both without any rows", () => {
   assert.deepEqual([summarise([], null).plus, summarise([], null).coach], [false, false]);
 });
 
+test("a hand-made Swish+ grant (a tester) is marked granted; a purchase or a bundle isn't", async () => {
+  const { rows, store } = memory();
+  await store.upsert("t", "plus", "manual", {});
+  await store.upsert("c", "plus", "coach_bundle", {});
+  await store.upsert("old", "plus", "manual", { expires_at: "2020-01-01T00:00:00Z" });
+  assert.equal(summarise(rows.filter((r) => r.user_id === "t"), null).granted, true);
+  assert.equal(summarise(rows.filter((r) => r.user_id === "c"), null).granted, false);
+  assert.equal(summarise(rows.filter((r) => r.user_id === "old"), null).granted, false);
+});
+
 test("a person's own Swish+ is what they manage, ahead of a coach bundle", async () => {
   const { rows, store } = memory();
   await store.upsert("u1", "plus", "coach_bundle", { external_ref: "ca1", expires_at: "2027-05-31T00:00:00Z", plan: "season" });

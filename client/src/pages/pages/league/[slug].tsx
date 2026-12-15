@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useLocation, useParams } from "wouter";
 import { supabase, getSupabaseForLeague, getDataLeagueId } from "@/lib/supabase";
-import { fetchLeagueChildren, stopLabel } from "@/lib/leagueChildren";
+import { fetchLeagueChildren, stopLabel, childGroupLabeller, childrenSplitByGender } from "@/lib/leagueChildren";
 import { normalizeInstagramHandle } from "@/lib/instagram";
 import { fetchLeagueData } from "@/lib/leagueData";
 import type { League } from "@shared/schema";
@@ -15,7 +15,6 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import React from "react";
 import { GameSummaryRow } from "./GameSummaryRow";
 import GameResultsCarousel from "@/components/GameResultsCarousel";
-import GameDetailModal from "@/components/GameDetailModal";
 
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -40,6 +39,7 @@ import {
 } from "@/components/skeletons/LoadingSkeleton";
 import { PlayerComparison } from "@/components/PlayerComparison";
 import { TeamComparison } from "@/components/TeamComparison";
+import { TeamSpellsComparison } from "@/components/TeamSpellsComparison";
 import { LeagueLandscape, LeagueLandscapeTeaser } from "@/components/LeagueLandscape";
 import { useCompetitionCardBrand } from "@/hooks/useCompetitionCardBrand";
 import { TournamentBracket } from "@/components/TournamentBracket";
@@ -608,8 +608,6 @@ export default function LeaguePage() {
     const [aiSummary, setAiSummary] = useState<string | null>(null);
     const [prompt, setPrompt] = useState("");
     const [sortBy, setSortBy] = useState("points");
-    const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
-    const [isGameModalOpen, setIsGameModalOpen] = useState(false);
   const [isOwner, setIsOwner] = useState(false);
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -672,9 +670,9 @@ export default function LeaguePage() {
   }, [slug, navigate, previousSection]);
 
   // Player comparison, team comparison, or the league landscape; ?compare= opens one directly (a shared comparison link).
-  const [comparisonMode, setComparisonMode] = useState<'player' | 'team' | 'landscape'>(() => {
+  const [comparisonMode, setComparisonMode] = useState<'player' | 'team' | 'form' | 'landscape'>(() => {
     const mode = new URLSearchParams(window.location.search).get('compare');
-    return mode === 'team' || mode === 'landscape' ? mode : 'player';
+    return mode === 'team' || mode === 'form' || mode === 'landscape' ? mode : 'player';
   });
   // Who a comparison starts with when it is opened from a player's or a team's page.
   const [comparePreselect, setComparePreselect] = useState<{ playerSlug?: string | null; team?: string | null }>({});
@@ -882,12 +880,12 @@ export default function LeaguePage() {
   // Preferred sort order for gender labels so Men's always precedes Women's
   const GENDER_ORDER = ["Men's", "Women's", "Men", "Women", "Male", "Female", "Mixed"];
 
-  // Derive the display label for a child competition:
-  // 1. Use gender column if set, 2. fall back to age_group, 3. strip parent name from competition name
-  const getChildLabel = (c: typeof childCompetitions[0]) =>
-    (c as any).gender ||
-    c.age_group ||
-    (league?.name ? c.name.replace(league.name, '').trim() || c.name : c.name);
+  // Display label for a child competition: gender when the children differ by
+  // gender, otherwise the age group (see childGroupLabeller).
+  const getChildLabel = useMemo(
+    () => childGroupLabeller(childCompetitions, league?.name),
+    [childCompetitions, league?.name],
+  );
 
   const childLeagueMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -909,7 +907,7 @@ export default function LeaguePage() {
 
   // True when every child competition has a gender value set
   const isGenderLeague = useMemo(
-    () => childCompetitions.length > 0 && childCompetitions.every(c => !!(c as any).gender),
+    () => childrenSplitByGender(childCompetitions),
     [childCompetitions],
   );
 
@@ -2041,9 +2039,9 @@ export default function LeaguePage() {
           
           const childNameMap = new Map<string, string>();
           if (isParent) {
+            const labelFor = childGroupLabeller(fetchedChildCompetitions, data.name);
             fetchedChildCompetitions.forEach((c: any) => {
-              const label = c.gender || c.age_group || (data.name ? c.name.replace(data.name, '').trim() || c.name : c.name);
-              childNameMap.set(c.league_id, label);
+              childNameMap.set(c.league_id, labelFor(c));
             });
           }
 
@@ -2369,11 +2367,6 @@ export default function LeaguePage() {
       hasGamePage?: boolean;
     }) => {
       handleSelectGame(data.gameKey, activeSection);
-    };
-
-    const handleCloseGameModal = () => {
-      setIsGameModalOpen(false);
-      setSelectedGameId(null);
     };
 
     const handleLogoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -5669,6 +5662,7 @@ export default function LeaguePage() {
                   {([
                     { mode: 'player', label: 'Players', testId: 'button-player-comparison' },
                     { mode: 'team', label: 'Teams', testId: 'button-team-comparison' },
+                    { mode: 'form', label: 'Streaks & spells', testId: 'button-team-spells' },
                     { mode: 'landscape', label: 'League landscape', testId: 'button-league-landscape' },
                   ] as const).map((option) => (
                     <button
@@ -5714,6 +5708,14 @@ export default function LeaguePage() {
                     preselectSlug={comparePreselect.playerSlug}
                     leagueName={league?.name}
                     leagueLogoUrl={cardLogoUrl}
+                  />
+                ) : comparisonMode === 'form' ? (
+                  <TeamSpellsComparison
+                    leagueId={league?.league_id || ""}
+                    allTeams={teamStatsData}
+                    brandColor={brandColorHex}
+                    scopedLeagueIds={isParentLeague ? selectedAgeGroupLeagueIds : [getDataLeagueId(slug, league?.league_id || "")]}
+                    preselectTeam={comparePreselect.team}
                   />
                 ) : (
                   <TeamComparison 
@@ -7008,15 +7010,6 @@ export default function LeaguePage() {
             </>)}
           </aside>
         </main>
-
-        {/* Game Detail Modal */}
-        {selectedGameId && (
-          <GameDetailModal
-            gameId={selectedGameId}
-            isOpen={isGameModalOpen}
-            onClose={handleCloseGameModal}
-          />
-        )}
 
         </div>
       </div>

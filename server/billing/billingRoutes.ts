@@ -278,7 +278,7 @@ export function registerBillingRoutes(app: Express, depsOverride?: Partial<Billi
         configured = offers.length === Object.keys(PLUS_PLANS).length;
         prices = offers.map(({ priceId: _p, ...o }) => ({ ...o, yourAmount: founding && coupon ? o.foundingAmount : o.amount }));
       }
-      const { stripeCustomerId, ...plan } = summary ?? { plus: false, coach: false, proFor: null, plusSource: null, plan: null, expiresAt: null, cancelsAtPeriodEnd: false, founding: false, stripeCustomerId: null };
+      const { stripeCustomerId, ...plan } = summary ?? { plus: false, coach: false, proFor: null, plusSource: null, plan: null, expiresAt: null, cancelsAtPeriodEnd: false, founding: false, stripeCustomerId: null, granted: false };
       return res.json({
         signedIn: !!caller,
         ...plan,
@@ -484,6 +484,7 @@ export function registerBillingRoutes(app: Express, depsOverride?: Partial<Billi
     if (!(await adminOf(req, res))) return;
     const { data: row, error } = await supabaseAdmin.from("coach_access").select("*").eq("id", req.params.id).maybeSingle();
     if (error || !row) return res.status(404).json({ error: "Not found" });
+    if (!row.user_id) return res.status(409).json({ error: "This coach's account was deleted; the row is kept only as a payment record." });
     try {
       if (row.stripe_subscription_id && stripeConfigured()) {
         await getStripe().subscriptions.cancel(row.stripe_subscription_id).catch((e: any) => { if (e?.code !== "resource_missing") throw e; });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Award, BarChart3, CalendarClock, Circle, ClipboardList, Flag, Flame, Ghost, ImagePlus, Layers, Medal, ScatterChart, Shield, Star, Trophy, Users, type LucideIcon } from "lucide-react";
+import { Award, BarChart3, CalendarClock, Circle, ClipboardList, Flag, Flame, Ghost, ImagePlus, Layers, Clapperboard, Medal, TrendingUp, ScatterChart, Shield, Star, Trophy, Users, type LucideIcon } from "lucide-react";
 import AdminPageShell from "@/components/layout/AdminPageShell";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import TopPerformancesStudio from "@/components/social/TopPerformancesStudio";
@@ -10,15 +10,17 @@ import LineupsStudio from "@/components/social/LineupsStudio";
 import LandscapeStudio from "@/components/social/LandscapeStudio";
 import VennStudio from "@/components/social/VennStudio";
 import RankedBarsStudio from "@/components/social/RankedBarsStudio";
+import MvpRankingsStudio from "@/components/social/MvpRankingsStudio";
+import ReelStudio from "@/components/social/ReelStudio";
 import ScoresStudio from "@/components/social/ScoresStudio";
-import { FinalScoreStudio, MilestoneStudio, PreGameStudio } from "@/components/social/SituationStudios";
+import { DuoTrioStudio, FinalScoreStudio, MilestoneStudio, PreGameStudio } from "@/components/social/SituationStudios";
 import { PlayerPhotoUploader } from "@/components/social/PlayerPhotoUploader";
 import { PlayerIdentityManager } from "@/components/social/PlayerIdentityManager";
 import { FIELD, SELECT_MENU } from "@/components/social/studioUi";
 import { setSharedCardStyle, useCardStyle } from "@/components/social/CardStylePicker";
 import { isHalloweenSeason } from "@/lib/cardStyle";
 
-type SectionId = "performances" | "final-score" | "pre-game" | "milestone" | "d2-results" | "team-of-the-week" | "player-of-the-week" | "player-leaders" | "team-leaders" | "team-landscape" | "team-venn" | "ranked-bars" | "game-records" | "best-lineup" | "photos";
+type SectionId = "performances" | "duo-trio" | "final-score" | "pre-game" | "milestone" | "d2-results" | "team-of-the-week" | "player-of-the-week" | "player-leaders" | "mvp-rankings" | "team-leaders" | "team-landscape" | "team-venn" | "ranked-bars" | "reels" | "game-records" | "best-lineup" | "photos";
 
 type Group = "Game cards" | "Weekly awards" | "League leaders" | "Lineups" | "Tools";
 
@@ -34,6 +36,7 @@ const GROUPS: Group[] = ["Game cards", "Weekly awards", "League leaders", "Lineu
 
 const SECTIONS: Section[] = [
   { id: "performances", group: "Game cards", label: "Top performances", icon: Trophy },
+  { id: "duo-trio", group: "Game cards", label: "Duo / trio", icon: Users },
   { id: "final-score", group: "Game cards", label: "Final score", icon: Flag },
   { id: "pre-game", group: "Game cards", label: "Pre-game", icon: CalendarClock },
   { id: "milestone", group: "Game cards", label: "Milestone", icon: Award },
@@ -41,10 +44,12 @@ const SECTIONS: Section[] = [
   { id: "team-of-the-week", group: "Weekly awards", label: "Team of the Week", icon: Users },
   { id: "player-of-the-week", group: "Weekly awards", label: "Player of the Week", icon: Star },
   { id: "player-leaders", group: "League leaders", label: "Player leaders", icon: Medal },
+  { id: "mvp-rankings", group: "League leaders", label: "MVP rankings", icon: TrendingUp },
   { id: "team-leaders", group: "League leaders", label: "Team leaders", icon: Shield },
   { id: "team-landscape", group: "League leaders", label: "Team landscape", icon: ScatterChart },
   { id: "team-venn", group: "League leaders", label: "Team Venn", icon: Circle },
   { id: "ranked-bars", group: "League leaders", label: "Ranked bars", icon: BarChart3 },
+  { id: "reels", group: "League leaders", label: "Reels", icon: Clapperboard },
   { id: "game-records", group: "League leaders", label: "Single-game records", icon: Flame },
   { id: "best-lineup", group: "Lineups", label: "Best lineup", icon: Layers },
   { id: "photos", group: "Tools", label: "Player photos", icon: ImagePlus },
@@ -190,6 +195,11 @@ export default function SocialToolsPage() {
             <TopPerformancesStudio />
           </div>
         )}
+        {visited.has("duo-trio") && (
+          <div className={show("duo-trio")}>
+            <DuoTrioStudio />
+          </div>
+        )}
         {visited.has("final-score") && (
           <div className={show("final-score")}>
             <FinalScoreStudio />
@@ -225,6 +235,11 @@ export default function SocialToolsPage() {
             <LeadersStudio kind="player" />
           </div>
         )}
+        {visited.has("mvp-rankings") && (
+          <div className={show("mvp-rankings")}>
+            <MvpRankingsStudio />
+          </div>
+        )}
         {visited.has("team-leaders") && (
           <div className={show("team-leaders")}>
             <LeadersStudio kind="team" />
@@ -243,6 +258,11 @@ export default function SocialToolsPage() {
         {visited.has("ranked-bars") && (
           <div className={show("ranked-bars")}>
             <RankedBarsStudio />
+          </div>
+        )}
+        {visited.has("reels") && (
+          <div className={show("reels")}>
+            <ReelStudio />
           </div>
         )}
         {visited.has("game-records") && (
