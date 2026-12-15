@@ -88,6 +88,13 @@ export default function HomeDock({ onAsk, conversation = false, onSearch }: { on
     return () => document.removeEventListener("pointerdown", away, true);
   }, [conversation, focused]);
 
+  // On Home, Ask is only on while its screen is open: once that closes (the
+  // X, or the keyboard put away with nothing typed) the bar is Search again,
+  // and the AI note goes with it.
+  useEffect(() => {
+    if (!conversation && !active && mode === "ask") setMode("search");
+  }, [conversation, active, mode]);
+
   const close = () => {
     setQuery("");
     setFocused(false);
@@ -217,7 +224,7 @@ export default function HomeDock({ onAsk, conversation = false, onSearch }: { on
 
       <div data-story-search className={`home-dock fixed inset-x-0 z-[48] px-4${active ? " is-active" : ""}`}>
         {/* Always centred just above the bar while it's set to Ask. */}
-        {asking && (
+        {asking && (active || conversation) && (
           <p className="home-dock-note pointer-events-none absolute inset-x-4 bottom-full mb-2 text-center text-[11px] leading-tight text-[color:var(--ch-muted)]">
             Answers are AI-generated and may include inaccuracies.{allowance && <span className="tabular-nums"> · {allowance}</span>}
           </p>

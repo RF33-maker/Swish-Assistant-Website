@@ -1681,7 +1681,9 @@ html.home-docked .home-following::before { display: none; }
    height from keyboardWillShow (nativeApp.ts), which stay right before and
    after the page shrinks, so it rides up with the keyboard. */
 html.native-app {
-  --dock-top: calc(100dvh - var(--app-tab-bar-height) + 2px - 56px);
+  /* --app-tab-bar-height includes 10px above the tabs: the bar takes 7 of
+     them, leaving a 3px seam so the bar and tabs read as one unit. */
+  --dock-top: calc(100dvh - var(--app-tab-bar-height) + 7px - 56px);
 }
 html.native-app.keyboard-open {
   --dock-top: calc(var(--kb-screen-h, 100dvh) - var(--kb-h, 0px) - 10px - 56px);
