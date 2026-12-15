@@ -412,7 +412,7 @@ function Turn({ turn, big, onPick, busy }: { turn: AskTurn; big: boolean; onPick
             <div className="rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3 text-sm">
               <p className="text-slate-800 dark:text-neutral-100">{turn.error.message}</p>
               {quota?.tier === "free" && (
-                <a href="/coach-access" className="mt-2.5 inline-block rounded-full bg-orange-500 px-4 py-1.5 text-xs font-semibold text-white hover:bg-orange-600">See coach plans</a>
+                <a href="/plus" className="mt-2.5 inline-block rounded-full bg-orange-500 px-4 py-1.5 text-xs font-semibold text-white hover:bg-orange-600">See Swish+</a>
               )}
             </div>
           ) : turn.error && (

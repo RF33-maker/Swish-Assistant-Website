@@ -1,10 +1,10 @@
 import type Stripe from "stripe";
-import { accessStatusFromSubscription, isPlanKey, seasonPassEnd } from "./plans";
+import { PRO_NAME, accessStatusFromSubscription, isPlanKey } from "./plans";
 import type { AccessRow, BillingStore } from "./store";
 import type { CoachRoles } from "./roles";
 
 /**
- * What each Stripe event means for a coach's access.
+ * What each Stripe event means for a coach's Swish+ Pro access.
  *
  * The webhook is the only thing that grants or removes access, never the
  * browser coming back from checkout, so a coach cannot reach the Coaches Hub by
@@ -12,11 +12,15 @@ import type { CoachRoles } from "./roles";
  * email) so the whole flow can be exercised in tests without Stripe or a
  * database.
  *
- *   checkout.session.completed   paid: record the plan, switch the coach role on, tell the admin
- *   invoice.paid                 a monthly renewal: push the end date out
+ *   checkout.session.completed   paid: record the plan, switch the coach role on, stop any
+ *                                Swish+ of their own from renewing (Pro includes it), tell the admin
+ *   invoice.paid                 a renewal, monthly or annual: push the end date out
  *   invoice.payment_failed       mark past due; access continues while Stripe retries the card
  *   customer.subscription.*      cancel-at-period-end, status changes, and the end of a subscription
- *   charge.refunded              a fully refunded season pass ends access
+ *
+ * Both plans are subscriptions, so a refund on its own changes nothing here:
+ * cancelling the subscription in Stripe (which a refund there should go with)
+ * is what ends access.
  */
 
 /** The parts of a Stripe subscription this code reads; the real object has them all. */
@@ -36,6 +40,12 @@ export interface BillingDeps {
   roles: CoachRoles;
   retrieveSubscription(id: string): Promise<SubscriptionLike>;
   notify(subject: string, text: string): Promise<void>;
+  /**
+   * Pro includes Swish+, so a Swish+ subscription the person already pays for
+   * is set to stop at the end of its paid period. Answers what it did, for the
+   * admin email, or null when there was nothing to stop.
+   */
+  endPlusRenewal?(userId: string): Promise<string | null>;
   now?: () => Date;
 }
 
@@ -64,15 +74,9 @@ export async function handleStripeEvent(event: Stripe.Event, deps: BillingDeps):
       const team = await store.team(teamId);
       if (!team) throw new Error(`team ${teamId} not found for checkout ${s.id}`);
 
-      let accessUntil: Date | null;
-      let subscriptionId: string | null = null;
-      if (plan === "monthly") {
-        subscriptionId = idOf(s.subscription as any);
-        if (!subscriptionId) throw new Error(`subscription missing on checkout ${s.id}`);
-        accessUntil = subscriptionPeriodEnd(await deps.retrieveSubscription(subscriptionId));
-      } else {
-        accessUntil = seasonPassEnd(new Date(s.created * 1000));
-      }
+      const subscriptionId = idOf(s.subscription as any);
+      if (!subscriptionId) throw new Error(`subscription missing on checkout ${s.id}`);
+      const accessUntil = subscriptionPeriodEnd(await deps.retrieveSubscription(subscriptionId));
 
       const previous = await store.find("user_id", userId);
       const row = await store.upsert({
@@ -93,11 +97,15 @@ export async function handleStripeEvent(event: Stripe.Event, deps: BillingDeps):
         stripe_payment_intent_id: idOf(s.payment_intent as any),
       });
       const granted = await roles.grant(userId, team.team_id);
+      // Access is already granted, so a hiccup here is reported, not retried (a retry would grant and email twice).
+      const plusNote = deps.endPlusRenewal
+        ? await deps.endPlusRenewal(userId).catch((err: any) => `Could not stop their own Swish+ from renewing (${err?.message ?? err}): do it in Stripe.`)
+        : null;
       await deps.notify(
-        `New coach: ${team.name} (${plan === "monthly" ? "monthly" : "season pass"})`,
-        `${row.email || userId} now has coach access to ${team.name}.\nPlan: ${plan}. Access until ${accessUntil?.toISOString().slice(0, 10) ?? "cancelled"}.\n` +
-          `${event.livemode ? "" : "TEST MODE payment.\n"}${granted.reason ? `Role unchanged: ${granted.reason}.\n` : ""}` +
-          `If this person doesn't coach ${team.name}, revoke them (and refund in Stripe) from the admin coach access page.`,
+        `New ${PRO_NAME} coach: ${team.name} (${plan})`,
+        `${row.email || userId} now has ${PRO_NAME} for ${team.name}.\nPlan: ${plan}. Access until ${accessUntil?.toISOString().slice(0, 10) ?? "cancelled"}.\n` +
+          `${event.livemode ? "" : "TEST MODE payment.\n"}${granted.reason ? `Role unchanged: ${granted.reason}.\n` : ""}${plusNote ? `${plusNote}\n` : ""}` +
+          `If this person doesn't coach ${team.name}, revoke them from the admin coach access page (and refund in Stripe).`,
       );
       return `granted ${plan} to ${userId} for ${team.name}`;
     }
@@ -149,27 +157,16 @@ export async function handleStripeEvent(event: Stripe.Event, deps: BillingDeps):
       return `updated ${row.user_id} (${status}${sub.cancel_at_period_end ? ", cancels at period end" : ""})`;
     }
 
-    case "charge.refunded": {
-      const ch = event.data.object as Stripe.Charge;
-      const pi = idOf(ch.payment_intent as any);
-      if (!pi || !ch.refunded) return "ignored: not a full refund";
-      const row = await store.find("stripe_payment_intent_id", pi);
-      if (!row || row.plan !== "season") return "ignored: no season pass for this charge";
-      await store.update(row.user_id, { status: "refunded", access_until: now.toISOString() });
-      await roles.revoke(row.user_id, row.team_id);
-      return `refunded ${row.user_id}`;
-    }
-
     default:
       return `ignored: ${event.type}`;
   }
 }
 
 /**
- * Daily housekeeping: end season passes that have run out, and re-check monthly
- * subscriptions whose end date has passed without a renewal event (a missed
- * webhook must not leave someone with free access, or take it from someone
- * who paid).
+ * Daily housekeeping: re-check subscriptions whose end date has passed without
+ * a renewal event (a missed webhook must not leave someone with free access,
+ * or take it from someone who paid), and end any row with no subscription
+ * behind it once its date has passed.
  */
 export async function expireAccess(deps: BillingDeps): Promise<{ expired: number; resynced: number }> {
   const now = deps.now?.() ?? new Date();
@@ -178,13 +175,13 @@ export async function expireAccess(deps: BillingDeps): Promise<{ expired: number
   for (const row of await deps.store.listOpen() as AccessRow[]) {
     if (!row.access_until) continue;
     const until = new Date(row.access_until).getTime();
-    if (row.plan === "season") {
+    if (!row.stripe_subscription_id) {
       if (until < now.getTime()) {
         await deps.store.update(row.user_id, { status: "expired" });
         await deps.roles.revoke(row.user_id, row.team_id);
         expired++;
       }
-    } else if (until + grace < now.getTime() && row.stripe_subscription_id) {
+    } else if (until + grace < now.getTime()) {
       const sub = await deps.retrieveSubscription(row.stripe_subscription_id);
       const status = accessStatusFromSubscription(sub.status);
       const end = subscriptionPeriodEnd(sub);

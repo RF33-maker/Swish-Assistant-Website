@@ -1,36 +1,24 @@
 /**
- * Coach plans, and when a season pass runs out.
+ * Swish+ Pro plans: one team's Coaches Hub and scouting, with Swish+ included.
+ * People see "Swish+ Pro"; inside, the billing record keeps its first name
+ * (the coach_access table, the "coach" entitlement and the coach role).
  *
- * The prices themselves live in Stripe, found by lookup key, so changing the
- * price is a change in Stripe and not in code. scripts/stripe-setup.ts creates
- * them (in test mode first).
+ * Both plans are subscriptions. The prices live in Stripe, found by lookup
+ * key, so changing a price is a change in Stripe and not in code.
+ * scripts/stripe-setup.ts creates them (in test mode first).
  */
 
-export type PlanKey = "monthly" | "season";
+export const PRO_NAME = "Swish+ Pro";
 
-export const PLANS: Record<PlanKey, { lookupKey: string; mode: "subscription" | "payment"; label: string }> = {
-  monthly: { lookupKey: "coach_monthly", mode: "subscription", label: "Monthly" },
-  season: { lookupKey: "coach_season", mode: "payment", label: "Season pass" },
+export type PlanKey = "monthly" | "annual";
+
+export const PLANS: Record<PlanKey, { lookupKey: string; interval: "month" | "year"; label: string }> = {
+  monthly: { lookupKey: "pro_monthly", interval: "month", label: "Monthly" },
+  annual: { lookupKey: "pro_annual", interval: "year", label: "Annual" },
 };
 
 export function isPlanKey(value: unknown): value is PlanKey {
-  return value === "monthly" || value === "season";
-}
-
-/** A season runs 1 September to 31 May. */
-const SEASON_END_MONTH = 4; // May (0 = January)
-const SEASON_END_DAY = 31;
-/** A pass bought with less than this left covers the next season as well, so no one pays full price for a few days. */
-const MIN_DAYS_LEFT = 56;
-
-/** The last moment of the season a pass bought `now` runs to: 31 May, or next 31 May when this one is too close. */
-export function seasonPassEnd(now: Date = new Date()): Date {
-  const thisYear = now.getUTCFullYear();
-  const endOf = (year: number) => new Date(Date.UTC(year, SEASON_END_MONTH, SEASON_END_DAY, 23, 59, 59));
-  let end = endOf(thisYear);
-  const daysLeft = (end.getTime() - now.getTime()) / 86_400_000;
-  if (daysLeft < MIN_DAYS_LEFT) end = endOf(thisYear + 1);
-  return end;
+  return value === "monthly" || value === "annual";
 }
 
 /** What a Stripe subscription's status means for access. "pending" leaves things as they are. */

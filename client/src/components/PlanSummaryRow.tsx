@@ -2,13 +2,13 @@ import { Link } from "wouter";
 import { BadgeCheck } from "lucide-react";
 import { isNativeShell, useMyPlan } from "@/lib/plus";
 
-/** The account centre's "Your plan" line: Free, Swish+, or Swish+ included with Coach. */
+/** The account centre's "Your plan" line: Free, Swish+, or Swish+ Pro. */
 export function PlanSummaryRow() {
   const plan = useMyPlan();
   const p = plan.data;
   if (plan.isLoading || !p) return null;
   const native = isNativeShell();
-  const label = p.coach ? "Coach, with Swish+ included" : p.plus ? "Swish+" : "Free";
+  const label = p.coach ? "Swish+ Pro" : p.plus ? "Swish+" : "Free";
   const detail = p.plus && p.expiresAt && p.plusSource !== "role"
     ? `${p.cancelsAtPeriodEnd ? "Ends" : "Renews"} ${new Date(p.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}${p.founding ? " · founding price" : ""}`
     : null;
@@ -23,7 +23,11 @@ export function PlanSummaryRow() {
           <span className="font-semibold text-[color:var(--ch-text)]">{label}</span>
           {detail && <span className="text-[color:var(--ch-muted)]"> · {detail}</span>}
         </p>
-        {!native && (
+        {p.proFor === "player" ? (
+          <Link href="/prep" className="text-sm font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-2">
+            Your next game
+          </Link>
+        ) : !native && (
           <Link href={p.coach ? "/coaches-hub" : "/plus"} className="text-sm font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-2">
             {p.coach ? "Coaches Hub" : p.plus ? "Manage" : "See Swish+"}
           </Link>

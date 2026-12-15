@@ -7,6 +7,8 @@
     { "path": "/api/cron/national-cup", "schedule": "30 22 * * *" },
     { "path": "/api/cron/weekend-reports", "schedule": "0 7 * * 1,4" },
     { "path": "/api/cron/coach-access", "schedule": "0 3 * * *" },
+    { "path": "/api/cron/prep-reports", "schedule": "0 8,9 * * 3" },
+    { "path": "/api/cron/player-scouts", "schedule": "0 8,9,17 * * *" },
     { "path": "/api/cron/push-alerts", "schedule": "* * * * *" },
     { "path": "/api/cron/pickem-reminder", "schedule": "0 8 * * 1" },
     { "path": "/api/cron/pickem-reminder", "schedule": "0 9 * * 1" },

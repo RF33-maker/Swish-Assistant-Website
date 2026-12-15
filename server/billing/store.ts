@@ -1,14 +1,14 @@
 import { supabaseAdmin } from "../supabaseServiceClient";
 import { syncCoachBundle } from "./entitlements";
 
-/** One row of public.coach_access: a coach's paid access to one team. */
+/** One row of public.coach_access: a coach's paid Swish+ Pro access to one team. */
 export interface AccessRow {
   id: string;
   user_id: string;
   team_id: string;
   team_name: string;
   email: string | null;
-  plan: "monthly" | "season";
+  plan: "monthly" | "annual";
   status: "active" | "past_due" | "canceled" | "expired" | "refunded";
   access_until: string | null;
   cancel_at_period_end: boolean;

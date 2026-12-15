@@ -172,7 +172,7 @@ export default function AudienceSection() {
                 Request your page <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/coach-access" className="ch-btn ch-btn-ghost h-10 px-4">
-                Coaches: get team access
+                Coaches: get Swish+ Pro
               </Link>
             </div>
           </div>

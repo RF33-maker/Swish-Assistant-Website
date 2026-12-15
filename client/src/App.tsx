@@ -65,6 +65,11 @@ const PaymentPage = lazyWithReload(() => import("@/pages/payment"));
 const ContactSalesPage = lazyWithReload(() => import("@/pages/contact-sales"));
 const CoachAccessPage = lazyWithReload(() => import("@/pages/coach-access"));
 const PlusPage = lazyWithReload(() => import("@/pages/plus"));
+const ProPlayerPage = lazyWithReload(() => import("@/pages/pro-player"));
+const PrepPage = lazyWithReload(() => import("@/pages/prep"));
+const PlayerScoutPage = lazyWithReload(() => import("@/pages/player-scout"));
+const InboxPage = lazyWithReload(() => import("@/pages/inbox"));
+const InboxItemPage = lazyWithReload(() => import("@/pages/inbox").then((m) => ({ default: m.InboxItemPage })));
 const CoachAccessSuccessPage = lazyWithReload(() => import("@/pages/coach-access-success"));
 const CoachAccessAdminPage = lazyWithReload(() => import("@/pages/admin/coach-access"));
 const GameTimesAdminPage = lazyWithReload(() => import("@/pages/admin/game-times"));
@@ -169,6 +174,11 @@ function Router() {
       <Route path="/contact-sales" component={ContactSalesPage} />
       <Route path="/coach-access" component={CoachAccessPage} />
       <Route path="/plus" component={PlusPage} />
+      <Route path="/plus/pro-player" component={ProPlayerPage} />
+      <Route path="/prep" component={PrepPage} />
+      <Route path="/scout" component={PlayerScoutPage} />
+      <Route path="/inbox" component={InboxPage} />
+      <Route path="/inbox/:id" component={InboxItemPage} />
       <Route path="/game/:gameKey" component={GamePage} />
       <Route path="/scores" component={ScoresPage} />
       <Route path="/ask" component={AskSwishPage} />

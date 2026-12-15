@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
-import { Home, Radio, Newspaper, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, Mail, Moon, Sun, Camera } from "lucide-react"
+import { Home, Radio, Newspaper, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, Mail, Moon, Sun, Camera, Inbox } from "lucide-react"
 import { SheetClose } from "@/components/ui/sheet"
 import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { ThemeToggle } from "@/components/ThemeToggle"
@@ -12,6 +12,7 @@ import { useNavLeagues } from "@/lib/navLeagues"
 import { claimEntry, useMyClaim, usePendingClaimCount } from "@/lib/playerClaims"
 import { compactLogoUrl } from "@/lib/compactLogo"
 import { LiveDot } from "@/components/ui/live-dot"
+import { useInbox } from "@/lib/inbox"
 
 /**
  * The site's navigation list, rendered in two places from one source:
@@ -79,6 +80,8 @@ export default function SiteNav({
   const { data: myClaim } = useMyClaim(user?.id)
   const profileEntry = claimEntry(myClaim)
   const { data: pendingClaims = 0 } = usePendingClaimCount(!!user && isAdmin)
+  const { data: inbox } = useInbox()
+  const unread = inbox?.unread ?? 0
   const { open: openAskSwish, isOpen: askSwishOpen } = useAskSwish()
   const liveCount = scores?.live.length ?? 0
 
@@ -196,6 +199,23 @@ export default function SiteNav({
           {/* These were buttons in the league page's own header; that header
               is replaced by this shared one, so they live here now — and are
               reachable from every page, not just league pages. */}
+          {internalLink("/inbox", location.startsWith("/inbox"), row(
+            <Inbox className="h-4 w-4" aria-hidden="true" />,
+            "Inbox",
+            unread > 0
+              ? {
+                  extra: (
+                    <span
+                      className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-orange-500 px-1.5 text-[11px] font-semibold leading-5 text-white"
+                      aria-label={`${unread} unread`}
+                    >
+                      {unread}
+                    </span>
+                  ),
+                  dot: <span className="h-full w-full rounded-full bg-orange-500" />,
+                }
+              : {},
+          ), "inbox")}
           {internalLink("/dashboard", location.startsWith("/dashboard"), row(<LayoutDashboard className="h-4 w-4" aria-hidden="true" />, "Dashboard"), "dashboard")}
           {/* Claim → pending → owned: one entry that follows the player's claim. */}
           {internalLink(

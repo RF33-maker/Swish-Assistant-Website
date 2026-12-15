@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
-import { BadgeCheck, CalendarRange, Check, FileText, Lock, Plus, Search, ShieldCheck, Sparkles, Users, X } from "lucide-react";
+import { BadgeCheck, Check, FileText, Lock, Plus, Search, ShieldCheck, Sparkles, Users, X } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchBillingConfig, fetchMyAccess, formatMoney, startCheckout, type PlanOffer } from "@/lib/billingApi";
+import { useMyPlan } from "@/lib/plus";
 
 /**
- * /coach-access: a coach picks their team and a plan, signs in (or makes a free
- * account), and pays on Stripe's own checkout page. Payment turns the coach role
- * on through the Stripe webhook (server/billing), so this page never grants
- * anything itself.
+ * /coach-access: Swish+ Pro for coaches. A coach picks their team and monthly
+ * or annual, signs in (or makes a free account), and pays on Stripe's own
+ * checkout page. Payment turns the coach role on through the Stripe webhook
+ * (server/billing), so this page never grants anything itself.
  */
 
 interface TeamChoice { team_id: string; name: string; competition: string; season: string | null }
@@ -63,7 +64,7 @@ function PlanCard({ offer, selected, onSelect, badge, note }: { offer: PlanOffer
       </div>
       <div className="mt-2 flex items-baseline gap-1.5">
         <span className="ch-display text-[2.4rem] font-bold leading-none tabular-nums text-[color:var(--ch-text)]">{formatMoney(offer.amount, offer.currency)}</span>
-        <span className="text-sm text-[color:var(--ch-muted)]">{offer.interval === "month" ? "a month" : "once"}</span>
+        <span className="text-sm text-[color:var(--ch-muted)]">{offer.interval === "month" ? "a month" : "a year"}</span>
       </div>
       <p className="mt-2 text-[13px] text-[color:var(--ch-text-2)]">{note}</p>
     </button>
@@ -73,7 +74,7 @@ function PlanCard({ offer, selected, onSelect, badge, note }: { offer: PlanOffer
 export default function CoachAccessPage() {
   const { user, isLoading: authLoading } = useAuth();
   const params = new URLSearchParams(window.location.search);
-  const [plan, setPlan] = useState<"monthly" | "season">(params.get("plan") === "monthly" ? "monthly" : "season");
+  const [plan, setPlan] = useState<"monthly" | "annual">(params.get("plan") === "monthly" ? "monthly" : "annual");
   const [search, setSearch] = useState("");
   const [team, setTeam] = useState<TeamChoice | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,6 +82,9 @@ export default function CoachAccessPage() {
 
   const config = useQuery({ queryKey: ["billing-config"], queryFn: fetchBillingConfig, staleTime: 5 * 60_000 });
   const mine = useQuery({ queryKey: ["billing-mine", user?.id], queryFn: fetchMyAccess, enabled: !!user, staleTime: 30_000 });
+  // Someone paying for Swish+ themselves: Pro includes it, so that subscription stops renewing (handlers.ts).
+  const myPlan = useMyPlan(!!user);
+  const ownPlus = myPlan.data?.plusSource === "stripe";
   const results = useTeamSearch(search);
 
   // A team picked before signing in (or before a cancelled payment) comes back in the address.
@@ -98,13 +102,10 @@ export default function CoachAccessPage() {
 
   const offers = config.data?.plans ?? [];
   const monthly = offers.find((o) => o.key === "monthly");
-  const season = offers.find((o) => o.key === "season");
-  const selected = plan === "monthly" ? monthly : season;
-  const seasonEnd = config.data?.seasonEnds ? new Date(config.data.seasonEnds) : null;
-
-  // What the season pass saves against paying monthly until the season ends.
-  const monthsLeft = useMemo(() => (seasonEnd ? Math.max(1, Math.round((seasonEnd.getTime() - Date.now()) / (30.44 * 86_400_000))) : 0), [seasonEnd]);
-  const saving = monthly && season && monthsLeft ? monthly.amount * monthsLeft - season.amount : 0;
+  const annual = offers.find((o) => o.key === "annual");
+  const selected = plan === "monthly" ? monthly : annual;
+  // What a year costs against twelve months.
+  const saving = monthly && annual ? Math.round((1 - annual.amount / (monthly.amount * 12)) * 100) : 0;
 
   const returnTo = `/coach-access?plan=${plan}${team ? `&team=${team.team_id}` : ""}`;
   const live = mine.data?.access?.live;
@@ -124,16 +125,16 @@ export default function CoachAccessPage() {
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <Helmet>
-        <title>Coach access | Swish Assistant</title>
-        <meta name="description" content="Give your team the Coaches Hub and an AI scouting report on every opponent. Monthly or a full season." />
+        <title>Swish+ Pro for coaches | Swish Assistant</title>
+        <meta name="description" content="Swish+ Pro gives your team the Coaches Hub and an AI scouting report on every opponent, with Swish+ included. Monthly or annual." />
       </Helmet>
       <SiteHeader />
 
       <main className="max-w-3xl mx-auto px-4 md:px-6 pt-8 md:pt-14 pb-20">
         <div className="ch-rise text-center">
-          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">For coaches</div>
+          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">Swish+ Pro · For coaches</div>
           <h1 className="mt-1.5 ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2.4rem] md:text-[3.4rem] text-[color:var(--ch-text)]">Know every opponent before tip-off</h1>
-          <p className="mt-3 text-[15px] text-[color:var(--ch-text-2)] max-w-xl mx-auto">Your team's own page and an AI scouting report for every game, in your club's colours. Set up in about two minutes.</p>
+          <p className="mt-3 text-[15px] text-[color:var(--ch-text-2)] max-w-xl mx-auto">Your team's own Coaches Hub and an AI scouting report for every game, in your club's colours, with everything in Swish+ included. Set up in about two minutes.</p>
         </div>
 
         {config.data?.testMode && (
@@ -156,14 +157,14 @@ export default function CoachAccessPage() {
         ) : !config.data?.configured ? (
           <div className="ch-card mt-8 p-6 text-center">
             <Lock className="mx-auto h-6 w-6 text-[color:var(--ch-muted)]" />
-            <p className="mt-2 font-semibold text-[color:var(--ch-text)]">Coach access opens soon</p>
+            <p className="mt-2 font-semibold text-[color:var(--ch-text)]">Swish+ Pro opens soon</p>
             <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">We are finishing payments. Get in touch and we will set your team up.</p>
             <Link href="/contact-sales?topic=coach" className="ch-btn ch-btn-primary h-10 px-5 mt-4 inline-flex">Talk to us</Link>
           </div>
         ) : live ? (
           <div className="ch-card mt-8 p-6 text-center" data-testid="already-subscribed">
             <BadgeCheck className="mx-auto h-7 w-7 text-[color:var(--ch-win)]" />
-            <p className="mt-2 font-semibold text-[color:var(--ch-text)]">You already have coach access to {mine.data?.access?.teamName}</p>
+            <p className="mt-2 font-semibold text-[color:var(--ch-text)]">You already have Swish+ Pro for {mine.data?.access?.teamName}</p>
             <Link href="/coaches-hub" className="ch-btn ch-btn-primary h-10 px-5 mt-4 inline-flex">Open your Coaches Hub</Link>
           </div>
         ) : (
@@ -171,11 +172,11 @@ export default function CoachAccessPage() {
             <div>
               <h2 className="text-sm font-semibold text-[color:var(--ch-text)] mb-3"><span className="text-[color:var(--ch-accent)] mr-1.5">1</span> Choose a plan</h2>
               <div role="radiogroup" aria-label="Plan" className="grid sm:grid-cols-2 gap-3.5">
-                {season && (
+                {annual && (
                   <PlanCard
-                    offer={season} selected={plan === "season"} onSelect={() => setPlan("season")}
-                    badge={saving > 0 ? `Save ${formatMoney(saving, season.currency)}` : undefined}
-                    note={`One payment. Covers you until ${seasonEnd ? seasonEnd.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "the end of the season"}.`}
+                    offer={annual} selected={plan === "annual"} onSelect={() => setPlan("annual")}
+                    badge={saving > 0 ? `Save ${saving}%` : undefined}
+                    note={`That's ${formatMoney(Math.round(annual.amount / 12), annual.currency)} a month, billed once a year. Cancel any time and keep access to the end of the year.`}
                   />
                 )}
                 {monthly && <PlanCard offer={monthly} selected={plan === "monthly"} onSelect={() => setPlan("monthly")} note="Renews every month. Cancel any time and keep access to the end of the month." />}
@@ -236,16 +237,21 @@ export default function CoachAccessPage() {
                     className="ch-btn ch-btn-primary w-full h-12 justify-center text-[15px] disabled:opacity-50"
                   >
                     <Lock className="h-4 w-4" />
-                    {busy ? "Taking you to checkout…" : !team ? "Choose your team to continue" : `Continue to payment: ${selected ? formatMoney(selected.amount, selected.currency) : ""}${plan === "monthly" ? " a month" : ""}`}
+                    {busy ? "Taking you to checkout…" : !team ? "Choose your team to continue" : `Continue to payment: ${selected ? formatMoney(selected.amount, selected.currency) : ""}${plan === "monthly" ? " a month" : " a year"}`}
                   </button>
                   {error && <p className="text-sm text-[color:var(--ch-loss)]" role="alert" data-testid="checkout-error">{error}</p>}
+                  {ownPlus && (
+                    <p className="text-[13px] text-[color:var(--ch-text-2)]" data-testid="own-plus-note">
+                      You pay for Swish+ already. Pro includes it, so your Swish+ stops renewing when Pro starts. You keep it until the time you've paid for runs out.
+                    </p>
+                  )}
                   <p className="flex items-center justify-center gap-1.5 text-xs text-[color:var(--ch-muted)]"><ShieldCheck className="h-3.5 w-3.5" /> Card details go straight to our payment provider. We never see or store them.</p>
                 </div>
               )}
               {params.get("cancelled") && <p className="mt-3 text-sm text-[color:var(--ch-text-2)]">Payment cancelled. Nothing was charged. You can pick up where you left off.</p>}
             </div>
 
-            <p className="flex items-start gap-2 text-xs text-[color:var(--ch-muted)]"><CalendarRange className="h-4 w-4 shrink-0 mt-px" /> Season runs September to May. Questions, or coaching more than one team? <Link href="/contact-sales?topic=coach" className="underline">Talk to us</Link>.</p>
+            <p className="text-xs text-[color:var(--ch-muted)]">Questions, coaching more than one team, or buying for a whole club? <Link href="/contact-sales?topic=coach" className="underline">Talk to us</Link>.</p>
           </section>
         )}
       </main>

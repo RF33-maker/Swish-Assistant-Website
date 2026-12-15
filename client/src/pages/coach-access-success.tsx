@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { fetchMyAccess, type MyAccess } from "@/lib/billingApi";
 
 /**
- * Where Stripe sends a coach after paying. Access is switched on by the Stripe
+ * Where Stripe sends a coach after paying for Swish+ Pro. Access is switched on by the Stripe
  * webhook, which can land a moment after the redirect, so this page waits for
  * it, refreshes the sign-in so the new coach role is in it, and then opens the
  * Coaches Hub. Visiting it without paying changes nothing.
@@ -51,7 +51,7 @@ export default function CoachAccessSuccessPage() {
             <span className="mx-auto mb-4 h-14 w-14 rounded-2xl flex items-center justify-center bg-[color:var(--ch-accent-soft)] text-[color:var(--ch-win)]"><BadgeCheck className="h-8 w-8" /></span>
             <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2.4rem] md:text-[3rem] text-[color:var(--ch-text)]">You're in</h1>
             <p className="mt-3 text-[15px] text-[color:var(--ch-text-2)]">
-              {access.teamName} now has its Coaches Hub and AI scouting reports{until ? `, ${access.plan === "season" ? "until" : "renewing around"} ${until}` : ""}. A receipt is on its way from Stripe.
+              Swish+ Pro is on: {access.teamName} now has its Coaches Hub and AI scouting reports, and you have everything in Swish+{until ? `. It renews around ${until}` : ""}. A receipt is on its way from Stripe.
             </p>
             <a href="/coaches-hub" className="ch-btn ch-btn-primary h-12 px-7 mt-6 inline-flex text-[15px]" data-testid="open-hub">Open your Coaches Hub</a>
             <p className="mt-4 text-xs text-[color:var(--ch-muted)]">Open any opponent's scout report from your next fixture. You can change your card or cancel any time from Billing in the hub.</p>

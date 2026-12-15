@@ -420,7 +420,7 @@ export default function AgentGamePlan({
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center gap-2 px-4">
         <Lock className="w-5 h-5 text-gray-500" />
         <p className="text-sm font-medium text-slate-800 dark:text-white">
-          The full game plan (defensive and offensive keys, players to stop, lineup triggers and late-game calls, written for your team) is part of the coach plan.
+          The full game plan (defensive and offensive keys, players to stop, lineup triggers and late-game calls, written for your team) is part of Swish+ Pro.
         </p>
         <Link href="/coach-access" className="text-sm font-semibold px-4 py-2 rounded-md" style={fill(color)}>
           Unlock full scouting reports
