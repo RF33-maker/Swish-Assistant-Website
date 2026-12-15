@@ -1,3 +1,4 @@
+import { latestTeams, newer, type LatestTeam, type TeamGameRow } from "@/lib/latestTeam";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
@@ -132,22 +133,23 @@ export function useGlobalSearch() {
       const players: PlayerRow[] = (playersResponse.data as PlayerRow[] | null) || [];
       const teams: TeamRow[] = (teamsResponse.data as TeamRow[] | null) || [];
 
-      const playerTeamMap: Record<string, string> = {};
+      // Each player's team from their most recent game (not whichever row
+      // came back first), so the result names the team the card shows.
+      let latestByPlayer = new Map<string, LatestTeam>();
       if (players.length > 0) {
         const playerIds = players.map((p) => p.id);
-        const { data: statsData } = await supabase
-          .from("player_stats")
-          .select("player_id, team_name")
-          .in("player_id", playerIds)
-          .limit(100);
-        if (statsData) {
-          (statsData as PlayerStatRow[]).forEach((s) => {
-            const key = String(s.player_id);
-            if (key && s.team_name && !playerTeamMap[key]) {
-              playerTeamMap[key] = s.team_name;
-            }
-          });
+        const statsRows: TeamGameRow[] = [];
+        for (let from = 0; from < 4000; from += 1000) {
+          const { data } = await supabase
+            .from("player_stats")
+            .select("player_id, team_name, league_id, game_key")
+            .in("player_id", playerIds)
+            .order("id")
+            .range(from, from + 999);
+          statsRows.push(...((data ?? []) as TeamGameRow[]));
+          if (!data || data.length < 1000) break;
         }
+        latestByPlayer = await latestTeams(statsRows, (r) => String(r.player_id));
       }
 
       const playerGroups: PlayerRow[][] = [];
@@ -174,6 +176,8 @@ export function useGlobalSearch() {
           return String(a.id).localeCompare(String(b.id));
         });
         const best = group[0];
+        // A name's records together (one per competition): the newest game across them.
+        const latest = group.reduce<LatestTeam | undefined>((acc, p) => newer(acc, latestByPlayer.get(String(p.id))), undefined);
         let photoUrl: string | null = null;
         if (best.photo_path_bg_removed) {
           const { data: urlData } = supabase.storage
@@ -184,11 +188,11 @@ export function useGlobalSearch() {
         return {
           type: "player",
           name: best.full_name,
-          team: playerTeamMap[String(best.id)] || "",
+          team: latest?.team ?? "",
           player_id: best.id,
           player_slug: best.slug,
           photo_url: photoUrl,
-          league_id: best.league_id,
+          league_id: latest?.leagueId ?? best.league_id,
         } satisfies SearchSuggestion;
       });
 

@@ -173,7 +173,13 @@ export function installNativeApp() {
   );
 
   void Keyboard.setAccessoryBarVisible({ isVisible: false });
-  void Keyboard.addListener("keyboardWillShow", () => root.classList.add("keyboard-open"));
+  void Keyboard.addListener("keyboardWillShow", (info) => {
+    // For Home's docked bar: the full screen height (taken before the page
+    // shrinks) and the keyboard's, so it can ride up with the keyboard.
+    if (!root.classList.contains("keyboard-open")) root.style.setProperty("--kb-screen-h", `${window.innerHeight}px`);
+    root.style.setProperty("--kb-h", `${info.keyboardHeight}px`);
+    root.classList.add("keyboard-open");
+  });
   void Keyboard.addListener("keyboardWillHide", () => root.classList.remove("keyboard-open"));
 
   syncStatusBar();

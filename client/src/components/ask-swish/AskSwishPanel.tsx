@@ -2,16 +2,18 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ChevronRight, RotateCcw, Sparkles, Target, X } from "lucide-react";
+import { ChevronRight, History, RotateCcw, Sparkles, Target, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useGreeting } from "@/lib/greeting";
 import { plusPath } from "@/lib/plusPlans";
+import { usePlusAccess } from "@/lib/plus";
 import { fetchSuggestions, quotaLine, scopeLabel, type AskTurn } from "@/lib/askSwish";
 import { withoutSeason } from "@/lib/leagueKeys";
 import { useAskSwish } from "./AskSwishProvider";
 import AskCardView from "./AskCards";
 import AskBar from "./AskBar";
+import AskHistory from "./AskHistory";
 import { AskBallStage, DotBall, FloatingBall, floatingBallTurn, type BallMode, type BallStart } from "./AskBall";
 import { isNativeApp } from "@/lib/nativeApp";
 
@@ -54,17 +56,33 @@ interface Props {
    *  line and greeting). The box then sits straight under it, exactly where
    *  Home's search bar is, and only what's below the box flows in. */
   welcomeHeader?: ReactNode;
+  /** Another bar asks the questions (the app Home's docked bar, which stays
+   *  the one bar through Ask): the foot of the conversation leaves room for it. */
+  barElsewhere?: boolean;
 }
 
 /** Space left above a question scrolled to the top: clear of the thread's faded top edge. */
 const THREAD_TOP_GAP = 16;
 
-const chip =
-  "shrink-0 rounded-full border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-transparent px-3.5 py-2 text-[13px] leading-snug text-slate-700 dark:text-neutral-200 hover:border-orange-400 hover:text-orange-700 dark:hover:border-orange-500/60 dark:hover:text-orange-300 active:scale-[0.98] transition text-left";
+/**
+ * In the app, lineups and play-by-play are part of Swish+'s advanced metrics
+ * breakdown, not the Coaches Hub (a website tool for coaches), so answers that
+ * send you there name Swish+ instead.
+ */
+const COACHES_HUB = /coaches[ -]hub/i;
+function hubToPlus(text: string) {
+  return text
+    .replace(/\bthe Coaches[ -]Hub\b/gi, "Swish+'s advanced metrics breakdown")
+    .replace(/\bCoaches[ -]Hub\b/gi, "Swish+");
+}
 
-export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true, barLeading, barBeam = false, welcomeHeader }: Props) {
+const chip =
+  "max-w-full shrink-0 rounded-[18px] border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-transparent px-3.5 py-2 text-[13px] leading-snug text-slate-700 dark:text-neutral-200 hover:border-orange-400 hover:text-orange-700 dark:hover:border-orange-500/60 dark:hover:text-orange-300 active:scale-[0.98] transition text-left";
+
+export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true, barLeading, barBeam = false, welcomeHeader, barElsewhere = false }: Props) {
   const { user } = useAuth();
-  const { turns, busy, ask, stop, reset, scope, surface, quota, onAnswer: answerRef } = useAskSwish();
+  const { turns, busy, ask, stop, reset, scope, surface, quota, history, onAnswer: answerRef } = useAskSwish();
+  const [showHistory, setShowHistory] = useState(false);
   const allowance = quotaLine(quota);
   const [wantsSignIn, setWantsSignIn] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
@@ -196,6 +214,16 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
             </>
           )}
           <div className="ml-auto flex items-center gap-1">
+            {started && history.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowHistory(true)}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 h-8 text-[12px] font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 dark:text-neutral-300 dark:hover:text-white dark:hover:bg-white/10 transition-colors"
+              >
+                <History className="w-3.5 h-3.5" aria-hidden="true" />
+                History
+              </button>
+            )}
             {started && (
               <button
                 type="button"
@@ -250,11 +278,19 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       </div>
 
       {/* Once a conversation starts, the bar moves from under the greeting to the foot of the panel. */}
-      {started && (
+      {started && barElsewhere && (
+        <p className="ask-foot-note relative z-10 shrink-0 px-5 pt-1 pb-[92px] flex items-center justify-between gap-2 text-[10.5px] leading-tight text-slate-500 dark:text-neutral-400">
+          <span>Answers are AI-generated and may include inaccuracies.</span>
+          {allowance && <span className="shrink-0 tabular-nums">{allowance}</span>}
+        </p>
+      )}
+      {started && !barElsewhere && (
         <div className={`relative z-10 shrink-0 px-3 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${big ? "md:pb-6" : ""}`}>
           <div className={big ? "max-w-2xl mx-auto" : ""}>{bar}</div>
         </div>
       )}
+
+      {showHistory && <AskHistory onClose={() => setShowHistory(false)} />}
 
       {flight && (
         <AskBallStage
@@ -402,6 +438,15 @@ function Turn({ turn, big, onPick, busy, newest = false, avatarHidden = false }:
   // Swish's picture: thinking (pebbles flickering) until words arrive, lit
   // and turning while it writes, then slowing to a gentle turn. Older answers'
   // pictures hold still.
+  // Split once it's done and there are tables to put in the middle.
+  const { hasPlus, pending: plusPending } = usePlusAccess();
+  const toPlus = isNativeApp && COACHES_HUB.test(turn.answer ?? "");
+  const { lead, rest } = useMemo(() => {
+    const text = isNativeApp ? hubToPlus(turn.answer ?? "") : turn.answer ?? "";
+    if (!turn.done || turn.cards.length === 0) return { lead: text, rest: "" };
+    const parts = text.trim().split(/\n\s*\n/);
+    return parts.length > 1 ? { lead: parts[0], rest: parts.slice(1).join("\n\n") } : { lead: text, rest: "" };
+  }, [turn.answer, turn.done, turn.cards.length]);
   const ballMode: BallMode = live && !turn.error ? (turn.answer || turn.cards.length > 0 ? "writing" : "thinking") : newest ? "rest" : "still";
   return (
     <div className="ask-turn">
@@ -417,22 +462,43 @@ function Turn({ turn, big, onPick, busy, newest = false, avatarHidden = false }:
           <DotBall size={28} mode={ballMode} hidden={avatarHidden} glow={live && !turn.error && !avatarHidden} />
         </span>
         <div className="min-w-0 flex-1 space-y-3">
-          {/* The words come first; the tables and lists they're drawn from
-              follow once the answer is written, one after another. */}
+          {/* Read like a short report: the headline (the first paragraph),
+              then the tables it's drawn from, then the rest of the analysis.
+              While it's still writing, the words show on their own; the
+              tables follow once it's done. With a single paragraph, the
+              tables simply come after it. */}
           {turn.answer && (
-            <div className={prose}><ReactMarkdown remarkPlugins={[remarkGfm]}>{turn.answer}</ReactMarkdown></div>
+            <div className={prose}><ReactMarkdown remarkPlugins={[remarkGfm]}>{lead}</ReactMarkdown></div>
           )}
           {live && !turn.error && (turn.status || !turn.answer) && (
             <Thinking status={turn.status} writing={!turn.status && turn.cards.length > 0} />
           )}
           {turn.done && turn.cards.length > 0 && (
-            <div className="space-y-3 pt-1">
+            // In the app the tables use the full width, out under Swish's picture.
+            <div className={`space-y-3 pt-1 ${isNativeApp && big ? "-ml-10" : ""}`}>
               {turn.cards.map((card, i) => (
                 <div key={i} className="ask-card-in" style={{ animationDelay: `${120 + i * 110}ms` }}>
                   <AskCardView card={card} brandColor={BRAND} />
                 </div>
               ))}
             </div>
+          )}
+          {rest && (
+            <div className={`${prose} ask-card-in`} style={{ animationDelay: `${180 + turn.cards.length * 110}ms` }}>
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{rest}</ReactMarkdown>
+            </div>
+          )}
+          {turn.done && toPlus && !hasPlus && !plusPending && (
+            <Link
+              href={plusPath()}
+              className="ask-card-in flex items-center gap-3 rounded-2xl border border-orange-300/60 dark:border-orange-500/30 bg-orange-500/[0.06] px-4 py-3"
+            >
+              <span className="flex-1 min-w-0">
+                <span className="block text-[14px] font-semibold text-slate-900 dark:text-white">Advanced metrics breakdown</span>
+                <span className="block text-[12.5px] leading-snug text-slate-600 dark:text-neutral-300">Five-man lineups, scoring runs and play-by-play, with Swish+.</span>
+              </span>
+              <span className="shrink-0 rounded-full bg-orange-500 px-3.5 py-1.5 text-[12px] font-semibold text-white">Get Swish+</span>
+            </Link>
           )}
           {turn.error && turn.error.code === "rate_limited" ? (
             <div className="rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3 text-sm">

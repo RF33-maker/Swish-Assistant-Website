@@ -121,7 +121,7 @@ public class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
 }
 
 /// Matches the native screen to the app's theme. The colours are the page's
-/// own backgrounds (white and #0a0a0f), so nothing shows at the edges. The
+/// own background (--ch-bg: #f5f6f8 and #08090b), so nothing shows at the edges. The
 /// window matters most: it is what shows round the keyboard's corners and
 /// under the page while the keyboard opens, and it is black by default.
 enum AppAppearance {
@@ -129,7 +129,9 @@ enum AppAppearance {
 
     static func apply(dark: Bool, to view: UIView) {
         let style: UIUserInterfaceStyle = dark ? .dark : .light
-        let colour = dark ? UIColor(red: 10 / 255, green: 10 / 255, blue: 15 / 255, alpha: 1) : UIColor.white
+        let colour = dark
+            ? UIColor(red: 8 / 255, green: 9 / 255, blue: 11 / 255, alpha: 1)
+            : UIColor(red: 245 / 255, green: 246 / 255, blue: 248 / 255, alpha: 1)
         view.overrideUserInterfaceStyle = style
         view.backgroundColor = colour
         if let window = view.window {

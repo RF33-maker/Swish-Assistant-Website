@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { Search, Sparkles } from "lucide-react";
 import AskSwishPanel from "@/components/ask-swish/AskSwishPanel";
@@ -63,8 +63,9 @@ export function HomeModeSwitch({ mode, onChange, inset = false, plain = false }:
   // second click to whatever now sits there (the Up next card). Swallow clicks
   // for a moment after the switch so the tap only changes mode.
   const pick = (m: HomeMode) => {
-    if (m === mode) return;
+    // Plain (the docked bar) hears every tap: tapping Ask again opens it.
     if (plain) return onChange(m);
+    if (m === mode) return;
     const swallow = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
@@ -129,6 +130,9 @@ export function HomeModeSwitch({ mode, onChange, inset = false, plain = false }:
  */
 export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
   useAskScope(null, "page");
+  // Home may have been scrolled down when the question went; the Ask screen
+  // fills the screen from the top, so start there (no gap above the tabs).
+  useEffect(() => { window.scrollTo(0, 0); }, []);
   return (
     <main className="ask-page-main">
       {/* No keyboard on arrival, so the questions to try stay in view. */}
@@ -137,6 +141,7 @@ export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: Home
         size="page"
         autoFocus={false}
         barBeam
+        barElsewhere={HOME_DOCKED_BAR}
         barLeading={HOME_DOCKED_BAR ? (
           // One bar on Home now: this takes you back to it, the conversation kept.
           <button

@@ -411,6 +411,13 @@ html.native-app.keyboard-open .ask-page-main {
   height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
 }
 
+/* Home's Ask conversation: it ends at the keyboard, where the docked bar
+   sits, so nothing shows between the answers and the bar. */
+html.native-app.keyboard-open .home-docked .ask-page-main,
+html.native-app.keyboard-open.home-docked .ask-page-main {
+  height: calc(var(--kb-screen-h, 100dvh) - var(--kb-h, 0px) - var(--app-header-h) - env(safe-area-inset-top));
+}
+
 /* The Ask screens in the app (Home's Ask mode and the /ask page): the strip
    under the clock and the header go see-through, so the page runs up under
    the logo. The header is lifted over the rest of the page. */
@@ -1637,13 +1644,6 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
 html.native-app.home-docked body {
   padding-bottom: calc(var(--app-tab-bar-height) + 68px);
 }
-html.native-app .home-dock {
-  bottom: calc(var(--app-tab-bar-height) - 2px);
-  transition: bottom 0.25s ease;
-}
-html.native-app.keyboard-open .home-dock {
-  bottom: 10px;
-}
 .home-dock-bar {
   box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.3), 0 2px 8px rgba(15, 23, 42, 0.06), 0 0 22px -4px rgba(249, 115, 22, 0.35);
 }
@@ -1655,20 +1655,41 @@ html.home-docked .home-following::before { display: none; }
 .dark .home-dock-bar {
   box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.08), 0 18px 40px -18px rgba(249, 115, 22, 0.45);
 }
+/* Where the bar's top edge sits (--dock-top, from the top of the screen):
+   on the tab bar, or just above the keyboard. The keyboard plugin only
+   shrinks the page about half a second after the keyboard starts moving, so
+   bottom-anchored things drop behind it for a moment and pop back up. The
+   bar is placed from the top instead, using the screen height and keyboard
+   height from keyboardWillShow (nativeApp.ts), which stay right before and
+   after the page shrinks, so it rides up with the keyboard. */
+html.native-app {
+  --dock-top: calc(100dvh - var(--app-tab-bar-height) + 2px - 56px);
+}
+html.native-app.keyboard-open {
+  --dock-top: calc(var(--kb-screen-h, 100dvh) - var(--kb-h, 0px) - 10px - 56px);
+}
+html.native-app .home-dock {
+  top: var(--dock-top);
+  bottom: auto;
+  transition: top 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
 /* A search result's card (SearchPreview) rises out of the docked bar. It
    lives in .home-raised-clip, a window whose bottom edge runs through the
-   middle of the bar, so it slides out of the bar and back into it (dragging
-   too), never from the screen's edge. The card is as wide as the bar and its
-   foot sits behind the bar, so card and bar read as one piece; the foot's
-   padding keeps the buttons clear of the bar. Its backdrop dims the whole
-   screen; the bar and tabs sit above it. */
-html.native-app .home-raised-overlay { inset: 0; }
+   middle of the bar, so it slides out of the bar and back in (dragging
+   too), never from the screen's edge. It's as wide as the bar with its foot
+   behind the bar, so card and bar read as one piece; the foot's padding
+   keeps the button clear of the bar. */
 .home-raised-clip {
   position: fixed;
-  inset: 0 0 calc(var(--app-tab-bar-height) + 26px) 0;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--dock-top, 100dvh) + 28px);
   overflow: hidden;
   z-index: 47;
   pointer-events: none;
+  transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .home-raised-clip .home-raised-card {
   position: absolute;
@@ -1676,22 +1697,39 @@ html.native-app .home-raised-overlay { inset: 0; }
   right: 16px;
   bottom: 0;
   max-height: calc(100% - env(safe-area-inset-top) - 12px);
-  border-radius: 26px 26px 0 0;
+  border-radius: 24px 24px 0 0;
   pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 -10px 30px -14px rgba(15, 23, 42, 0.35);
+  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: home-card-rise 0.34s cubic-bezier(0.32, 0.72, 0, 1) backwards;
 }
-html.native-app .home-raised-foot { padding-bottom: 40px; }
-html.native-app.home-card-open .app-tab-bar { background: rgba(255, 255, 255, 0.97); transition: background 0.2s; }
-html.native-app.dark.home-card-open .app-tab-bar { background: rgba(22, 22, 28, 0.97); }
+.home-raised-clip .home-raised-card.is-leaving {
+  transform: translateY(100%) !important;
+}
+.home-raised-foot { padding-bottom: 42px; }
+@keyframes home-card-rise { from { transform: translateY(100%); } to { transform: none; } }
 
-/* The tapped view stops above the bar (and the tabs, or the keyboard). */
+/* The tapped view's content stops just above the bar. */
 .home-dock-focus {
-  padding-bottom: calc(var(--app-tab-bar-height) + 62px);
-  animation: home-dock-in 0.22s ease-out both;
+  height: calc(var(--dock-top, 100dvh) - 4px);
+  transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-html.native-app.keyboard-open .home-dock-focus { padding-bottom: 74px; }
+.home-dock-cover, .home-dock-focus { animation: home-dock-in 0.22s ease-out both; }
+/* With the keyboard up there's less room: the ball shrinks so the questions fit. */
+.home-dock-ball { transition: transform 0.3s ease; }
+html.keyboard-open .home-dock-ball { transform: scale(0.7); margin: -14px 0; }
+/* Under the bar while you type: back once the keyboard closes. */
+html.keyboard-open .ask-foot-note { visibility: hidden; }
+.ask-history-in { animation: ask-history-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes ask-history-in { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .ask-history-in { animation: none; } }
+.home-dock-ideas li { animation: home-dock-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.home-dock-ideas li:nth-child(2) { animation-delay: 0.05s; }
+.home-dock-ideas li:nth-child(3) { animation-delay: 0.1s; }
 .home-dock-prompt { animation: home-dock-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both; }
 @keyframes home-dock-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes home-dock-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .home-dock-focus, .home-dock-prompt { animation: none; }
+  .home-dock-cover, .home-dock-focus, .home-dock-prompt, .home-raised-card, .home-dock-ideas li { animation: none; }
 }

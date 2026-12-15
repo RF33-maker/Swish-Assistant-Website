@@ -122,6 +122,8 @@ export default function LandingPage() {
         {/* The Ask panel's own background, so the header and the switch run into it without a seam. */}
         <SiteHeader hideSearch />
         <HomeAsk mode={mode} onChange={setMode} />
+        {/* The same one bar as Home's, set to Ask, for the next question. */}
+        {HOME_DOCKED_BAR && <HomeDock conversation onAsk={() => {}} onSearch={() => setMode("search")} />}
       </div>
     );
   }
