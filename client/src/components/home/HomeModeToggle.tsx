@@ -149,6 +149,7 @@ export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: Home
         autoFocus={false}
         barBeam
         barElsewhere={HOME_DOCKED_BAR}
+        onPullDown={HOME_DOCKED_BAR ? () => onChange("search") : undefined}
         barLeading={HOME_DOCKED_BAR ? (
           // One bar on Home now: this takes you back to it, the conversation kept.
           <button

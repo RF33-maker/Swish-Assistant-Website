@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { ArrowUp, History, Trophy, X } from "lucide-react";
 import AskHistory from "@/components/ask-swish/AskHistory";
-import { quotaLine } from "@/lib/askSwish";
+import AskUsage from "@/components/ask-swish/AskUsage";
 import { useGlobalSearch, type SearchSuggestion } from "@/hooks/useGlobalSearch";
 import { TeamLogo } from "@/components/TeamLogo";
 import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar";
@@ -46,8 +46,7 @@ const keepFocus = {
  */
 export default function HomeDock({ onAsk, conversation = false, onSearch }: { onAsk: () => void; conversation?: boolean; onSearch?: () => void }) {
   const { query, setQuery, suggestions } = useGlobalSearch();
-  const { ask, busy, turns, history, quota } = useAskSwish();
-  const allowance = quotaLine(quota);
+  const { ask, busy, turns, history } = useAskSwish();
   const [showHistory, setShowHistory] = useState(false);
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -152,6 +151,8 @@ export default function HomeDock({ onAsk, conversation = false, onSearch }: { on
                 History
               </button>
             ) : <span />}
+            {/* How many questions are left, between History and close. */}
+            {user && asking && <span {...keepFocus}><AskUsage /></span>}
             <button
               type="button"
               {...keepFocus}
@@ -226,7 +227,7 @@ export default function HomeDock({ onAsk, conversation = false, onSearch }: { on
         {/* Always centred just above the bar while it's set to Ask. */}
         {asking && (active || conversation) && (
           <p className="home-dock-note pointer-events-none absolute inset-x-4 bottom-full mb-2 text-center text-[11px] leading-tight text-[color:var(--ch-muted)]">
-            Answers are AI-generated and may include inaccuracies.{allowance && <span className="tabular-nums"> · {allowance}</span>}
+            Answers are AI-generated and may include inaccuracies.
           </p>
         )}
         <form

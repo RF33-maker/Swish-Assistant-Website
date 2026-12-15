@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ChevronRight, History, RotateCcw, Sparkles, Target, X } from "lucide-react";
+import { ChevronDown, ChevronRight, History, RotateCcw, Sparkles, Target, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useGreeting } from "@/lib/greeting";
@@ -14,6 +14,7 @@ import { useAskSwish } from "./AskSwishProvider";
 import AskCardView from "./AskCards";
 import AskBar from "./AskBar";
 import AskHistory from "./AskHistory";
+import AskUsage from "./AskUsage";
 import { AskBallStage, DotBall, FloatingBall, floatingBallTurn, type BallMode, type BallStart } from "./AskBall";
 import { isNativeApp } from "@/lib/nativeApp";
 
@@ -59,6 +60,8 @@ interface Props {
   /** Another bar asks the questions (the app Home's docked bar, which stays
    *  the one bar through Ask): the foot of the conversation leaves room for it. */
   barElsewhere?: boolean;
+  /** Pulling the conversation down from its top calls this (Home: back to Home, the conversation kept). */
+  onPullDown?: () => void;
 }
 
 /** Space left above a question scrolled to the top: clear of the thread's faded top edge. */
@@ -79,7 +82,7 @@ function hubToPlus(text: string) {
 const chip =
   "max-w-full shrink-0 rounded-[18px] border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-transparent px-3.5 py-2 text-[13px] leading-snug text-slate-700 dark:text-neutral-200 hover:border-orange-400 hover:text-orange-700 dark:hover:border-orange-500/60 dark:hover:text-orange-300 active:scale-[0.98] transition text-left";
 
-export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true, barLeading, barBeam = false, welcomeHeader, barElsewhere = false }: Props) {
+export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoFocus = true, barLeading, barBeam = false, welcomeHeader, barElsewhere = false, onPullDown }: Props) {
   const { user } = useAuth();
   const { turns, busy, ask, stop, reset, scope, surface, quota, history, onAnswer: answerRef } = useAskSwish();
   const [showHistory, setShowHistory] = useState(false);
@@ -169,6 +172,68 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
     thread.scrollTo({ top: Math.max(0, top), behavior: scrolledOnce.current ? "smooth" : "auto" });
     scrolledOnce.current = true;
   }, [turns.length, measured]);
+  // "More below": an arrow over the foot of the thread while there's more to
+  // read further down. Checked on scroll and as answers grow.
+  const [moreBelow, setMoreBelow] = useState(false);
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    const check = () => setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 48);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(check);
+    watch?.observe(el);
+    if (el.firstElementChild) watch?.observe(el.firstElementChild);
+    return () => { el.removeEventListener("scroll", check); watch?.disconnect(); };
+  }, [started, turns.length]);
+  const showMore = () => {
+    const el = threadRef.current;
+    if (el) el.scrollBy({ top: el.clientHeight * 0.8, behavior: "smooth" });
+  };
+
+  // Pull down from the top of the conversation to put it away: the panel
+  // follows the finger, and past the line it slides off and onPullDown runs.
+  const [pull, setPull] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  const pullRef = useRef(onPullDown);
+  pullRef.current = onPullDown;
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el || !onPullDown || !started) return;
+    let startY: number | null = null;
+    let dy = 0;
+    const PULL_AWAY = 110;
+    const down = (e: TouchEvent) => {
+      startY = el.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+      dy = 0;
+    };
+    const move = (e: TouchEvent) => {
+      if (startY === null) return;
+      dy = e.touches[0].clientY - startY;
+      if (dy <= 0) { setPull(0); if (dy < -8) startY = null; return; }
+      e.preventDefault(); // the panel moves, not the scroll's own bounce
+      setPull(dy < PULL_AWAY ? dy * 0.6 : PULL_AWAY * 0.6 + (dy - PULL_AWAY) * 0.25);
+    };
+    const up = () => {
+      if (startY === null) return;
+      startY = null;
+      if (dy >= PULL_AWAY) {
+        setLeaving(true);
+        window.setTimeout(() => pullRef.current?.(), 220);
+      } else setPull(0);
+    };
+    el.addEventListener("touchstart", down, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", up);
+    el.addEventListener("touchcancel", up);
+    return () => {
+      el.removeEventListener("touchstart", down);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", up);
+      el.removeEventListener("touchcancel", up);
+    };
+  }, [!!onPullDown, started]);
+
   // The sign-in prompt sits under everything, so that one still scrolls into view.
   useEffect(() => { if (wantsSignIn) endRef.current?.scrollIntoView({ block: "end" }); }, [wantsSignIn]);
 
@@ -192,7 +257,15 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
   };
 
   return (
-    <div ref={panelRef} className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white">
+    <div
+      ref={panelRef}
+      className="ask-swish relative flex h-full min-h-0 flex-col overflow-hidden bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white"
+      style={pull || leaving ? {
+        transform: `translateY(${leaving ? "100%" : `${pull}px`})`,
+        opacity: leaving ? 0 : 1 - Math.min(pull / 400, 0.25),
+        transition: leaving ? "transform 220ms ease-in, opacity 220ms ease-in" : pull ? "none" : "transform 200ms ease-out",
+      } : undefined}
+    >
       {/* The full page is plain (the basketball brings its own glow); the drawer and embeds keep this glow, dimmed once a conversation is under way. */}
       {!big && (
         <div
@@ -213,6 +286,11 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
               <span className="font-semibold text-sm">Ask Swish</span>
             </>
           )}
+          {/* Home: a grab handle says the conversation pulls down, and the usage meter sits on the left. */}
+          {onPullDown && started && (
+            <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1 h-1 w-9 -translate-x-1/2 rounded-full bg-slate-300 dark:bg-white/20" />
+          )}
+          {barElsewhere && started && <AskUsage className="-ml-1" />}
           <div className="ml-auto flex items-center gap-1">
             {started && history.length > 0 && (
               <button
@@ -278,6 +356,20 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       </div>
 
       {/* Once a conversation starts, the bar moves from under the greeting to the foot of the panel. */}
+      {/* More to read below: a small arrow over the foot of the answers. */}
+      {started && (
+        <div className="relative z-20 h-0">
+          <button
+            type="button"
+            onClick={showMore}
+            aria-label="Scroll down for more"
+            tabIndex={moreBelow ? 0 : -1}
+            className={`absolute bottom-6 left-1/2 -translate-x-1/2 h-8 w-8 rounded-full grid place-items-center bg-white/90 dark:bg-neutral-800/90 text-slate-600 dark:text-neutral-200 shadow-[0_2px_10px_rgba(15,23,42,0.15)] ring-1 ring-slate-200/80 dark:ring-white/10 backdrop-blur transition-all duration-300 ${moreBelow ? "opacity-100 translate-y-0" : "pointer-events-none opacity-0 translate-y-2"}`}
+          >
+            <ChevronDown className="h-4 w-4" strokeWidth={2.5} aria-hidden="true" />
+          </button>
+        </div>
+      )}
       {/* Room for the docked bar (and its note) over the foot of the answers. */}
       {started && barElsewhere && <div className="ask-dock-room shrink-0" aria-hidden="true" />}
       {started && !barElsewhere && (
@@ -427,9 +519,16 @@ function Thinking({ status, writing }: { status: string | null; writing: boolean
   );
 }
 
+/**
+ * In the app, lists in an answer read as short separate lines: no bullets and
+ * no indent, so the words use the whole width. Numbered lists keep their
+ * numbers, inline.
+ */
+const APP_LISTS = " [&_ul]:list-none [&_ul]:pl-0 [&_ol]:pl-0 [&_ol]:list-inside [&_li]:pl-0 [&_li]:my-2 [&_li::marker]:text-slate-400 [&_li>p]:inline";
+
 function Turn({ turn, big, onPick, busy, newest = false, avatarHidden = false }: { turn: AskTurn; big: boolean; onPick: (q: string) => boolean; busy: boolean; newest?: boolean; avatarHidden?: boolean }) {
   const { quota } = useAskSwish();
-  const prose = useMemo(() => `prose prose-slate dark:prose-invert max-w-none ${big ? "prose-base" : "prose-sm"} [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-slate-900 dark:[&_strong]:text-white [&_a]:text-orange-600 dark:[&_a]:text-orange-400`, [big]);
+  const prose = useMemo(() => `prose prose-slate dark:prose-invert max-w-none ${big ? "prose-base" : "prose-sm"} [&>*:first-child]:mt-0 [&>*:last-child]:mb-0 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2 [&_li]:my-0.5 [&_strong]:font-semibold [&_strong]:text-slate-900 dark:[&_strong]:text-white [&_a]:text-orange-600 dark:[&_a]:text-orange-400${isNativeApp ? APP_LISTS : ""}`, [big]);
   const live = !turn.done;
   // Swish's picture: thinking (pebbles flickering) until words arrive, lit
   // and turning while it writes, then slowing to a gentle turn. Older answers'
@@ -467,7 +566,9 @@ function Turn({ turn, big, onPick, busy, newest = false, avatarHidden = false }:
             <div className={prose}><ReactMarkdown remarkPlugins={[remarkGfm]}>{lead}</ReactMarkdown></div>
           )}
           {live && !turn.error && (turn.status || !turn.answer) && (
-            <Thinking status={turn.status} writing={!turn.status && turn.cards.length > 0} />
+            <div className={turn.answer ? "" : "pt-1.5"}>
+              <Thinking status={turn.status} writing={!turn.status && turn.cards.length > 0} />
+            </div>
           )}
           {turn.done && turn.cards.length > 0 && (
             // In the app the tables use the full width, out under Swish's picture.
@@ -480,7 +581,8 @@ function Turn({ turn, big, onPick, busy, newest = false, avatarHidden = false }:
             </div>
           )}
           {rest && (
-            <div className={`${prose} ask-card-in`} style={{ animationDelay: `${180 + turn.cards.length * 110}ms` }}>
+            // In the app the analysis also runs the full width, like the tables.
+            <div className={`${prose} ask-card-in ${isNativeApp && big ? "-ml-10" : ""}`} style={{ animationDelay: `${180 + turn.cards.length * 110}ms` }}>
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{rest}</ReactMarkdown>
             </div>
           )}

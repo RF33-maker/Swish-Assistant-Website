@@ -422,6 +422,11 @@ html.native-app.home-ask-open body {
 }
 html.native-app.home-ask-open body {
   padding-bottom: 0;
+  /* iOS still scrolls an overflow:hidden page by touch (a swipe the answers
+     can't take any further goes to the page), so pin it in place. */
+  position: fixed;
+  inset: 0;
+  width: 100%;
 }
 html.native-app.home-ask-open .ask-page-main {
   height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
