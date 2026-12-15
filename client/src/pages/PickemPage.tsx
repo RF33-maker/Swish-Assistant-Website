@@ -13,6 +13,7 @@ import { normalizeTeamName } from "@/lib/teamUtils";
 import { isNativeApp } from "@/lib/nativeApp";
 import { isLocked, useMyPicks, usePickemTable, useSubmitPicks, useSplit, useProfileName, useSaveProfileName, winnerOf, type Side, type TableRow } from "@/lib/pickem";
 import { isYouthCompetition } from "@shared/youth";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /pickem — pick the winner of every game this week in the leagues you
@@ -407,7 +408,7 @@ export default function PickemPage() {
         )}
 
         {isLoading || !directory ? (
-          <p className="py-10 text-center text-[14px] text-[color:var(--ch-text-2)]">Loading this week's games…</p>
+          <SwishLoader size="lg" label="Loading this week's games" className="min-h-[40dvh]" />
         ) : !slate ? (
           <p className="py-10 text-center text-[14px] text-[color:var(--ch-text-2)]">No games this week. Try next week.</p>
         ) : view === "leaderboard" ? (

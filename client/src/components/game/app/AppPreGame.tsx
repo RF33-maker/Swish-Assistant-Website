@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { relativeLuminance } from "@/lib/colorContrast";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { playerPath, teamPath } from "@shared/seo";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's game screen before tip-off: the same team-colour banner and tabs
@@ -133,7 +134,7 @@ export default function AppPreGame({
 
       <GameSection title="Form">
         {p.contextLoading ? (
-          <div className="space-y-3" aria-busy="true"><div className="ch-skel h-16" /><div className="ch-skel h-16" /></div>
+          <SwishLoader label="Loading form" className="min-h-[140px]" />
         ) : (
           <div>
             {sides.map(({ side, team, color, summary }) => {
@@ -174,7 +175,7 @@ export default function AppPreGame({
         <section key={side} className="min-w-0">
           <TeamHeading team={team} leagueId={game.league_id} leagueSlug={leagueSlug} />
           {p.contextLoading ? (
-            <div className="mt-3 space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <div key={i} className="ch-skel h-12" />)}</div>
+            <SwishLoader label="Loading players" className="min-h-[160px]" />
           ) : leaders.length ? (
             <table className="mt-2 w-full text-[14px]">
               <thead>
@@ -220,7 +221,7 @@ export default function AppPreGame({
     <div className="space-y-10">
       <GameSection title="Season snapshot">
         {p.contextLoading ? (
-          <div className="space-y-3" aria-busy="true">{[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-9" />)}</div>
+          <SwishLoader label="Loading season snapshot" className="min-h-[180px]" />
         ) : p.snapshotRows.length ? (
           <>
             <div className="mb-4 flex items-center justify-between">

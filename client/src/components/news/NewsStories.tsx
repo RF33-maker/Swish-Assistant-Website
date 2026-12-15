@@ -3,6 +3,7 @@ import { Newspaper } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { NewsArticle } from "@shared/schema";
 import { FeatureStory, HeadlineRow, NewsCard, NEWS_COLUMNS } from "@/components/news/NewsCards";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /** Every published story, newest first (shared by /news and the Feed's News tab). */
 export function usePublishedNews() {
@@ -34,12 +35,7 @@ export function NewsStories({ narrow = false }: { narrow?: boolean }) {
 
   if (isLoading) {
     return (
-      <div className={`grid grid-cols-1 ${wide ? "lg:grid-cols-3" : ""} gap-4 md:gap-5`}>
-        <div className={`ch-skel ${wide ? "lg:col-span-2 lg:h-[520px]" : ""} h-[420px] rounded-[14px]`} />
-        <div className="space-y-4">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-[68px]" />)}
-        </div>
-      </div>
+      <SwishLoader label="Loading news" className="min-h-[320px]" />
     );
   }
 

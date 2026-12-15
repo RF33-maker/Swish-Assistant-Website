@@ -1,5 +1,5 @@
 import { useAuth } from "@/hooks/use-auth";
-import { Loader2, ShieldOff, MailCheck } from "lucide-react";
+import { ShieldOff, MailCheck } from "lucide-react";
 import { Redirect, Route } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
@@ -7,6 +7,7 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { queryClient } from "@/lib/queryClient";
 import { useLocation } from "wouter";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Where signed-out visitors are sent. The page they asked for rides along as
@@ -41,7 +42,7 @@ export function ProtectedRoute({
     return (
       <Route path={path}>
         <div className="flex items-center justify-center min-h-screen">
-          <Loader2 className="h-8 w-8 animate-spin text-border" />
+          <SwishLoader size="lg" label="Loading" />
         </div>
       </Route>
     );
@@ -82,7 +83,7 @@ export function AdminRoute({
     return (
       <Route path={path}>
         <div className="flex items-center justify-center min-h-screen">
-          <Loader2 className="h-8 w-8 animate-spin text-border" />
+          <SwishLoader size="lg" label="Loading" />
         </div>
       </Route>
     );
@@ -128,7 +129,7 @@ export function TeamRoute({
     return (
       <Route path={path}>
         <div className="flex items-center justify-center min-h-screen">
-          <Loader2 className="h-8 w-8 animate-spin text-border" />
+          <SwishLoader size="lg" label="Loading" />
         </div>
       </Route>
     );

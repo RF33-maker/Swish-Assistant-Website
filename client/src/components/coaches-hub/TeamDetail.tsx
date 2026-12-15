@@ -6,6 +6,7 @@ import { useReadableTeamColor } from '@/hooks/useReadableColor';
 import { getCategory, teamPercentileRow, type PercentileRow } from '@/lib/coachesHubCategories';
 import { fetchGameSchedule } from '@/lib/coachesHubGameData';
 import AdvancedInsights from './AdvancedInsights';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface Props {
   team: TeamSeasonAverage;
@@ -243,7 +244,7 @@ export default function TeamDetail({ team, teams, players, brandColor, onBack, o
               <h3 className="text-[15px] md:text-base font-semibold tracking-tight text-slate-900 dark:text-white">Game log</h3>
             </div>
             {loading ? (
-              <p className="text-sm text-slate-400 dark:text-neutral-500 py-4 text-center">Loading…</p>
+              <SwishLoader label="Loading game log" className="min-h-[160px]" />
             ) : gameLog.length === 0 ? (
               <p className="text-sm text-slate-400 dark:text-neutral-500 py-4 text-center">No games found yet.</p>
             ) : (

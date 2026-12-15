@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchBillingConfig, fetchMyAccess, formatMoney, startCheckout, type PlanOffer } from "@/lib/billingApi";
 import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /coach-access: a coach picks their team and a plan, signs in (or makes a free
@@ -180,7 +181,7 @@ function CoachAccess() {
         </ul>
 
         {config.isLoading ? (
-          <div className="mt-8 h-40 rounded-2xl bg-[color:var(--ch-surface-2)] animate-pulse" />
+          <SwishLoader label="Loading plans" className="mt-8 min-h-[160px]" />
         ) : !config.data?.configured ? (
           <div className="ch-card mt-8 p-6 text-center">
             <Lock className="mx-auto h-6 w-6 text-[color:var(--ch-muted)]" />

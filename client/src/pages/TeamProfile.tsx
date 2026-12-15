@@ -51,6 +51,7 @@ import { parseMinutesPlayed, playedInGame } from "@/lib/gamesPlayed";
 import FollowButton from "@/components/FollowButton";
 import { isNativeApp } from "@/lib/nativeApp";
 import AppProfileView, { AppPickerChip, AppPickerSheet, AppProfileFrame } from "@/components/app/AppProfileView";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const EMPTY_RECORD_MAXES: RecordMaxes = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
 
@@ -1335,12 +1336,7 @@ export default function TeamProfile() {
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
         <SiteHeader />
         <main className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-8 space-y-5">
-          <div className="ch-skel h-56 md:h-64 rounded-[14px]" />
-          <div className="ch-skel h-10 w-2/3 rounded-lg" />
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-            <div className="ch-skel h-72 rounded-[14px]" />
-            <div className="ch-skel h-72 rounded-[14px] lg:col-span-2" />
-          </div>
+          <SwishLoader size="lg" label="Loading team" className="min-h-[60vh]" />
         </main>
       </div>
     );

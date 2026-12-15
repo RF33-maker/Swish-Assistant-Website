@@ -7,6 +7,7 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import PhotographerShowcase from "@/components/media/PhotographerShowcase";
 import { mediaApi, useFeaturedPhotographers } from "@/lib/mediaSpotlight";
 import { useAuth } from "@/hooks/use-auth";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
 const EASE = [0.2, 0.7, 0.2, 1] as const;
@@ -196,7 +197,7 @@ export default function MediaSpotlightPage() {
       <main className="mx-auto max-w-6xl px-4 pb-24 md:px-6">
         <Tier id="photographers" eyebrow="The photographers" title="Worth your follow" intro="A few of the photographers whose work you'll see across Swish. Every one of them chose how their photos may be used.">
           {isLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>
+            <SwishLoader label="Loading" className="min-h-[160px]" />
           ) : data && data.photographers.length > 0 ? (
             <>
               <div>

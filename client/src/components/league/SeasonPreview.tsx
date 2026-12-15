@@ -5,6 +5,7 @@ import { ArrowRight, CalendarDays, GraduationCap, Instagram, Sparkles } from "lu
 import { supabase } from "@/lib/supabase";
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The preview a new season shows before its first game: last season in
@@ -177,10 +178,7 @@ export default function SeasonPreview({ previousSlug, seasonLabel, instagramUrl 
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="ch-skel h-40 rounded-[14px]" />
-        <div className="ch-skel h-72 rounded-[14px]" />
-      </div>
+      <SwishLoader label="Loading last season" className="min-h-[280px]" />
     );
   }
   if (!recap) return null;

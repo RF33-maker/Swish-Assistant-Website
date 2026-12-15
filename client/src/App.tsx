@@ -81,6 +81,9 @@ import StatsPage from "@/pages/StatsPage";
 import PreferencesPage from "@/pages/PreferencesPage";
 import NotificationsPage from "@/pages/NotificationsPage";
 import SwishPlusPage from "@/pages/SwishPlusPage";
+import PrepPage from "@/pages/prep";
+import PlayerScoutPage from "@/pages/player-scout";
+import InboxPage, { InboxItemPage } from "@/pages/inbox";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
 
@@ -146,6 +149,10 @@ function Router() {
       <Route path="/preferences" component={PreferencesPage} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route path="/plus" component={SwishPlusPage} />
+      <Route path="/prep" component={PrepPage} />
+      <Route path="/scout" component={PlayerScoutPage} />
+      <Route path="/inbox" component={InboxPage} />
+      <Route path="/inbox/:id" component={InboxItemPage} />
       <Route path="/news" component={NewsIndexPage} />
       <Route path="/british-basketball-history" component={BritishBasketballHistoryPage} />
       <Route path="/media" component={MediaSpotlightPage} />

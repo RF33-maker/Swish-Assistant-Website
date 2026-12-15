@@ -4,6 +4,7 @@ import { headshotVariantUrl } from "@/components/PlayerHeadshot";
 import { supabase } from "@/lib/supabase";
 import { usePlayerIdentity, nameCase } from "@/lib/followStory";
 import { seasonOf } from "@/lib/statsHub";
+import { latestTeams } from "@/lib/latestTeam";
 import { parseMinutesPlayed, playedInGame } from "@/lib/gamesPlayed";
 import { clubDisplayName } from "@shared/teamIdentity";
 
@@ -32,6 +33,10 @@ export interface CareerSeason {
   key: string;
   order: number;
   teams: string[];
+  /** Each team's name as stored and a competition it played in, for finding its badge. */
+  teamRefs?: Record<string, { name: string; leagueId: string }>;
+  /** The newest season only: the team of the most recent game (two teams in a season happens). */
+  latest?: { team: string; ref: { name: string; leagueId: string } };
   gp: number;
   min: number;
   pts: number;
@@ -131,7 +136,10 @@ async function loadCareer(ids: string[]): Promise<CareerSeason[]> {
       bySeason.set(s.key, line);
     }
     const team = clubDisplayName(String(r.team_name || ""));
-    if (team && !line.teams.includes(team)) line.teams.push(team);
+    if (team && !line.teams.includes(team)) {
+      line.teams.push(team);
+      (line.teamRefs ??= {})[team] = { name: String(r.team_name), leagueId: String(r.league_id) };
+    }
     line.gp += 1;
     line.min += parseMinutesPlayed(r);
     line.pts += Number(r.spoints) || 0;
@@ -142,7 +150,12 @@ async function loadCareer(ids: string[]): Promise<CareerSeason[]> {
     line.fgm += Number(r.sfieldgoalsmade) || 0;
     line.fga += Number(r.sfieldgoalsattempted) || 0;
   }
-  return Array.from(bySeason.values()).sort((a, b) => b.order - a.order || b.key.localeCompare(a.key));
+  const seasons = Array.from(bySeason.values()).sort((a, b) => b.order - a.order || b.key.localeCompare(a.key));
+  if (seasons[0] && seasons[0].teams.length > 1) {
+    const last = (await latestTeams(games as any, () => "me")).get("me");
+    if (last) seasons[0].latest = { team: clubDisplayName(last.team), ref: { name: last.team, leagueId: last.leagueId } };
+  }
+  return seasons;
 }
 
 // ── The headshot, fast ──────────────────────────────────────────────────────

@@ -48,6 +48,7 @@ import type { AccoladeCardPlayer } from "@/components/cards/AccoladeCard";
 import { fetchPlayerRecordMaxes, type RecordMaxes } from "@/lib/recordMaxes";
 import { stopLabel } from "@/lib/leagueChildren";
 import { useGameLogOnOff } from "@/hooks/useGameLogOnOff";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const EMPTY_RECORD_MAXES: RecordMaxes = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, tpm: 0 };
 
@@ -2304,12 +2305,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
       return <AppProfileView loading color={null} name="" art={{ kind: "photo", url: null, initials: "" }} tabs={[]} tab="" onTab={() => {}} onBack={onBack} />;
     }
     return (
-      <div className="flex items-center justify-center py-20">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 mx-auto mb-4" style={{ borderColor: readablePrimary.accent }}></div>
-          <p className="text-sm text-[color:var(--ch-muted)]">Loading player profile...</p>
-        </div>
-      </div>
+      <SwishLoader size="lg" label="Loading player profile" className="min-h-[50vh]" />
     );
   }
 

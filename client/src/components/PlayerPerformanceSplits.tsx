@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import ShareableCard from "@/components/ShareableCard";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 // ---------------------------------------------------------------------------
 // Data: one row of player_on_off_season (filled by refresh_player_on_off)
@@ -380,12 +381,7 @@ export function PlayerPerformanceSplits({
 
   if (isLoading) {
     return shell(
-      <div className="animate-pulse space-y-2">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="ch-tile h-16" />)}
-        </div>
-        {[...Array(6)].map((_, i) => <div key={i} className="h-8 rounded bg-[color:var(--ch-surface-3)]" />)}
-      </div>,
+      <SwishLoader label="Loading on/off data" className="min-h-[240px]" />,
     );
   }
   if (isError) return shell(<p className="text-sm text-[color:var(--ch-text-2)]">On/off data is unavailable right now.</p>);

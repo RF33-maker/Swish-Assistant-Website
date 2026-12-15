@@ -11,6 +11,7 @@ import SectionHeader from "@/components/home/SectionHeader";
 import { clubDisplayName, clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { loadLeagueResults, type TableRow } from "@/lib/leagueTables";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's Home: the full table for each league you follow, from this
@@ -75,7 +76,7 @@ export default function YourLeaguesSection() {
   const { data: follows = [] } = useFollows();
   const { data: claim } = useMyClaim(user?.id);
   const keys = follows.filter((f) => f.kind === "league").map((f) => f.key);
-  const { data: loaded = [] } = useQuery({
+  const { data: loaded = [], isLoading } = useQuery({
     queryKey: ["home-league-tables", keys.join("|")],
     enabled: keys.length > 0,
     staleTime: 5 * 60 * 1000,
@@ -89,11 +90,12 @@ export default function YourLeaguesSection() {
     .map((t, i) => ({ t, i, yours: t.pool && t.rows.some((r) => isMine(r.team)) ? 0 : 1 }))
     .sort((a, b) => (a.t.label === b.t.label ? a.yours - b.yours : 0) || a.i - b.i)
     .map((x) => x.t);
-  if (!user || !tables.length) return null;
+  if (!user || (!tables.length && !isLoading)) return null;
 
   return (
     <section className="max-w-7xl mx-auto w-full px-5 md:px-8 pt-8 pb-2" aria-labelledby="your-leagues-heading">
       <SectionHeader id="your-leagues-heading" eyebrow="Your leagues" title="The table" />
+      {isLoading && <SwishLoader label="Loading your tables" className="min-h-[220px]" />}
       <div className="mt-3 -mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x snap-mandatory scroll-px-5">
         <div className="flex gap-3 w-max pb-1">
           {tables.map((t) => {

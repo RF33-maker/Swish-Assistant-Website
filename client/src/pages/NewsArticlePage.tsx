@@ -11,6 +11,7 @@ import ArticleView from "@/components/news/ArticleView";
 import { NewsCard, NEWS_COLUMNS } from "@/components/news/NewsCards";
 import { NEWS_QUERY_KEY, fetchArticleTags } from "@/lib/newsArticles";
 import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const ARTICLE_COLUMNS =
   "id, title, slug, summary, body, content, article_type, image_url, image_alt, image_credit, source_url, league, published_at, updated_at, is_published";
@@ -140,16 +141,7 @@ export default function NewsArticlePage() {
     return (
       <PageShell>
         <article className="max-w-3xl mx-auto px-4 md:px-6 pt-6">
-          <div className="ch-skel h-4 w-24 mb-4" />
-          <div className="ch-skel h-10 w-full mb-3" />
-          <div className="ch-skel h-10 w-3/4 mb-6" />
-          <div className="ch-skel h-72 w-full rounded-[14px] mb-8" />
-          <div className="space-y-3">
-            <div className="ch-skel h-4 w-full" />
-            <div className="ch-skel h-4 w-full" />
-            <div className="ch-skel h-4 w-5/6" />
-            <div className="ch-skel h-4 w-4/5" />
-          </div>
+          <SwishLoader size="lg" label="Loading article" className="min-h-[60vh]" />
         </article>
       </PageShell>
     );

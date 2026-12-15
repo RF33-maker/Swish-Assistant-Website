@@ -411,10 +411,39 @@ html.native-app.keyboard-open .ask-page-main {
   height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
 }
 
-/* The Ask screens in the app (Home's Ask mode and the /ask page): the aurora
-   fills the whole screen, so the strip under the clock and the header go
-   see-through and the logo sits straight on the light. The header is lifted
-   over the background, which is fixed and later in the page. */
+/* Home's Ask conversation runs to the bottom of the screen, under the
+   docked bar and the tabs (or to the keyboard), and the page under it
+   doesn't scroll: no strip of Home's background below the answers. The
+   foot of the answers leaves room for the bar and its note. */
+html.native-app.home-ask-open,
+html.native-app.home-ask-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html.native-app.home-ask-open body {
+  padding-bottom: 0;
+  /* iOS still scrolls an overflow:hidden page by touch (a swipe the answers
+     can't take any further goes to the page), so pin it in place. */
+  position: fixed;
+  inset: 0;
+  width: 100%;
+}
+html.native-app.home-ask-open .ask-page-main {
+  height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
+}
+html.native-app.home-ask-open.keyboard-open .ask-page-main {
+  height: calc(var(--kb-screen-h, 100dvh) - var(--kb-h, 0px) - var(--app-header-h) - env(safe-area-inset-top));
+}
+.ask-dock-room {
+  height: calc(var(--app-tab-bar-height) + 56px + 34px);
+}
+html.keyboard-open .ask-dock-room {
+  height: calc(56px + 10px + 34px);
+}
+
+/* The Ask screens in the app (Home's Ask mode and the /ask page): the strip
+   under the clock and the header go see-through, so the page runs up under
+   the logo. The header is lifted over the rest of the page. */
 html.native-app.ask-backdrop body::before {
   background: transparent;
 }
@@ -426,49 +455,13 @@ html.native-app.ask-backdrop .site-header {
 }
 
 /* The small print under the question box keeps a soft halo of the page's own
-   background, so it stays readable when a bright fold of aurora passes behind. */
+   background, so it stays readable over the basketball's glow. */
 .ask-fineprint {
   text-shadow: 0 0 3px #f8fafc, 0 0 8px rgba(248, 250, 252, 0.95), 0 0 14px rgba(248, 250, 252, 0.8);
 }
 
 .dark .ask-fineprint {
   text-shadow: 0 0 3px #0a0a0f, 0 0 8px rgba(10, 10, 15, 0.9), 0 0 14px rgba(10, 10, 15, 0.75);
-}
-
-/* Faint words in the aurora while Ask works (AuroraWords): made of light, so
-   they only lighten what's behind them (screen) and show only where the
-   aurora is lit; plain background stays untouched. Soft-edged and slow, and
-   they fade with the light when the answer lands. Screening a pale colour is
-   a gentle change, so light mode needs a higher opacity for the same faintness. */
-.aurora-words { transition: opacity 1.8s ease; }
-.aurora-words.is-calming { opacity: 0; }
-.aurora-word {
-  position: absolute;
-  white-space: nowrap;
-  font-family: var(--font-display);
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: lowercase;
-  color: #fff1d6;
-  opacity: 0;
-  mix-blend-mode: screen;
-  text-shadow: 0 0 16px rgba(255, 236, 200, 0.9);
-  --aw-gain: 2;
-  animation-name: aurora-word;
-  animation-timing-function: ease-in-out;
-  animation-fill-mode: both;
-}
-.dark .aurora-word {
-  /* Saturated, so the lift stays warm instead of greying the orange. */
-  color: #ff9a3a;
-  text-shadow: 0 0 14px rgba(255, 140, 40, 0.8), 0 0 34px rgba(249, 115, 22, 0.6);
-  --aw-gain: 1;
-}
-@keyframes aurora-word {
-  0% { opacity: 0; transform: translate(-50%, -50%) translateY(10px); filter: blur(8px); }
-  35% { opacity: calc(var(--aw-peak, 0.2) * var(--aw-gain, 1)); filter: blur(1.4px); }
-  62% { opacity: calc(var(--aw-peak, 0.2) * var(--aw-gain, 1)); filter: blur(1.6px); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--aw-dx, 0px)), -50%) translateY(-14px); filter: blur(9px); }
 }
 
 /* Toasts drop in from the top on phones, so keep them below the clock. */
@@ -1259,9 +1252,10 @@ html.dark {
 html.app-intro-open #root {
   opacity: 0;
 }
-html.app-intro-open.app-intro-arriving #root {
+/* Covered by the opening's backdrop: the page draws itself underneath, so
+   there's nothing left to draw when the backdrop fades. */
+html.app-intro-open.app-intro-covered #root {
   opacity: 1;
-  transition: opacity calc(520ms * var(--intro-speed, 1)) ease-out calc(80ms * var(--intro-speed, 1));
 }
 /* The logo the hoop becomes stays hidden while the hoop is in the air, and
    shows in the frame it lands (components/AppIntro.tsx), so only one is ever seen. */
@@ -1297,10 +1291,6 @@ html.dark .app-intro-bg {
 html.native-app.dark .app-intro-bg {
   background: #000;
 }
-.app-intro--fly .app-intro-bg {
-  opacity: 0;
-  transition: opacity calc(560ms * var(--intro-speed, 1)) ease-out calc(120ms * var(--intro-speed, 1));
-}
 .app-intro-mark {
   position: absolute;
   left: 50%;
@@ -1315,9 +1305,13 @@ html.native-app.dark .app-intro-bg {
   user-select: none;
   -webkit-user-select: none;
 }
-/* One smooth move: eases off the spot, glides, and settles into the logo. */
-.app-intro--fly .app-intro-mark {
-  transition: transform calc(760ms * var(--intro-speed, 1)) cubic-bezier(0.65, 0, 0.25, 1);
+/* The glass, centred over the hoop; AppIntro.tsx fades it in as it starts. */
+.app-intro-glass {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  max-width: none;
+  opacity: 0;
 }
 /* The glimmer: a streak of light crosses the hoop left to right (masked to
    the logo, so it only lights the orange) and the hoop swells a touch as it
@@ -1381,18 +1375,11 @@ html.native-app.dark .app-intro-bg {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .app-intro-mark {
-    transition: none !important;
-  }
   .app-intro-shine {
     display: none;
   }
   .app-intro--shine .app-intro-mark img {
     animation: none;
-  }
-  .app-intro--fly .app-intro-mark {
-    opacity: 0;
-    transition: opacity calc(400ms * var(--intro-speed, 1)) ease !important;
   }
 }
 
@@ -1514,8 +1501,8 @@ html.native-app.dark.home-switching .app-tab-bar {
 /* App Home: the Search / Ask Swish switch (HomeModeSwitch). An orange thumb
    sits under the current mode. On Search it nudges towards Ask every few
    seconds and the gradient sparkle jumps when bumped. Picking Ask wakes it:
-   the thumb slides over, aurora light spreads through the switch, a glow
-   floods the bar, and the aurora keeps drifting while Ask is on. */
+   the thumb slides over and a glow floods the bar; the switch stays orange
+   and breathes while Ask is on. */
 .home-switch { isolation: isolate; background: rgb(241 245 249); transition: box-shadow .4s ease; }
 .dark .home-switch { background: rgba(255, 255, 255, 0.1); }
 .home-switch-btn { position: relative; z-index: 2; height: 2rem; width: 2rem; border-radius: 9999px; display: grid; place-items: center; }
@@ -1525,6 +1512,14 @@ html.native-app.dark.home-switching .app-tab-bar {
 }
 .home-switch.is-search .home-search-icon { color: #fff; }
 .home-switch.is-search .home-ask-icon { stroke: url(#home-ask-grad); filter: drop-shadow(0 0 3px rgba(249, 115, 22, 0.45)); }
+
+/* Inside Home's docked bar: no track of its own, the bar is the track; on
+   Ask the thumb stays orange under a white sparkle. */
+.home-switch.is-inset, .dark .home-switch.is-inset { background: transparent; }
+.home-switch.is-inset.is-ask { background: transparent; box-shadow: none; animation: none; }
+.home-switch.is-inset.is-ask .home-switch-thumb { background: #f97316; box-shadow: 0 1px 6px rgba(234, 88, 12, 0.4); }
+.home-switch.is-inset.is-ask .home-ask-icon { color: #fff; }
+.home-switch.is-inset.is-ask .home-search-icon { color: var(--ch-muted); }
 
 /* Search: the nudge. The thumb (and its icon) bump towards Ask and bounce
    back; the sparkle jumps as it's hit. */
@@ -1553,7 +1548,7 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
 .home-switch.is-search.is-arriving .home-switch-thumb { animation: home-thumb-back .45s cubic-bezier(.34, 1.56, .64, 1) both, home-nudge 5s ease-in-out 3s infinite; }
 @keyframes home-thumb-back { from { transform: translateX(34px); } to { transform: translateX(0); } }
 
-/* Ask: awake. A white thumb with an orange sparkle over drifting aurora. */
+/* Ask: awake. A white thumb with an orange sparkle on solid orange. */
 .home-switch.is-ask {
   background: #ea580c;
   box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.45), 0 0 16px rgba(249, 115, 22, 0.5);
@@ -1566,30 +1561,10 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
   0%, 100% { box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.45), 0 0 12px rgba(249, 115, 22, 0.4); }
   50% { box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.6), 0 0 22px rgba(249, 115, 22, 0.65); }
 }
-/* clip-path, not overflow + radius: Safari leaks blurred children past rounded corners. */
-.home-aurora { position: absolute; inset: 0; z-index: 0; border-radius: inherit; clip-path: inset(0 round 9999px); background: #ea580c; }
-.home-aurora i { position: absolute; border-radius: 50%; filter: blur(7px); mix-blend-mode: screen; }
-.home-aurora i:nth-child(1) { width: 120%; height: 200%; left: -55%; top: -70%; background: radial-gradient(closest-side, #fde047, transparent); animation: home-aur-a 4.2s ease-in-out infinite alternate; }
-.home-aurora i:nth-child(2) { width: 110%; height: 190%; left: 30%; top: -40%; background: radial-gradient(closest-side, #fb7185, transparent); animation: home-aur-b 5.4s ease-in-out infinite alternate; }
-.home-aurora i:nth-child(3) { width: 100%; height: 170%; left: -10%; top: 10%; background: radial-gradient(closest-side, #fdba74, transparent); animation: home-aur-c 3.6s ease-in-out infinite alternate; }
-/* A curtain of light sweeping through. */
-.home-aurora i:nth-child(4) { width: 55%; height: 300%; top: -100%; left: -60%; border-radius: 0; filter: blur(4px); background: linear-gradient(90deg, transparent, rgba(255, 247, 237, 0.75), transparent); transform: skewX(-18deg); animation: home-aur-sweep 3.4s ease-in-out infinite; }
-@keyframes home-aur-a { to { transform: translate(70%, 30%) scale(1.25); } }
-@keyframes home-aur-b { to { transform: translate(-75%, 20%) scale(0.85); } }
-@keyframes home-aur-c { to { transform: translate(45%, -35%) scale(1.3); } }
-@keyframes home-aur-sweep { 0% { left: -60%; } 60%, 100% { left: 120%; } }
-
-/* The wake-up: the thumb slides over, the aurora spreads out from it, and a
-   glow floods across the bar and fades. */
+/* The wake-up: the thumb slides over, and a glow floods across the bar and
+   fades. */
 .home-switch.is-ask.is-arriving .home-switch-thumb { animation: home-thumb-over .45s cubic-bezier(.34, 1.56, .64, 1) both; }
 @keyframes home-thumb-over { from { transform: translateX(0); background: #f97316; } to { transform: translateX(34px); } }
-@property --home-aur-r { syntax: '<length>'; initial-value: 120px; inherits: false; }
-.home-switch.is-ask.is-arriving .home-aurora {
-  -webkit-mask-image: radial-gradient(circle at 75% 50%, #000 var(--home-aur-r), transparent calc(var(--home-aur-r) + 6px));
-  mask-image: radial-gradient(circle at 75% 50%, #000 var(--home-aur-r), transparent calc(var(--home-aur-r) + 6px));
-  animation: home-aur-in .8s cubic-bezier(.22, 1, .36, 1) .12s both;
-}
-@keyframes home-aur-in { from { --home-aur-r: 0px; } to { --home-aur-r: 120px; } }
 .home-wake {
   position: absolute; z-index: 0; left: 52px; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px;
   border-radius: 50%; pointer-events: none;
@@ -1603,7 +1578,7 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-switch, .home-switch *, .home-aurora i { animation: none !important; }
+  .home-switch, .home-switch * { animation: none !important; }
   .home-wake { display: none; }
 }
 
@@ -1651,4 +1626,133 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .plus-rise, .plus-glow, .plus-mark { animation: none; }
   .plus-thumb, .plus-row { transition: none; }
+}
+
+/* ── Section loader (components/ui/swish-loader.tsx) ─────────────────────────
+   The Swish hoop draws itself: rim, net, base, then the colour comes in. One
+   clock for every part, so they all meet again when the drawing starts over. */
+.swish-loader { animation: swish-loader-in .2s .12s ease-out both; }
+/* Taking over from another loader: no fade, so the hoop never blinks. */
+.swish-loader-joined { animation: none; }
+.swish-loader-ghost { fill: currentColor; opacity: .09; }
+.swish-loader-fill { fill: #f5841f; animation: swish-loader-fill var(--swish-loader-cycle) var(--swish-loader-offset) linear infinite both; }
+.swish-loader-lines {
+  fill: none;
+  stroke: #f5841f;
+  stroke-width: 9;
+  stroke-linejoin: round;
+  animation: swish-loader-lines var(--swish-loader-cycle) var(--swish-loader-offset) linear infinite both;
+}
+.swish-loader-lines path {
+  stroke-dasharray: 100 100;
+  animation: swish-loader-rim var(--swish-loader-cycle) var(--swish-loader-offset) cubic-bezier(.5,.1,.5,1) infinite both;
+}
+.swish-loader-lines .swish-loader-net { animation-name: swish-loader-net; }
+.swish-loader-lines .swish-loader-base { animation-name: swish-loader-base; }
+@keyframes swish-loader-in { from { opacity: 0; } }
+@keyframes swish-loader-rim { 0% { stroke-dashoffset: 100; } 34%, 100% { stroke-dashoffset: 0; } }
+@keyframes swish-loader-net { 0%, 12% { stroke-dashoffset: 100; } 54%, 100% { stroke-dashoffset: 0; } }
+@keyframes swish-loader-base { 0%, 36% { stroke-dashoffset: 100; } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes swish-loader-fill { 0%, 50% { opacity: 0; } 68%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes swish-loader-lines { 0%, 56% { opacity: 1; } 70%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .swish-loader, .swish-loader-fill, .swish-loader-lines, .swish-loader-lines path { animation: none; }
+  .swish-loader-fill { opacity: 1; }
+  .swish-loader-lines { opacity: 0; }
+}
+
+/* App Home's docked search bar (components/home/HomeDock.tsx): it rides on
+   the tab bar, and Home leaves room for it. With the keyboard up the tab bar
+   goes, so the bar drops to just above the keyboard. */
+html.native-app.home-docked body {
+  padding-bottom: calc(var(--app-tab-bar-height) + 68px);
+}
+.home-dock-bar {
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.3), 0 2px 8px rgba(15, 23, 42, 0.06), 0 0 22px -4px rgba(249, 115, 22, 0.35);
+}
+/* The orange glow runs round the pill, not the old bar's rounded square. */
+.sa-pro .home-dock-bar.ch-search-glow::before { border-radius: 9999px; }
+/* The Following section fades in over whatever sits above it; with the bar
+   gone from under the greeting that was the greeting itself. */
+html.home-docked .home-following::before { display: none; }
+.dark .home-dock-bar {
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.08), 0 18px 40px -18px rgba(249, 115, 22, 0.45);
+}
+/* Where the bar's top edge sits (--dock-top, from the top of the screen):
+   on the tab bar, or just above the keyboard. The keyboard plugin only
+   shrinks the page about half a second after the keyboard starts moving, so
+   bottom-anchored things drop behind it for a moment and pop back up. The
+   bar is placed from the top instead, using the screen height and keyboard
+   height from keyboardWillShow (nativeApp.ts), which stay right before and
+   after the page shrinks, so it rides up with the keyboard. */
+html.native-app {
+  /* --app-tab-bar-height includes 10px above the tabs: the bar takes 7 of
+     them, leaving a 3px seam so the bar and tabs read as one unit. */
+  --dock-top: calc(100dvh - var(--app-tab-bar-height) + 7px - 56px);
+}
+html.native-app.keyboard-open {
+  --dock-top: calc(var(--kb-screen-h, 100dvh) - var(--kb-h, 0px) - 10px - 56px);
+}
+html.native-app .home-dock {
+  top: var(--dock-top);
+  bottom: auto;
+  transition: top 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* A search result's card (SearchPreview) rises out of the docked bar. It
+   lives in .home-raised-clip, a window whose bottom edge runs through the
+   middle of the bar, so it slides out of the bar and back in (dragging
+   too), never from the screen's edge. It's as wide as the bar with its foot
+   behind the bar, so card and bar read as one piece; the foot's padding
+   keeps the button clear of the bar. */
+.home-raised-clip {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--dock-top, 100dvh) + 28px);
+  overflow: hidden;
+  z-index: 47;
+  pointer-events: none;
+  transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.home-raised-clip .home-raised-card {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  max-height: calc(100% - env(safe-area-inset-top) - 12px);
+  border-radius: 24px 24px 0 0;
+  pointer-events: auto;
+  touch-action: none;
+  box-shadow: 0 -10px 30px -14px rgba(15, 23, 42, 0.35);
+  transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+  animation: home-card-rise 0.34s cubic-bezier(0.32, 0.72, 0, 1) backwards;
+}
+.home-raised-clip .home-raised-card.is-leaving {
+  transform: translateY(100%) !important;
+}
+.home-raised-foot { padding-bottom: 42px; }
+@keyframes home-card-rise { from { transform: translateY(100%); } to { transform: none; } }
+
+/* The tapped view's content stops just above the bar. */
+.home-dock-focus {
+  height: calc(var(--dock-top, 100dvh) - 4px);
+  transition: height 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.home-dock-cover, .home-dock-focus { animation: home-dock-in 0.22s ease-out both; }
+/* With the keyboard up there's less room: the ball shrinks so the questions fit. */
+.home-dock-ball { transition: transform 0.3s ease; }
+html.keyboard-open .home-dock-ball { transform: scale(0.7); margin: -14px 0; }
+.ask-history-in { animation: ask-history-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes ask-history-in { from { opacity: 0; transform: translateY(16px); } }
+@media (prefers-reduced-motion: reduce) { .ask-history-in { animation: none; } }
+.home-dock-ideas li { animation: home-dock-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.home-dock-ideas li:nth-child(2) { animation-delay: 0.05s; }
+.home-dock-ideas li:nth-child(3) { animation-delay: 0.1s; }
+.home-dock-prompt { animation: home-dock-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both; }
+@keyframes home-dock-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes home-dock-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .home-dock-cover, .home-dock-focus, .home-dock-prompt, .home-raised-card, .home-dock-ideas li { animation: none; }
 }

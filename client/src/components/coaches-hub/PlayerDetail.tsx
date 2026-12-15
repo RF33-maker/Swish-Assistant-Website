@@ -6,6 +6,7 @@ import { useReadableTeamColor } from '@/hooks/useReadableColor';
 import { getCategory, playerPercentileRow, type PercentileRow } from '@/lib/coachesHubCategories';
 import { fetchGameSchedule, fetchTeamScoresByGame } from '@/lib/coachesHubGameData';
 import ShotChart, { type ShotData } from '@/components/ShotChart';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface Props {
   player: PlayerSeasonAverage;
@@ -299,7 +300,7 @@ export default function PlayerDetail({ player, players, teams, brandColor, onBac
               <h3 className="text-[15px] md:text-base font-semibold tracking-tight text-slate-900 dark:text-white">Game log</h3>
             </div>
             {loading ? (
-              <p className="text-sm text-slate-400 dark:text-neutral-500 py-4 text-center">Loading…</p>
+              <SwishLoader label="Loading game log" className="min-h-[160px]" />
             ) : gameLog.length === 0 ? (
               <p className="text-sm text-slate-400 dark:text-neutral-500 py-4 text-center">No games found yet.</p>
             ) : (

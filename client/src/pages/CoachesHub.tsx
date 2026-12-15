@@ -43,6 +43,7 @@ import {
 } from "@/lib/advancedStats";
 import { fetchAndMergePlayerRankings, type PlayerSeasonAverage } from "@/lib/playerRankings";
 import { EXCLUDE_LIVE_GAMES } from "@/lib/gameResults";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export type { PlayerSeasonAverage };
 
@@ -820,7 +821,7 @@ export default function CoachesHub() {
           <div className="w-40 h-1 rounded-full overflow-hidden bg-[color:var(--ch-surface-3)]">
             <div className="h-full w-1/3 rounded-full bg-[color:var(--ch-accent)] animate-[ch-load_1.1s_ease-in-out_infinite]" />
           </div>
-          <p className="text-[13px] text-[color:var(--ch-text-2)]">Preparing your Coaches Hub…</p>
+          <SwishLoader size="lg" note="Preparing your Coaches Hub…" />
         </div>
       </div>
     );
@@ -979,20 +980,7 @@ export default function CoachesHub() {
   );
 
   const loadingPanels = (
-    <div className="space-y-4 md:space-y-5">
-      <div>
-        <div className="ch-skel h-4 w-40 mb-5" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-[104px]" />)}
-        </div>
-      </div>
-      <div>
-        <div className="ch-skel h-4 w-32 mb-5" />
-        <div className="space-y-3">
-          {[0, 1, 2].map((i) => <div key={i} className="ch-skel h-9" />)}
-        </div>
-      </div>
-    </div>
+    <SwishLoader label="Loading season stats" className="min-h-[320px]" />
   );
 
   // Season profile + squad — shared by the coach dashboard (inside
@@ -1301,7 +1289,7 @@ export default function CoachesHub() {
           />
         ) : isCoach && statsLoading ? (
           <div className="ch-card h-[196px] md:h-[236px] mb-5 md:mb-6 overflow-hidden">
-            <div className="ch-skel w-full h-full rounded-none" />
+            <SwishLoader label="Loading your team" className="h-full" />
           </div>
         ) : (
           <section
@@ -1355,9 +1343,7 @@ export default function CoachesHub() {
             </div>
 
             {topLeaguesLoading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
-                {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="ch-skel h-[108px]" />)}
-              </div>
+              <SwishLoader label="Loading leagues" className="min-h-[160px]" />
             ) : topLeaguesError ? (
               <p className="text-sm text-[color:var(--ch-muted)] py-2">League suggestions are temporarily unavailable.</p>
             ) : topLeagues.length === 0 ? (

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
+import { MARK_BLADE_LEFT, MARK_BLOCKS_LEFT, MARK_CENTRE_X, MARK_NET_BASE, MARK_RIM } from "@/lib/swishMarkPaths";
 
 /**
  * The 3D Swish hoop on the Swish+ page: one hoop per plan on a carousel, the
@@ -32,21 +33,9 @@ export interface HoopLive {
 }
 
 // The logo in its own 512 × 512 space (assets/swish-mark-512.png).
-const CX = 256;
+const CX = MARK_CENTRE_X;
 const CY = 251;
 const RIM_Y = 114;
-const RIM =
-  "M104 112C104 94 172 80 256 80S408 94 408 112C408 137 340 155.5 256 155.5S104 137 104 112Z" +
-  "M119.5 112C119.5 104 181 97 256 97S392.5 104 392.5 112C392.5 121 331 127.6 256 127.6S119.5 121 119.5 112Z";
-// The left half of the net; the right half is its mirror image.
-const BLADE_LEFT =
-  "M108.5 147C144 188 163.5 236 163.5 284C163.5 322 154 352 138 382.5C170 356 188.5 320 188.5 276C188.5 222 158 176 108.5 147Z";
-const BLOCKS_LEFT = [
-  "M161.5 166C187 170 217 173 249.5 174V220.3C232 221 215 223 199.5 225.8C190 202 178 183 161.5 166Z",
-  "M203 239C217 236.3 233 234.6 249.5 234.3V289.3C232 291 217 299 201.7 311.5C209 287 208.5 262 203 239Z",
-  "M249.5 302.8C217 307 200 335 182.3 366.8C203 383 225 391 249.5 392.2Z",
-];
-const NET_BASE = "M175 377.7C199 396 226 405.3 256 405.3S313 396 336.5 377.7L343.7 385.8C318 409 288 422 256 422S194 409 168.3 385.8Z";
 
 const UNIT = 2.3 / 342; // the logo is 342 tall; the hoop stands 2.3 units
 
@@ -100,11 +89,11 @@ function bent(shapes: THREE.Shape[], depth: number, depthAt: (x: number, y: numb
 
 function hoopGeometry() {
   // The rim is a ring seen from just above: its lower edge is the near side.
-  const rim = bent(shapesOf(RIM), 15, (_x, y) => (y - RIM_Y) * 1.7);
+  const rim = bent(shapesOf(MARK_RIM), 15, (_x, y) => (y - RIM_Y) * 1.7);
   const curve = (x: number) => 60 * (1 - ((x - CX) / 150) ** 2);
-  const blade = shapesOf(BLADE_LEFT);
-  const half = BLOCKS_LEFT.flatMap(shapesOf);
-  const frame = bent([...blade, ...blade.map(mirrored), ...shapesOf(NET_BASE)], 20, curve);
+  const blade = shapesOf(MARK_BLADE_LEFT);
+  const half = MARK_BLOCKS_LEFT.flatMap(shapesOf);
+  const frame = bent([...blade, ...blade.map(mirrored), ...shapesOf(MARK_NET_BASE)], 20, curve);
   const blocks = bent([...half, ...half.map(mirrored)], 20, curve);
   return { rim, frame, blocks };
 }

@@ -138,9 +138,11 @@ export type AskEvent =
 export interface AskQuota {
   tier: "free" | "pro";
   hour: { used: number; max: number };
+  /** The daily allowance (the live server's main limit since the daily limits change). */
+  day?: { used: number; max: number };
   week: { used: number; max: number };
   month: { used: number; max: number };
-  /** The window that is full, if any. */
+  /** The window that is full, if any ("day" too, from the live server). */
   exhausted: "hour" | "week" | "month" | null;
   /** ISO time the exhausted window frees a slot. */
   resetAt: string | null;

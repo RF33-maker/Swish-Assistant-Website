@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { Helmet } from "react-helmet-async";
-import { BadgeCheck, Loader2 } from "lucide-react";
+import { BadgeCheck } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { supabase } from "@/lib/supabase";
 import { fetchMyAccess, type MyAccess } from "@/lib/billingApi";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Where Stripe sends a coach after paying. Access is switched on by the Stripe
@@ -67,7 +68,7 @@ export default function CoachAccessSuccessPage() {
           </div>
         ) : (
           <div className="ch-rise" data-testid="success-waiting">
-            <Loader2 className="mx-auto h-8 w-8 animate-spin text-[color:var(--ch-accent)]" />
+            <SwishLoader size="lg" label="Setting up your team" />
             <h1 className="mt-4 ch-display uppercase font-bold tracking-tight text-[2rem] text-[color:var(--ch-text)]">Setting up your team</h1>
             <p className="mt-2 text-[15px] text-[color:var(--ch-text-2)]">Thanks, payment received. This takes a few seconds.</p>
           </div>

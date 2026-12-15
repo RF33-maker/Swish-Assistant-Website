@@ -27,6 +27,8 @@ import YourLeaguesSection from "@/components/home/YourLeaguesSection"
 import FeedHighlights from "@/components/home/FeedHighlights"
 import PhotographerSpotlight from "@/components/home/PhotographerSpotlight"
 import { HomeAsk, HomeModeSwitch, useHomeMode } from "@/components/home/HomeModeToggle"
+import HomeDock, { HOME_DOCKED_BAR } from "@/components/home/HomeDock"
+import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { useFollows } from "@/lib/follows"
 import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
@@ -109,7 +111,9 @@ export default function LandingPage() {
 
   // The app's Home can be the site search or Ask Swish, chosen at the top.
   const [mode, setMode] = useHomeMode();
-  if (isNativeApp && mode === "ask") {
+  const { turns: askTurns } = useAskSwish();
+  // With the docked bar, Ask stays on Home until a question has been sent.
+  if (isNativeApp && mode === "ask" && (!HOME_DOCKED_BAR || askTurns.length > 0)) {
     return (
       <div
         className={`${SITE_RAIL_OFFSET} sa-pro relative min-h-screen flex flex-col [--ch-bg:#f8fafc] dark:[--ch-bg:#0a0a0f]`}
@@ -118,6 +122,8 @@ export default function LandingPage() {
         {/* The Ask panel's own background, so the header and the switch run into it without a seam. */}
         <SiteHeader hideSearch />
         <HomeAsk mode={mode} onChange={setMode} />
+        {/* The same one bar as Home's, set to Ask, for the next question. */}
+        {HOME_DOCKED_BAR && <HomeDock conversation onAsk={() => {}} onSearch={() => setMode("search")} />}
       </div>
     );
   }
@@ -130,7 +136,8 @@ export default function LandingPage() {
       {/* Layers: the scroll story paints behind everything (z-0), the page
           sits above it (z-1), and the story's basketballs are drawn over the
           top (z-2) — pointer-events-free except the page itself. */}
-      <ScrollStory />
+      {/* The balls land on the search bar; with the bar docked at the bottom there is nothing up top for them. */}
+      {!(isNativeApp && HOME_DOCKED_BAR) && <ScrollStory />}
       {/* The homepage's title used to come only from index.html, so once other
           pages started setting theirs via Helmet (e.g. /scores), navigating
           back here kept their title. Declaring it restores it in-app. */}
@@ -215,7 +222,11 @@ export default function LandingPage() {
       {/* Content first (Bleacher Report / StatMuse): today's bar with
           search and league shortcuts, then the games and the week's top
           performances. */}
-      <HomeTodayBar searchLeading={isNativeApp ? <HomeModeSwitch mode={mode} onChange={setMode} /> : undefined} />
+      <HomeTodayBar
+        searchLeading={isNativeApp ? <HomeModeSwitch mode={mode} onChange={setMode} /> : undefined}
+        noSearch={isNativeApp && HOME_DOCKED_BAR}
+      />
+      {isNativeApp && HOME_DOCKED_BAR && <HomeDock onAsk={() => setMode("ask")} />}
 
       {/* The app is the user's own: who they follow, their next game, their
           leagues' tables and Feed come before everything else. */}

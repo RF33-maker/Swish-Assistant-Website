@@ -18,6 +18,7 @@ import {
   getPublicProfile,
   rpcErrorMessage,
 } from "@/lib/playerClaims";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 // Owners edit player_owner_fields only — never public.players. RLS allows
 // this for an approved claim and nothing else; DOB isn't editable here at all.
@@ -200,9 +201,7 @@ export default function EditMyProfilePage() {
         )}
 
         {claim === undefined ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" />
-          </div>
+          <SwishLoader size="lg" label="Loading your profile" className="min-h-[40vh]" />
         ) : claim?.status !== "approved" ? (
           <div className="ch-rise py-6 text-center space-y-3">
             <p className="text-sm text-[color:var(--ch-text-2)]">
