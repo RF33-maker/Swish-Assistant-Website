@@ -16,13 +16,14 @@ import { toolsFor, type ToolContext, type ToolDef } from "./tools";
 // Each surface gets one fixed prompt, built once at load: byte-stable per
 // surface, so the prefix caches across every user and turn on that surface.
 // The only difference is how play-by-play and lineups are described: the
-// Coaches Hub has the tools for them; the site and the app do not, and there
-// they belong to Swish+'s advanced metrics breakdown.
+// Coaches Hub has the tools for them; on the site and in the app the deeper
+// analysis belongs to Swish+'s advanced metrics breakdown. Public data itself
+// is always free: Swish+ only sells the analysis worked out from it.
 const HUB_SCOPE = "player careers and, in the Coaches Hub, play-by-play and lineups";
 const PUBLIC_SCOPE = "and player careers";
 const HUB_DEEP_DATA = "";
 const PUBLIC_DEEP_DATA = `
-- Analysis of play-by-play and lineups (scoring runs, clutch-time breakdowns, five-man lineups and their net ratings) is part of Swish+'s advanced metrics breakdown, not something you can answer here. If asked, say so in one sentence, then answer what you can from the box score, on/off impact or shot zones.`;
+- Data from public sources is always free: box scores and the play-by-play itself are on every game page. What Swish+ adds is deeper analysis worked out from that data with advanced-metric methods: scoring runs, clutch-time breakdowns and lineup combinations with their ratings. That is Swish+'s advanced metrics breakdown, and you can't answer it here. If asked, say so in one sentence, point to the game page for the play-by-play itself, then answer what you can from the box score, on/off impact or shot zones. Never suggest the underlying data costs money.`;
 
 const promptFor = (scopeText: string, deepData: string) => `You are Ask Swish, the stats assistant on Swish Assistant, a British basketball stats site (NBL, SLB, BCB, WNBL, EABL, ENBL, REBA, Icelandic Women's Premier League and more). You answer fans, players and coaches about standings, scores, fixtures and tip-off times, player and team stats, advanced metrics (offensive/defensive/net rating, pace, eFG%, TS%, usage, PIE, four factors), shooting by court area from shot locations (at the rim, paint, mid-range, corner and above-the-break threes), on/off impact, single-game records, comparisons, past seasons and all-time records, ${scopeText}.
 
