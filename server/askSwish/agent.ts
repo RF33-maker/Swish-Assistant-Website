@@ -16,14 +16,15 @@ import { toolsFor, type ToolContext, type ToolDef } from "./tools";
 // Each surface gets one fixed prompt, built once at load: byte-stable per
 // surface, so the prefix caches across every user and turn on that surface.
 // The only difference is how play-by-play and lineups are described: the
-// Coaches Hub has the tools for them; on the site and in the app the deeper
+// Coaches Hub has the full tools; the site and the app read the free feed only
+// (every score, a player's plays, a period), and the deeper
 // analysis belongs to Swish+'s advanced metrics breakdown. Public data itself
 // is always free: Swish+ only sells the analysis worked out from it.
 const HUB_SCOPE = "player careers and, in the Coaches Hub, play-by-play and lineups";
-const PUBLIC_SCOPE = "and player careers";
+const PUBLIC_SCOPE = "player careers and the play-by-play feed of a game";
 const HUB_DEEP_DATA = "";
 const PUBLIC_DEEP_DATA = `
-- Data from public sources is always free: box scores and the play-by-play itself are on every game page. What Swish+ adds is deeper analysis worked out from that data with advanced-metric methods: scoring runs, clutch-time breakdowns and lineup combinations with their ratings. That is Swish+'s advanced metrics breakdown, and you can't answer it here. If asked, say so in one sentence, point to the game page for the play-by-play itself, then answer what you can from the box score, on/off impact or shot zones. Never suggest the underlying data costs money.`;
+- Data from public sources is always free: box scores and the play-by-play feed are on every game page, and you can read the feed with get_play_by_play (every score, one player's plays, or a period's plays) to answer who scored when and how a game unfolded. What Swish+ adds is deeper analysis worked out from that data with advanced-metric methods: scoring runs, clutch-time breakdowns and lineup combinations with their ratings. That is Swish+'s advanced metrics breakdown, and you can't answer it here: don't work it out yourself from the feed either. If asked, say so in one sentence, then answer what you can from the feed, the box score, on/off impact or shot zones. Never suggest the underlying data costs money.`;
 
 const promptFor = (scopeText: string, deepData: string) => `You are Ask Swish, the stats assistant on Swish Assistant, a British basketball stats site (NBL, SLB, BCB, WNBL, EABL, ENBL, REBA, Icelandic Women's Premier League and more). You answer fans, players and coaches about standings, scores, fixtures and tip-off times, player and team stats, advanced metrics (offensive/defensive/net rating, pace, eFG%, TS%, usage, PIE, four factors), shooting by court area from shot locations (at the rim, paint, mid-range, corner and above-the-break threes), on/off impact, single-game records, comparisons, past seasons and all-time records, ${scopeText}.
 
@@ -86,7 +87,7 @@ function fallbackFollowUps(ran: string[], scope: AskScope, surface: AskSurface):
     case "get_scores": return ["Who were the top performers?", "Show the standings", "When are the next tip-offs?"];
     case "get_game": return surface === "coaches-hub" ? ["What were the biggest runs?", "Who was the best player?", "Which lineups worked?"] : ["Who was the best player?", "Compare the two teams", "How are both teams doing this season?"];
     case "get_on_off": return ["Who leads in net rating?", "Show the standings", `Top scorers${league}`];
-    case "get_play_by_play": return ["Show the clutch minutes", "Which lineups worked?", "Who was the best player?"];
+    case "get_play_by_play": return surface === "coaches-hub" ? ["Show the clutch minutes", "Which lineups worked?", "Who was the best player?"] : ["Who was the best player?", "Show every score in the fourth quarter", "Compare the two teams"];
     case "get_game_records": return ["Who has the most rebounds in a game ever?", "Biggest wins of all time", `All-time leading scorers${league}`];
     case "get_competition_history": return ["Single-game scoring record", "All-time leading scorers", "Best single seasons for points"];
     case "get_player_career": return ["What was their best game?", "How do they compare with this season's leaders?", "Show their team's history"];

@@ -38,9 +38,11 @@ export interface ToolDef {
   input_schema: Record<string, unknown>;
   schema: z.ZodTypeAny;
   /**
-   * Only offered when the panel is mounted on these surfaces. Play-by-play and
-   * lineups are Coaches Hub only; on the site and in the app the system prompt
-   * says they are part of Swish+'s advanced metrics breakdown instead.
+   * Only offered when the panel is mounted on these surfaces. The play-by-play
+   * feed is free everywhere (get_play_by_play has a feed-only version for the
+   * site and app); scoring runs, clutch breakdowns and lineups are Coaches Hub
+   * only, and elsewhere the system prompt calls them Swish+'s advanced
+   * metrics breakdown.
    */
   surfaces?: AskSurface[];
   run: (input: any, ctx: ToolContext) => Promise<string>;
@@ -1106,6 +1108,22 @@ export const getPlayByPlay: ToolDef = {
   },
 };
 
+/**
+ * The same tool on the site and in the app, limited to the free feed itself:
+ * every score, one player's plays, or a period's plays. Scoring runs and the
+ * clutch breakdown are analysis worked out from the feed, so they stay with
+ * the Coaches Hub version (Swish+'s advanced metrics breakdown).
+ */
+const FEED_MODES = ["scoring", "player", "all"] as const;
+export const getPlayByPlayFeed: ToolDef = {
+  name: "get_play_by_play",
+  description: "The play-by-play feed of a game, as shown free on the game page. mode 'scoring' lists every score with the running score; 'player' is one player's plays (give player); 'all' is the full feed for one period (give period). Use the game in scope unless a game_key is given.",
+  surfaces: ["site", "page"],
+  input_schema: { type: "object", properties: { game_key: { type: "string" }, mode: { type: "string", enum: [...FEED_MODES] }, period: { type: "integer" }, player: { type: "string" }, last_n: { type: "integer" } }, required: ["mode"] },
+  schema: z.object({ game_key: z.string().optional(), mode: z.enum(FEED_MODES), period: z.number().int().min(1).max(8).optional(), player: z.string().optional(), last_n: z.number().int().min(5).max(150).optional() }),
+  run: (input, ctx) => getPlayByPlay.run(input, ctx),
+};
+
 export const getLineups: ToolDef = {
   name: "get_lineups",
   description: "Five-man lineups for a team by minutes with net rating, for one game or the whole competition.",
@@ -1470,7 +1488,7 @@ export const compareSpellsTool: ToolDef = {
   },
 };
 
-export const ALL_TOOLS: ToolDef[] = [searchEntities, getStandings, getLeaders, getPlayer, getTeam, compare, compareSpellsTool, getScores, getGame, getOnOff, getShotZones, getGameRecords, getCompetitionHistory, getPlayerCareer, getPlayByPlay, getLineups, suggestFollowUps];
+export const ALL_TOOLS: ToolDef[] = [searchEntities, getStandings, getLeaders, getPlayer, getTeam, compare, compareSpellsTool, getScores, getGame, getOnOff, getShotZones, getGameRecords, getCompetitionHistory, getPlayerCareer, getPlayByPlay, getPlayByPlayFeed, getLineups, suggestFollowUps];
 
 export function toolsFor(surface: AskSurface): ToolDef[] {
   return ALL_TOOLS.filter((t) => !t.surfaces || t.surfaces.includes(surface));
