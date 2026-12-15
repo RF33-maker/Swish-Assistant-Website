@@ -37,7 +37,11 @@ export interface ToolDef {
   description: string;
   input_schema: Record<string, unknown>;
   schema: z.ZodTypeAny;
-  /** Only offered when the panel is mounted on these surfaces. */
+  /**
+   * Only offered when the panel is mounted on these surfaces. Play-by-play and
+   * lineups are Coaches Hub only; on the site and in the app the system prompt
+   * says they are part of Swish+'s advanced metrics breakdown instead.
+   */
   surfaces?: AskSurface[];
   run: (input: any, ctx: ToolContext) => Promise<string>;
 }
@@ -1069,7 +1073,7 @@ function lineupDuringRun(run: Run, stints: d.LineupStint[], teamId: string | nul
 
 export const getPlayByPlay: ToolDef = {
   name: "get_play_by_play",
-  description: "Coaches Hub: the play-by-play of a game. mode 'runs' finds unanswered scoring runs; 'scoring' lists every score; 'clutch' is the last five minutes of Q4/OT; 'player' is one player's actions; 'all' is the full feed for one period. Use the game in scope unless a game_key is given.",
+  description: "The play-by-play of a game. mode 'runs' finds unanswered scoring runs; 'scoring' lists every score; 'clutch' is the last five minutes of Q4/OT; 'player' is one player's actions; 'all' is the full feed for one period. Use the game in scope unless a game_key is given.",
   surfaces: ["coaches-hub"],
   input_schema: { type: "object", properties: { game_key: { type: "string" }, mode: { type: "string", enum: ["runs", "scoring", "clutch", "player", "all"] }, period: { type: "integer" }, player: { type: "string" }, last_n: { type: "integer" } }, required: ["mode"] },
   schema: z.object({ game_key: z.string().optional(), mode: z.enum(["runs", "scoring", "clutch", "player", "all"]), period: z.number().int().min(1).max(8).optional(), player: z.string().optional(), last_n: z.number().int().min(5).max(150).optional() }),
@@ -1104,7 +1108,7 @@ export const getPlayByPlay: ToolDef = {
 
 export const getLineups: ToolDef = {
   name: "get_lineups",
-  description: "Coaches Hub: five-man lineups for a team by minutes with net rating, for one game or the whole competition.",
+  description: "Five-man lineups for a team by minutes with net rating, for one game or the whole competition.",
   surfaces: ["coaches-hub"],
   input_schema: { type: "object", properties: { team: { type: "string" }, game_key: { type: "string" }, league: { type: "string" }, limit: { type: "integer" } }, required: ["team"] },
   schema: z.object({ team: z.string().min(2), game_key: z.string().optional(), league: z.string().optional(), limit: z.number().int().min(1).max(20).optional() }),
