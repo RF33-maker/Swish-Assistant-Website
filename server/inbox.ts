@@ -9,12 +9,13 @@ import { supabaseAdmin } from "./supabaseServiceClient";
  *   GET /api/inbox       the signed-in person's items, newest first, and how many are unread
  *   GET /api/inbox/:id   one of their items, which marks it read
  *
- * The first kind is "prep": Swish+ Pro for players' Wednesday report on the next
- * opponent's top five (server/prep). Items keep what was sent, so a player can
+ * Kinds: "prep", Swish+ Pro for players' Wednesday report on the next
+ * opponent's top five, and "player_scout", the individual scouting report the
+ * day before each game (server/prep; migration 20261215 adds the kind). Items keep what was sent, so a player can
  * look back at earlier weeks.
  */
 
-export type InboxKind = "prep";
+export type InboxKind = "prep" | "player_scout";
 
 export interface InboxItemInput {
   kind: InboxKind;
@@ -31,6 +32,11 @@ const tableMissing = (error: { code?: string; message?: string } | null) =>
 
 /** Puts an item in someone's inbox unless it is already there. True when it was new. */
 export async function deliverToInbox(userId: string, item: InboxItemInput): Promise<boolean> {
+  return (await deliverToInboxWithId(userId, item)) != null;
+}
+
+/** As deliverToInbox, returning the new item's id (null when it was already there). */
+export async function deliverToInboxWithId(userId: string, item: InboxItemInput): Promise<string | null> {
   const { data, error } = await supabaseAdmin
     .from("inbox_items")
     .upsert(
@@ -39,7 +45,7 @@ export async function deliverToInbox(userId: string, item: InboxItemInput): Prom
     )
     .select("id");
   if (error) throw new Error(error.message);
-  return (data?.length ?? 0) > 0;
+  return (data?.[0] as { id?: string } | undefined)?.id ?? null;
 }
 
 /** Whether this person already has the item with this dedupe key. */

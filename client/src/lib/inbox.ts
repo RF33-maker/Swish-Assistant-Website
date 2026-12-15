@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { authHeaders } from "@/lib/billingApi";
 import type { PrepPlayer, PrepTip } from "@/lib/prep";
+import type { PlayerScoutReport } from "@/lib/playerScout";
 
 /**
  * The inbox in the app (server/inbox.ts). The first kind of item is the
@@ -11,7 +12,7 @@ import type { PrepPlayer, PrepTip } from "@/lib/prep";
 
 export interface InboxListItem {
   id: string;
-  kind: "prep";
+  kind: "prep" | "player_scout";
   title: string;
   summary: string | null;
   created_at: string;
@@ -36,9 +37,9 @@ export interface PrepInboxBody {
   tipsBy?: "phrasebook" | "ai";
 }
 
-export interface InboxItem extends InboxListItem {
-  body: PrepInboxBody;
-}
+export type InboxItem =
+  | (InboxListItem & { kind: "prep"; body: PrepInboxBody })
+  | (InboxListItem & { kind: "player_scout"; body: PlayerScoutReport });
 
 async function getJson<T>(url: string): Promise<T> {
   const res = await fetch(url, { headers: await authHeaders() });

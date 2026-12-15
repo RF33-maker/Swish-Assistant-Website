@@ -547,7 +547,7 @@ export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> 
 }
 
 /** Deletes the tokens Apple called dead and logs other failures. Returns how many went. */
-async function removeDeadTokens(results: Awaited<ReturnType<typeof sendPushes>>): Promise<number> {
+export async function removeDeadTokens(results: Awaited<ReturnType<typeof sendPushes>>): Promise<number> {
   const dead = results.filter((r) => r.unregistered).map((r) => r.token);
   if (dead.length) await supabaseAdmin.from("push_tokens").delete().in("token", dead);
   for (const r of results.filter((x) => !x.ok && !x.unregistered)) console.error(`[PushAlerts] APNs ${r.status} ${r.reason ?? ""}`);

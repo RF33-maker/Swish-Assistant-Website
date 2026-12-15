@@ -116,6 +116,9 @@ function Report({ data, report, color, accent }: { data: PrepResponse; report: P
   const quarters = report.quarters.filter((q) => q.net != null);
   return (
     <div data-testid="prep-report">
+      <Link href="/scout" className="mt-6 inline-flex text-[14px] font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-2" data-testid="prep-to-scout">
+        Your individual report: who you'll match up with →
+      </Link>
       <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-5">
         <FlatStat label="Record" value={report.record} />
         <FlatStat label="Average margin" value={fmtSigned(report.avgMargin)} />

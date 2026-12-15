@@ -34,6 +34,8 @@ export interface BoxLine {
   ssteals: number | null;
   sblocks: number | null;
   sfoulspersonal: number | null;
+  /** The side the line was for, as the box score spells it (only some loaders ask for it). */
+  team_name?: string | null;
 }
 
 export const BOX_COLUMNS = [
@@ -164,7 +166,7 @@ const fmtAvg = (key: ScoutMetric, v: number) => (PCT_METRICS.has(key) ? `${Math.
 const floor5 = (v: number) => Math.min(95, Math.floor(v / 5) * 5);
 
 /** "More than 90% of league regulars · league 1.7": never rounds a player up past where they are. */
-function compareText(key: ScoutMetric, p: number, avg: number): string {
+export function compareText(key: ScoutMetric, p: number, avg: number): string {
   const where = p >= 50 ? `More than ${floor5(p)}% of league regulars` : `Lower than ${floor5(100 - p)}% of league regulars`;
   return `${where} · league ${fmtAvg(key, avg)}`;
 }

@@ -5,6 +5,7 @@ import { ChevronLeft } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
 import { Tips, TopFive } from "@/components/prep/TopFive";
+import { PlayerScoutView } from "@/components/prep/PlayerScoutView";
 import { useAuth } from "@/hooks/use-auth";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { useReadableTeamColor } from "@/hooks/useReadableColor";
@@ -14,9 +15,10 @@ import { AI_TIPS_NOTE, fixtureWhen, tipList } from "@/lib/prep";
 import { clubDisplayName } from "@shared/teamIdentity";
 
 /**
- * /inbox: the inbox in the app. Swish+ Pro for players' Wednesday prep lands
- * here (server/prep, server/inbox.ts): the next opponent's top five, kept as it
- * was that week. /inbox/:id opens one, which marks it read.
+ * /inbox: the inbox in the app. Swish+ Pro for players' Wednesday prep (the
+ * next opponent's top five) and their individual scouting report (the day
+ * before each game) land here (server/prep, server/inbox.ts), kept as they were
+ * sent. /inbox/:id opens one, which marks it read.
  */
 
 const sentOn = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
@@ -76,7 +78,7 @@ export default function InboxPage() {
       <div className="mt-8" data-testid="inbox-empty">
         <p className="text-[15px] font-semibold text-[color:var(--ch-text)]">Nothing here yet</p>
         <p className="mt-1 text-[14px] text-[color:var(--ch-text-2)]">
-          With Swish+ Pro on your claimed player profile, your prep for the next game lands here every Wednesday: their top five, with the numbers on what they do well and where they don't.
+          With Swish+ Pro on your claimed player profile, your individual scouting report lands here the day before every game: who you'll likely match up with and where you have the edge.
         </p>
       </div>
     );
@@ -94,7 +96,7 @@ export default function InboxPage() {
   );
 }
 
-function PrepItem({ item }: { item: InboxItem }) {
+function PrepItem({ item }: { item: Extract<InboxItem, { kind: "prep" }> }) {
   const b = item.body;
   const roster = useScoutRoster(b.leagueId, b.opponent);
   const { primaryColor } = useTeamBranding({ teamName: b.teamName ?? "", leagueId: b.leagueId, enabled: !!b.teamName });
@@ -185,7 +187,7 @@ export function InboxItemPage() {
   } else if (item.isError || !item.data) {
     body = <p className="mt-8 text-[14px] text-[color:var(--ch-loss)]" role="alert">That message couldn't load. Try again in a minute.</p>;
   } else {
-    body = <PrepItem item={item.data} />;
+    body = item.data.kind === "player_scout" ? <PlayerScoutView report={item.data.body} sentAt={item.data.created_at} /> : <PrepItem item={item.data} />;
   }
   return (
     <Shell title={item.data?.title ?? "Inbox"}>

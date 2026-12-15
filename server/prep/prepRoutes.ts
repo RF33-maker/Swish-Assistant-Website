@@ -45,7 +45,7 @@ import {
 
 type Caller = { id: string; role: string | null };
 
-async function callerOf(req: Request): Promise<Caller | null> {
+export async function callerOf(req: Request): Promise<Caller | null> {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
   const { data, error } = await supabaseAdmin.auth.getUser(header.slice(7));
@@ -87,7 +87,7 @@ export async function claimForUser(userId: string): Promise<ClaimContext | null>
   return claimContext(data as any);
 }
 
-async function claimForSlug(slug: string): Promise<ClaimContext | null> {
+export async function claimForSlug(slug: string): Promise<ClaimContext | null> {
   const { data: player } = await supabaseAdmin.from("players").select("id").eq("profile_slug", slug).maybeSingle();
   if (!player) return null;
   const { data } = await supabaseAdmin
