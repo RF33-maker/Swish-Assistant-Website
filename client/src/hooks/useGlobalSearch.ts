@@ -8,7 +8,7 @@ export type SearchSuggestion =
   | { type: "competition"; name: string; slug: string; logo_url: string | null }
   | { type: "league"; name: string; slug: string; logo_url: string | null }
   | { type: "team"; name: string; league_id: string; league_name: string; league_slug: string }
-  | { type: "player"; name: string; team: string; player_id: string | number; player_slug: string | null; photo_url: string | null };
+  | { type: "player"; name: string; team: string; player_id: string | number; player_slug: string | null; photo_url: string | null; league_id?: string | null };
 
 interface LeagueRow {
   name: string;
@@ -188,6 +188,7 @@ export function useGlobalSearch() {
           player_id: best.id,
           player_slug: best.slug,
           photo_url: photoUrl,
+          league_id: best.league_id,
         } satisfies SearchSuggestion;
       });
 

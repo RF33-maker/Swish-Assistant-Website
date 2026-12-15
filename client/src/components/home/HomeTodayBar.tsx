@@ -77,13 +77,14 @@ export function HomeGreeting() {
   );
 }
 
-export default function HomeTodayBar({ searchLeading }: { searchLeading?: ReactNode } = {}) {
+/** `noSearch`: the app's docked bar (HomeDock) has taken the search. */
+export default function HomeTodayBar({ searchLeading, noSearch = false }: { searchLeading?: ReactNode; noSearch?: boolean } = {}) {
   const { data: leagues = [] } = useNavLeagues();
   // Back from Ask Swish: the bar has already glided into place, so nothing replays its entrance.
   const [still] = useState(takeSkipEntrance);
 
   return (
-    <div data-story="top" className={`${still ? "home-still " : ""}relative w-full max-w-7xl mx-auto px-5 md:px-8 ${isNativeApp ? "pt-1" : "pt-6 md:pt-9"} pb-6 md:pb-8`}>
+    <div data-story="top" className={`${still ? "home-still " : ""}relative w-full max-w-7xl mx-auto px-5 md:px-8 ${noSearch ? "-mt-5 pt-0 pb-2" : isNativeApp ? "pt-1 pb-6 md:pb-8" : "pt-6 md:pt-9 pb-6 md:pb-8"}`}>
 
       <HomeGreeting />
 
@@ -93,9 +94,11 @@ export default function HomeTodayBar({ searchLeading }: { searchLeading?: ReactN
           land on its top edge and it's what morphs into the hoop. The extra
           top margin is the shelf the resting balls sit on, clear of the
           headline. */}
-      <div data-story-search className="ch-search-in relative z-30 mt-10 md:mt-14 max-w-3xl mx-auto">
-        <HomeSearch leading={searchLeading} />
-      </div>
+      {!noSearch && (
+        <div data-story-search className="ch-search-in relative z-30 mt-10 md:mt-14 max-w-3xl mx-auto">
+          <HomeSearch leading={searchLeading} />
+        </div>
+      )}
 
       {/* The app reaches leagues from Explore; its Home keeps the search clear. */}
       {!isNativeApp && leagues.length > 0 && (

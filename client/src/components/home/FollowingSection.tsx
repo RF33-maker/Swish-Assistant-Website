@@ -278,7 +278,7 @@ export default function FollowingSection() {
     // A solid background, so the rail slides over the scroll story's hanging
     // hoop (drawn behind the page) the way cards do, rather than showing it
     // through; the soft edge above lets it fade in behind.
-    <section className="relative bg-[color:var(--ch-bg)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:h-10 before:bg-gradient-to-b before:from-transparent before:to-[color:var(--ch-bg)] max-w-7xl mx-auto w-full px-5 md:px-8 pt-6 pb-2" aria-labelledby="following-heading">
+    <section className="home-following relative bg-[color:var(--ch-bg)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:h-10 before:bg-gradient-to-b before:from-transparent before:to-[color:var(--ch-bg)] max-w-7xl mx-auto w-full px-5 md:px-8 pt-6 pb-2" aria-labelledby="following-heading">
       <SectionHeader
         id="following-heading"
         title="Following"

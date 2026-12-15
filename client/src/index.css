@@ -1483,6 +1483,14 @@ html.native-app.dark.home-switching .app-tab-bar {
 .home-switch.is-search .home-search-icon { color: #fff; }
 .home-switch.is-search .home-ask-icon { stroke: url(#home-ask-grad); filter: drop-shadow(0 0 3px rgba(249, 115, 22, 0.45)); }
 
+/* Inside Home's docked bar: no track of its own, the bar is the track; on
+   Ask the thumb stays orange under a white sparkle. */
+.home-switch.is-inset, .dark .home-switch.is-inset { background: transparent; }
+.home-switch.is-inset.is-ask { background: transparent; box-shadow: none; animation: none; }
+.home-switch.is-inset.is-ask .home-switch-thumb { background: #f97316; box-shadow: 0 1px 6px rgba(234, 88, 12, 0.4); }
+.home-switch.is-inset.is-ask .home-ask-icon { color: #fff; }
+.home-switch.is-inset.is-ask .home-search-icon { color: var(--ch-muted); }
+
 /* Search: the nudge. The thumb (and its icon) bump towards Ask and bounce
    back; the sparkle jumps as it's hit. */
 .home-switch.is-search .home-switch-thumb,
@@ -1621,4 +1629,69 @@ form:focus-within .home-switch.is-search .home-ask-icon { animation: none; }
   .swish-loader, .swish-loader-fill, .swish-loader-lines, .swish-loader-lines path { animation: none; }
   .swish-loader-fill { opacity: 1; }
   .swish-loader-lines { opacity: 0; }
+}
+
+/* App Home's docked search bar (components/home/HomeDock.tsx): it rides on
+   the tab bar, and Home leaves room for it. With the keyboard up the tab bar
+   goes, so the bar drops to just above the keyboard. */
+html.native-app.home-docked body {
+  padding-bottom: calc(var(--app-tab-bar-height) + 68px);
+}
+html.native-app .home-dock {
+  bottom: calc(var(--app-tab-bar-height) - 2px);
+  transition: bottom 0.25s ease;
+}
+html.native-app.keyboard-open .home-dock {
+  bottom: 10px;
+}
+.home-dock-bar {
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.3), 0 2px 8px rgba(15, 23, 42, 0.06), 0 0 22px -4px rgba(249, 115, 22, 0.35);
+}
+/* The orange glow runs round the pill, not the old bar's rounded square. */
+.sa-pro .home-dock-bar.ch-search-glow::before { border-radius: 9999px; }
+/* The Following section fades in over whatever sits above it; with the bar
+   gone from under the greeting that was the greeting itself. */
+html.home-docked .home-following::before { display: none; }
+.dark .home-dock-bar {
+  box-shadow: 0 0 0 1px rgba(249, 115, 22, 0.08), 0 18px 40px -18px rgba(249, 115, 22, 0.45);
+}
+/* A search result's card (SearchPreview) rises out of the docked bar. It
+   lives in .home-raised-clip, a window whose bottom edge runs through the
+   middle of the bar, so it slides out of the bar and back into it (dragging
+   too), never from the screen's edge. The card is as wide as the bar and its
+   foot sits behind the bar, so card and bar read as one piece; the foot's
+   padding keeps the buttons clear of the bar. Its backdrop dims the whole
+   screen; the bar and tabs sit above it. */
+html.native-app .home-raised-overlay { inset: 0; }
+.home-raised-clip {
+  position: fixed;
+  inset: 0 0 calc(var(--app-tab-bar-height) + 26px) 0;
+  overflow: hidden;
+  z-index: 47;
+  pointer-events: none;
+}
+.home-raised-clip .home-raised-card {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  max-height: calc(100% - env(safe-area-inset-top) - 12px);
+  border-radius: 26px 26px 0 0;
+  pointer-events: auto;
+}
+html.native-app .home-raised-foot { padding-bottom: 40px; }
+html.native-app.home-card-open .app-tab-bar { background: rgba(255, 255, 255, 0.97); transition: background 0.2s; }
+html.native-app.dark.home-card-open .app-tab-bar { background: rgba(22, 22, 28, 0.97); }
+
+/* The tapped view stops above the bar (and the tabs, or the keyboard). */
+.home-dock-focus {
+  padding-bottom: calc(var(--app-tab-bar-height) + 62px);
+  animation: home-dock-in 0.22s ease-out both;
+}
+html.native-app.keyboard-open .home-dock-focus { padding-bottom: 74px; }
+.home-dock-prompt { animation: home-dock-rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) 0.05s both; }
+@keyframes home-dock-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes home-dock-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .home-dock-focus, .home-dock-prompt { animation: none; }
 }

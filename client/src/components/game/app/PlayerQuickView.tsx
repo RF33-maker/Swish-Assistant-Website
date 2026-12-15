@@ -1,3 +1,4 @@
+import { raisedClip } from "@/lib/raisedClip";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "vaul";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -53,6 +54,8 @@ export interface QuickViewPlayer {
   line: QuickViewLine | null;
   /** From the Stats tab: their numbers in the competition on show. */
   summary?: QuickViewSummary | null;
+  /** Where to find their team's badge when there's no game or summary (Home search). */
+  leagueIds?: string[];
 }
 
 /** A player's totals in one competition, as the Stats tab adds them up. */
@@ -305,7 +308,7 @@ type QuickTab = "game" | "summary" | "career";
 const firstTab = (p: QuickViewPlayer | null): QuickTab => (p?.line ? "game" : p?.summary ? "summary" : "career");
 
 export default function PlayerQuickView({
-  player, game, fills, onClose, onOpenProfile, backLabel,
+  player, game, fills, onClose, onOpenProfile, backLabel, raised = false,
 }: {
   player: QuickViewPlayer | null;
   /** The game it opened from; null from the Stats tab, where the player carries a summary instead. */
@@ -317,6 +320,8 @@ export default function PlayerQuickView({
   onOpenProfile: (() => void) | null;
   /** A second button beside "Full profile" that just closes the sheet: "Back to stats". */
   backLabel?: string;
+  /** Home's docked search: the card rises out of the top of the bar, the bar and tabs still showing. */
+  raised?: boolean;
 }) {
   // Holds the last player while the sheet slides away, so it doesn't empty mid-close.
   const [shown, setShown] = useState<QuickViewPlayer | null>(player);
@@ -341,7 +346,7 @@ export default function PlayerQuickView({
     if (lockedHeight == null && sheetRef.current) setLockedHeight(sheetRef.current.offsetHeight);
     setTab(next);
   };
-  const logoUrl = useLogoUrl(shown?.team ?? "", game?.leagueId ? [game.leagueId] : shown?.summary?.leagueIds ?? []);
+  const logoUrl = useLogoUrl(shown?.team ?? "", game?.leagueId ? [game.leagueId] : shown?.summary?.leagueIds ?? shown?.leagueIds ?? []);
   const [photoFailed, setPhotoFailed] = useState(false);
   useEffect(() => setPhotoFailed(false), [photo]);
 
@@ -369,10 +374,13 @@ export default function PlayerQuickView({
   return (
     <Drawer.Root open={!!player} onOpenChange={(open) => { if (!open) onClose(); }} shouldScaleBackground={false}>
       <Drawer.Portal>
-        <Drawer.Overlay className="fixed inset-0 z-[70] bg-black/55" />
+        <Drawer.Overlay className={`fixed bg-black/55 ${raised ? "home-raised-overlay z-[46]" : "inset-0 z-[70]"}`} />
+      </Drawer.Portal>
+      {/* Raised: inside the bar's window, so it slides out of the bar. */}
+      <Drawer.Portal container={raised ? raisedClip() : undefined}>
         <Drawer.Content
           ref={sheetRef}
-          className="sa-pro fixed inset-x-0 bottom-0 z-[70] flex max-h-[92dvh] flex-col overflow-hidden rounded-t-[26px] outline-none"
+          className={`sa-pro flex flex-col overflow-hidden outline-none ${raised ? "home-raised-card" : "fixed inset-x-0 bottom-0 z-[70] max-h-[92dvh] rounded-t-[26px]"}`}
           style={lockedHeight ? { height: lockedHeight } : undefined}
           aria-describedby={undefined}
           data-testid="player-quick-view"
@@ -474,7 +482,7 @@ export default function PlayerQuickView({
           </div>
 
           {(onOpenProfile || backLabel) && (
-            <div className="flex gap-2.5 border-t border-[color:var(--ch-border)] px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            <div className={`flex gap-2.5 border-t border-[color:var(--ch-border)] px-5 pt-3 ${raised ? "home-raised-foot" : "pb-[calc(0.75rem+env(safe-area-inset-bottom))]"}`}>
               {backLabel && (
                 <button
                   type="button"
