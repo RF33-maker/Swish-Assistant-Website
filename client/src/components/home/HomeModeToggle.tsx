@@ -132,7 +132,14 @@ export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: Home
   useAskScope(null, "page");
   // Home may have been scrolled down when the question went; the Ask screen
   // fills the screen from the top, so start there (no gap above the tabs).
-  useEffect(() => { window.scrollTo(0, 0); }, []);
+  // The conversation fills the screen and the page under it stays still, so
+  // nothing (Home's own room for the bar, a scrolled page) shows below it.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const root = document.documentElement;
+    root.classList.add("home-ask-open");
+    return () => root.classList.remove("home-ask-open");
+  }, []);
   return (
     <main className="ask-page-main">
       {/* No keyboard on arrival, so the questions to try stay in view. */}

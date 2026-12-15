@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Trash2, X } from "lucide-react";
 import { useAskSwish, type AskConversation } from "./AskSwishProvider";
@@ -25,7 +26,9 @@ function group(at: number) {
  * in place of the current conversation (which is already saved here).
  */
 export default function AskHistory({ onClose, onOpened }: { onClose: () => void; onOpened?: () => void }) {
-  const { history, conversationId, openConversation, deleteConversation } = useAskSwish();
+  const { history, conversationId, openConversation, deleteConversation, clearHistory } = useAskSwish();
+  // Clearing everything asks once more, in place.
+  const [confirming, setConfirming] = useState(false);
   const groups: [string, AskConversation[]][] = [];
   for (const c of history) {
     const g = group(c.at);
@@ -90,6 +93,39 @@ export default function AskHistory({ onClose, onOpened }: { onClose: () => void;
             </section>
           ))
         )}
+        <div className="mt-8 px-2 text-center">
+          <p className="text-[12px] leading-snug text-[color:var(--ch-muted)]">
+            Kept only on this device, for your account, and deleted after 90 days.
+          </p>
+          {history.length > 0 && (
+            confirming ? (
+              <div className="mt-3 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => { clearHistory(); setConfirming(false); }}
+                  className="rounded-full bg-red-600 px-4 py-2 text-[13px] font-semibold text-white"
+                >
+                  Delete all conversations
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirming(false)}
+                  className="rounded-full px-4 py-2 text-[13px] font-semibold text-[color:var(--ch-text-2)] bg-[color:var(--ch-surface-3)]"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirming(true)}
+                className="mt-3 rounded-full px-4 py-2 text-[13px] font-semibold text-red-600 dark:text-red-400 bg-[color:var(--ch-surface-3)]"
+              >
+                Clear history
+              </button>
+            )
+          )}
+        </div>
       </div>
     </div>,
     document.body,

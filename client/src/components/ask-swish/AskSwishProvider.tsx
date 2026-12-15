@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
+import { useAuth } from "@/hooks/use-auth";
 import { fetchQuota, streamAsk, type AskQuota, type AskScope, type AskSurface, type AskTurn } from "@/lib/askSwish";
 
 /**
@@ -19,8 +20,16 @@ const MAX_TURNS = 30;
  * Past conversations, kept on this device (localStorage) so the history
  * survives the app closing. The open conversation is saved into it as each
  * answer finishes, so "History" always includes it.
+ *
+ * Retention (docs/ai/ask-swish-responsible-ai.md): kept per account (another
+ * account on the same phone sees none of it, and signing out hides it), and
+ * a conversation is deleted 90 days after its last answer. The user can clear
+ * it all at any time.
  */
 const HISTORY_KEY = "swish:ask:history";
+const HISTORY_DAYS = 90;
+const historyKey = (userId: string) => `${HISTORY_KEY}:${userId}`;
+const fresh = (list: AskConversation[]) => list.filter((c) => Date.now() - c.at < HISTORY_DAYS * 86400000);
 const CURRENT_KEY = "swish:ask:current";
 const MAX_CONVERSATIONS = 40;
 
@@ -33,17 +42,29 @@ export interface AskConversation {
   turns: AskTurn[];
 }
 
-function loadHistory(): AskConversation[] {
+function loadHistory(userId: string | null): AskConversation[] {
+  if (!userId) return [];
   try {
-    const raw = window.localStorage.getItem(HISTORY_KEY);
-    return raw ? (JSON.parse(raw) as AskConversation[]) : [];
+    // The first version kept one unlabelled list (15 Dec 2026, testers only):
+    // it moves to whoever signs in first, then is gone.
+    const legacy = window.localStorage.getItem(HISTORY_KEY);
+    if (legacy) {
+      if (!window.localStorage.getItem(historyKey(userId))) window.localStorage.setItem(historyKey(userId), legacy);
+      window.localStorage.removeItem(HISTORY_KEY);
+    }
+    const raw = window.localStorage.getItem(historyKey(userId));
+    return raw ? fresh(JSON.parse(raw) as AskConversation[]) : [];
   } catch {
     return [];
   }
 }
 
-function saveHistory(list: AskConversation[]) {
-  try { window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_CONVERSATIONS))); } catch { /* storage full or blocked */ }
+function saveHistory(userId: string | null, list: AskConversation[]) {
+  if (!userId) return;
+  try {
+    if (list.length) window.localStorage.setItem(historyKey(userId), JSON.stringify(fresh(list).slice(0, MAX_CONVERSATIONS)));
+    else window.localStorage.removeItem(historyKey(userId));
+  } catch { /* storage full or blocked */ }
 }
 
 const newConversationId = () => `c-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -68,6 +89,8 @@ interface AskSwishContextValue {
   history: AskConversation[];
   /** The open conversation's id, to mark it in the history. */
   conversationId: string;
+  /** Deletes every past conversation on this device for this account, and the open one. */
+  clearHistory: () => void;
   /** Opens a past conversation in place of the current one. */
   openConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
@@ -101,12 +124,29 @@ export function AskSwishProvider({ children }: { children: ReactNode }) {
   const [surface, setSurface] = useState<AskSurface>("site");
   const [turns, setTurns] = useState<AskTurn[]>(() => (typeof window === "undefined" ? [] : loadTurns()));
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<AskConversation[]>(() => (typeof window === "undefined" ? [] : loadHistory()));
+  const { user, isLoading: authLoading } = useAuth() as { user: { id: string } | null; isLoading?: boolean };
+  const userId: string | null = user?.id ?? null;
+  const [history, setHistory] = useState<AskConversation[]>([]);
+  // Whose history is loaded: saving waits until it matches, so one account's
+  // list is never written under another's name.
+  const [historyOwner, setHistoryOwner] = useState<string | null | undefined>(undefined);
   const [conversationId, setConversationId] = useState<string>(() => {
     try { return window.sessionStorage.getItem(CURRENT_KEY) || newConversationId(); } catch { return newConversationId(); }
   });
   useEffect(() => { try { window.sessionStorage.setItem(CURRENT_KEY, conversationId); } catch { /* blocked */ } }, [conversationId]);
-  useEffect(() => { saveHistory(history); }, [history]);
+  useEffect(() => {
+    if (authLoading) return;
+    if (historyOwner !== undefined && historyOwner !== userId) {
+      // Signed out or a different account: the open conversation goes too.
+      abortRef.current?.abort();
+      setTurns([]);
+      setConversationId(newConversationId());
+    }
+    setHistory(loadHistory(userId));
+    setHistoryOwner(userId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, authLoading]);
+  useEffect(() => { if (historyOwner === userId) saveHistory(userId, history); }, [history, historyOwner, userId]);
   // Save the open conversation into the history once its answers are in.
   useEffect(() => {
     const finished = turns.filter((t) => t.done && !t.error);
@@ -197,12 +237,18 @@ export function AskSwishProvider({ children }: { children: ReactNode }) {
     setConversationId(id);
     setTurns(found.turns);
   }, [history, stop]);
+  const clearHistory = useCallback(() => {
+    stop();
+    setHistory([]);
+    setTurns([]);
+    setConversationId(newConversationId());
+  }, [stop]);
   const deleteConversation = useCallback((id: string) => {
     setHistory((prev) => prev.filter((c) => c.id !== id));
     if (id === conversationId) { stop(); setTurns([]); setConversationId(newConversationId()); }
   }, [conversationId, stop]);
 
-  const value = useMemo<AskSwishContextValue>(() => ({ isOpen, open, close, toggle, scope, setScope, clearScope, surface, setSurface, turns, busy, ask, stop, reset, history, conversationId, openConversation, deleteConversation, quota, refreshQuota, onAnswer }), [isOpen, open, close, toggle, scope, setScope, clearScope, surface, turns, busy, ask, stop, reset, history, conversationId, openConversation, deleteConversation, quota, refreshQuota]);
+  const value = useMemo<AskSwishContextValue>(() => ({ isOpen, open, close, toggle, scope, setScope, clearScope, surface, setSurface, turns, busy, ask, stop, reset, history, conversationId, openConversation, deleteConversation, clearHistory, quota, refreshQuota, onAnswer }), [isOpen, open, close, toggle, scope, setScope, clearScope, surface, turns, busy, ask, stop, reset, history, conversationId, openConversation, deleteConversation, clearHistory, quota, refreshQuota]);
   return <AskSwishContext.Provider value={value}>{children}</AskSwishContext.Provider>;
 }
 

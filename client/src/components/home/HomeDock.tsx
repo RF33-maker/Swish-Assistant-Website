@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { ArrowUp, History, Trophy, X } from "lucide-react";
 import AskHistory from "@/components/ask-swish/AskHistory";
+import { quotaLine } from "@/lib/askSwish";
 import { useGlobalSearch, type SearchSuggestion } from "@/hooks/useGlobalSearch";
 import { TeamLogo } from "@/components/TeamLogo";
 import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar";
@@ -45,7 +46,8 @@ const keepFocus = {
  */
 export default function HomeDock({ onAsk, conversation = false, onSearch }: { onAsk: () => void; conversation?: boolean; onSearch?: () => void }) {
   const { query, setQuery, suggestions } = useGlobalSearch();
-  const { ask, busy, turns, history } = useAskSwish();
+  const { ask, busy, turns, history, quota } = useAskSwish();
+  const allowance = quotaLine(quota);
   const [showHistory, setShowHistory] = useState(false);
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -193,7 +195,7 @@ export default function HomeDock({ onAsk, conversation = false, onSearch }: { on
               </div>
               {/* Three questions to try, new each day: put away once you start typing. */}
               {!typed && ideas.length > 0 && (
-                <ul className="home-dock-ideas px-6 pt-4 pb-3 flex flex-col items-center gap-2.5" aria-label="Questions to try">
+                <ul className="home-dock-ideas px-6 pt-4 pb-9 flex flex-col items-center gap-2.5" aria-label="Questions to try">
                   {ideas.map((idea) => (
                     <li key={idea} className="w-full flex justify-center">
                       <button
@@ -208,15 +210,18 @@ export default function HomeDock({ onAsk, conversation = false, onSearch }: { on
                   ))}
                 </ul>
               )}
-              <p className="px-6 pb-2 text-center text-[11px] leading-snug text-[color:var(--ch-muted)]">
-                Answers are AI-generated and may include inaccuracies.
-              </p>
             </div>
           )}
         </div>
       )}
 
       <div data-story-search className={`home-dock fixed inset-x-0 z-[48] px-4${active ? " is-active" : ""}`}>
+        {/* Always centred just above the bar while it's set to Ask. */}
+        {asking && (
+          <p className="home-dock-note pointer-events-none absolute inset-x-4 bottom-full mb-2 text-center text-[11px] leading-tight text-[color:var(--ch-muted)]">
+            Answers are AI-generated and may include inaccuracies.{allowance && <span className="tabular-nums"> · {allowance}</span>}
+          </p>
+        )}
         <form
           ref={formRef}
           onSubmit={(e) => {

@@ -278,12 +278,8 @@ export default function AskSwishPanel({ onClose, size = "panel", onAnswer, autoF
       </div>
 
       {/* Once a conversation starts, the bar moves from under the greeting to the foot of the panel. */}
-      {started && barElsewhere && (
-        <p className="ask-foot-note relative z-10 shrink-0 px-5 pt-1 pb-[92px] flex items-center justify-between gap-2 text-[10.5px] leading-tight text-slate-500 dark:text-neutral-400">
-          <span>Answers are AI-generated and may include inaccuracies.</span>
-          {allowance && <span className="shrink-0 tabular-nums">{allowance}</span>}
-        </p>
-      )}
+      {/* Room for the docked bar (and its note) over the foot of the answers. */}
+      {started && barElsewhere && <div className="ask-dock-room shrink-0" aria-hidden="true" />}
       {started && !barElsewhere && (
         <div className={`relative z-10 shrink-0 px-3 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] ${big ? "md:pb-6" : ""}`}>
           <div className={big ? "max-w-2xl mx-auto" : ""}>{bar}</div>

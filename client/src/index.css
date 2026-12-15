@@ -411,11 +411,29 @@ html.native-app.keyboard-open .ask-page-main {
   height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
 }
 
-/* Home's Ask conversation: it ends at the keyboard, where the docked bar
-   sits, so nothing shows between the answers and the bar. */
-html.native-app.keyboard-open .home-docked .ask-page-main,
-html.native-app.keyboard-open.home-docked .ask-page-main {
+/* Home's Ask conversation runs to the bottom of the screen, under the
+   docked bar and the tabs (or to the keyboard), and the page under it
+   doesn't scroll: no strip of Home's background below the answers. The
+   foot of the answers leaves room for the bar and its note. */
+html.native-app.home-ask-open,
+html.native-app.home-ask-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html.native-app.home-ask-open body {
+  padding-bottom: 0;
+}
+html.native-app.home-ask-open .ask-page-main {
+  height: calc(100dvh - var(--app-header-h) - env(safe-area-inset-top));
+}
+html.native-app.home-ask-open.keyboard-open .ask-page-main {
   height: calc(var(--kb-screen-h, 100dvh) - var(--kb-h, 0px) - var(--app-header-h) - env(safe-area-inset-top));
+}
+.ask-dock-room {
+  height: calc(var(--app-tab-bar-height) + 56px + 34px);
+}
+html.keyboard-open .ask-dock-room {
+  height: calc(56px + 10px + 34px);
 }
 
 /* The Ask screens in the app (Home's Ask mode and the /ask page): the strip
@@ -1719,8 +1737,6 @@ html.native-app .home-dock {
 /* With the keyboard up there's less room: the ball shrinks so the questions fit. */
 .home-dock-ball { transition: transform 0.3s ease; }
 html.keyboard-open .home-dock-ball { transform: scale(0.7); margin: -14px 0; }
-/* Under the bar while you type: back once the keyboard closes. */
-html.keyboard-open .ask-foot-note { visibility: hidden; }
 .ask-history-in { animation: ask-history-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes ask-history-in { from { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) { .ask-history-in { animation: none; } }
