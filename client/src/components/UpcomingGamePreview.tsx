@@ -7,7 +7,8 @@ import GameStorylines, { StorylinePlayerLink } from "@/components/game/GameStory
 import TicketsCard from "@/components/game/TicketsCard";
 import { buildGameStorylines, finalizeStorylines, isCupCompetition, LOW_COVERAGE } from "@/lib/gameStorylines";
 import { recentStandouts } from "@/lib/recentStandouts";
-import { fetchRecentGames, fetchStatsCoverage } from "@/lib/recentGames";
+import { fetchCompetitionGameDates, fetchRecentGames, fetchStatsCoverage } from "@/lib/recentGames";
+import { playerFormStorylines, teamFormStorylines, teamResultsFromRows } from "@/lib/formStorylines";
 import { fetchAndMergePlayerRankings } from "@/lib/playerRankings";
 import { supabase } from "@/lib/supabase";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -365,6 +366,14 @@ export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderC
     staleTime: 5 * 60_000,
   });
 
+  // Tip-off times for this season's games, so streaks and form read in date order.
+  const { data: gameDates } = useQuery({
+    queryKey: ["storyline-game-dates", game.league_id],
+    queryFn: () => fetchCompetitionGameDates(game.league_id),
+    enabled: !!context && !context.previous,
+    staleTime: 5 * 60_000,
+  });
+
   const storylines = useMemo(() => {
     if (!context) return [];
     const ranked = isCup
@@ -383,10 +392,29 @@ export function useGamePreview(game: PreviewGame, { leaderCount = 3 }: { leaderC
           max: 12,
         });
     const recent = recentStandouts(recentGames ?? [], { gameTime, currentLeagueId: game.league_id });
-    const stillHere = [...ranked, ...recent].filter((s) => !s.player || !hasLeft(s.side, s.player.name, s.player.playerIds));
+    // Who's hot: streaks from this season's results, players on a roll from their recent games.
+    const dateOf = (key: string) => gameDates?.get(key);
+    const form = context.previous || !gameDates
+      ? []
+      : teamFormStorylines({
+          home: { team: game.hometeam, results: teamResultsFromRows(context.rows, context.homeId, dateOf).filter((r) => r.date < game.matchtime) },
+          away: { team: game.awayteam, results: teamResultsFromRows(context.rows, context.awayId, dateOf).filter((r) => r.date < game.matchtime) },
+          competitionName: rankingCompetition ?? game.competitionname,
+        });
+    const seasonOf = (teamId: string | null) =>
+      context.previous ? [] : (rankings || [])
+        .filter((p) => teamId && p.team_id === teamId)
+        .map((p) => ({ name: p.player_name, games: p.games_played, pts: p.avg_pts, reb: p.avg_reb, ast: p.avg_ast }));
+    const hot = playerFormStorylines(recentGames ?? [], {
+      gameTime,
+      currentLeagueId: game.league_id,
+      seasonAverages: { home: seasonOf(context.homeId), away: seasonOf(context.awayId) },
+      teams: { home: game.hometeam, away: game.awayteam },
+    });
+    const stillHere = [...ranked, ...form, ...hot, ...recent].filter((s) => !s.player || !hasLeft(s.side, s.player.name, s.player.playerIds));
     return finalizeStorylines(stillHere, 6);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [context, rankings, rankingCompetition, coverage, recentGames, isCup, gameTime, game.hometeam, game.awayteam, game.league_id, departed]);
+  }, [context, rankings, rankingCompetition, coverage, recentGames, gameDates, isCup, gameTime, game.hometeam, game.awayteam, game.league_id, game.matchtime, departed]);
   // Hold the storylines back until departures are known, so a player who has left never flashes up.
   const storylinesLoading = contextLoading || recentLoading
     || (!isCup && !!context?.leagueId && rankingsLoading)

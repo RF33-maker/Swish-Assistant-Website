@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import EntityLink from "@/components/EntityLink";
 import {
-  Crown, Medal, Swords, Shield, Target, Flame, TrendingDown, Trophy, History, Zap, Crosshair, Layers, Activity, Sparkles,
+  Crown, Medal, Swords, Shield, Target, Flame, TrendingDown, TrendingUp, Trophy, History, Zap, Crosshair, Layers, Activity, Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { Storyline } from "@/lib/gameStorylines";
@@ -28,7 +28,8 @@ function iconFor(s: Storyline): LucideIcon {
   if (s.kind === "matchup") return Swords;
   if (s.kind === "standings") return Trophy;
   if (s.kind === "h2h") return History;
-  if (s.kind === "form") return s.id.includes("skid") ? TrendingDown : Flame;
+  if (s.kind === "form") return s.id.includes("skid") || (s.id.includes("five") && s.eyebrow === "Struggling") ? TrendingDown : s.id.includes("snapped") ? History : Flame;
+  if (s.kind === "hot") return s.id.startsWith("hot-up") ? TrendingUp : Flame;
   if (s.id.includes("-off-")) return Target;
   if (s.id.includes("-def-")) return Shield;
   if (s.id.includes("-pace-")) return Zap;
