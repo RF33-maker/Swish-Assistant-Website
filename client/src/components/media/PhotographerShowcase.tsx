@@ -16,7 +16,8 @@ export default function PhotographerShowcase({ photographer, photos, delay = 0, 
   const images: HoverExpandImage[] = photos.slice(0, max).map((p) => ({
     src: photoUrl(p, "medium"),
     srcSet: photoSrcSet(p),
-    sizes: "(min-width: 1024px) 60vw, 90vw",
+    // The open tile is about 530px wide on a laptop; the rest are slivers that can open to the same size.
+    sizes: "(min-width: 1024px) 500px, 85vw",
     alt: p.caption || `Photo by ${photographer.display_name}`,
     code: p.event_name || p.caption || undefined,
     href: `${href}?photo=${p.id}`,

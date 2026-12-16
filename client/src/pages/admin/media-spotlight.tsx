@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Download, ExternalLink, Eye, EyeOff, Link2, Loader2, Mail, Plus, Star, Trash2 } from "lucide-react";
+import { Check, Copy, Download, ExternalLink, Eye, EyeOff, Link2, Loader2, Mail, Plus, Star, Trash2, UserCheck, UserX } from "lucide-react";
 import AdminPageShell, { AdminPageNotice } from "@/components/layout/AdminPageShell";
 import { PermissionBadge, PhotographerAvatar } from "@/components/media/PhotographerBits";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,6 +15,7 @@ import {
   PHOTOGRAPHER_COLUMNS,
   PHOTO_COLUMNS,
   cleanHandle,
+  craftTitle,
   creditLine,
   formatWeek,
   mediaApi,
@@ -22,6 +23,7 @@ import {
   slugify,
   splitTeams,
   weekStart,
+  type Craft,
   type Photo,
   type PhotoPermission,
   type Photographer,
@@ -32,7 +34,7 @@ import { originalDownloadUrl } from "@/lib/photoUpload";
 // Reached through AdminRoute. Every write is also checked by is_media_admin()
 // in the row-level policies, so the page can't do more than the database allows.
 
-type Tab = "photographers" | "spotlight" | "photos" | "applications";
+type Tab = "photographers" | "spotlight" | "photos" | "applications" | "board";
 const INPUT = "ch-input h-10 w-full px-3 text-[14px]";
 const LABEL = "mb-1 block text-[12px] font-semibold uppercase tracking-wide text-[color:var(--ch-text-2)]";
 const SMALL = "ch-btn ch-btn-ghost h-8 gap-1 px-2.5 text-[12px]";
@@ -172,11 +174,82 @@ function InviteDialog({ photographer, onClose }: { photographer: Photographer; o
   );
 }
 
+/** Hands a ready-made profile to someone who already has a Swish account, by the email they signed up with. */
+function LinkDialog({ photographer, onClose, onLinked }: { photographer: Photographer; onClose: () => void; onLinked: () => void }) {
+  const [email, setEmail] = useState(photographer.socials?.email ?? "");
+  const [notify, setNotify] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<{ hidden: boolean; email: { sent: boolean; reason?: string } | null } | null>(null);
+
+  const link = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      setDone(await mediaApi(`/api/admin/media/photographers/${photographer.id}/link`, { body: { email: email.trim(), notify } }));
+      onLinked();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sa-pro">
+        <DialogHeader>
+          <DialogTitle>Link {photographer.display_name} to an account</DialogTitle>
+          <DialogDescription>For someone who already has a Swish account. The profile becomes theirs straight away, and Swish+ is added to the account.</DialogDescription>
+        </DialogHeader>
+        {done ? (
+          <div className="space-y-3">
+            <p className="text-[14px] text-[color:var(--ch-text)]">
+              Linked to {email.trim()}. {done.hidden ? "The profile is still hidden, so show it when it's ready." : "They can edit the profile and open the creator space."}
+            </p>
+            <p className="text-[13px] text-[color:var(--ch-text-2)]">
+              {done.email ? (done.email.sent ? "They've been emailed to say it's ready." : `Not emailed: ${done.email.reason}. Let them know yourself.`) : "No email was sent."}
+            </p>
+            <button type="button" onClick={onClose} className="ch-btn ch-btn-primary h-10 px-4">Done</button>
+          </div>
+        ) : (
+          <form onSubmit={link} className="space-y-3">
+            <div>
+              <label className={LABEL} htmlFor="link-email">The email they signed up with</label>
+              <input id="link-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} autoComplete="off" data-testid="link-account-email" />
+            </div>
+            <label className="flex items-center gap-2 text-[13px] text-[color:var(--ch-text)]">
+              <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="h-4 w-4 accent-[color:var(--ch-accent)]" />
+              Email them to say their profile is ready
+            </label>
+            {error && <p className="text-[13px] text-red-600 dark:text-red-400" role="alert">{error}</p>}
+            <button type="submit" disabled={busy || !email.trim()} className="ch-btn ch-btn-primary h-10 px-4 disabled:opacity-60" data-testid="link-account-submit">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <UserCheck className="h-4 w-4" aria-hidden="true" />} Link to this account
+            </button>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function PhotographersTab() {
   const { data, isLoading } = useAllPhotographers();
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: MEDIA_QUERY_KEY });
   const [invite, setInvite] = useState<Photographer | null>(null);
+  const [link, setLink] = useState<Photographer | null>(null);
+
+  const unlink = async (p: Photographer) => {
+    if (!window.confirm(`Take ${p.display_name}'s profile back from its account? The profile and photos stay; the account loses the creator space and its free Swish+.`)) return;
+    try {
+      await mediaApi(`/api/admin/media/photographers/${p.id}/unlink`, { method: "POST" });
+      void refresh();
+    } catch (err: any) {
+      toast({ title: "Couldn't unlink", description: err.message, variant: "destructive" });
+    }
+  };
 
   const update = async (p: Photographer, patch: Partial<Photographer>) => {
     const { error } = await supabase.from("photographers").update(patch).eq("id", p.id);
@@ -215,8 +288,13 @@ function PhotographersTab() {
                 <div className="truncate text-[12px] text-[color:var(--ch-muted)]">{p.teams.join(", ") || "No teams listed"} · {creditLine(p)}</div>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {p.status !== "claimed" && (
-                  <button type="button" onClick={() => setInvite(p)} className={SMALL}><Mail className="h-3.5 w-3.5" aria-hidden="true" /> Invite</button>
+                {!p.user_id ? (
+                  <>
+                    <button type="button" onClick={() => setInvite(p)} className={SMALL}><Mail className="h-3.5 w-3.5" aria-hidden="true" /> Invite</button>
+                    <button type="button" onClick={() => setLink(p)} className={SMALL} data-testid={`link-account-${p.slug}`}><UserCheck className="h-3.5 w-3.5" aria-hidden="true" /> Link to account</button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => unlink(p)} className={SMALL}><UserX className="h-3.5 w-3.5" aria-hidden="true" /> Unlink</button>
                 )}
                 <button type="button" onClick={() => update(p, { is_featured: !p.is_featured })} className={`${SMALL} ${p.is_featured ? "!border-[color:var(--ch-accent)] !text-[color:var(--ch-accent)]" : ""}`} aria-pressed={p.is_featured}>
                   <Star className="h-3.5 w-3.5" aria-hidden="true" /> {p.is_featured ? "Featured" : "Feature"}
@@ -248,6 +326,7 @@ function PhotographersTab() {
         </ul>
       )}
       {invite && <InviteDialog photographer={invite} onClose={() => setInvite(null)} />}
+      {link && <LinkDialog photographer={link} onClose={() => setLink(null)} onLinked={refresh} />}
     </div>
   );
 }
@@ -509,14 +588,24 @@ function PhotosTab() {
 
 // ── Applications ──────────────────────────────────────────────────────────
 
-interface Application { id: string; name: string; email: string; handle: string | null; teams: string | null; message: string | null; status: "new" | "contacted" | "done"; created_at: string }
+interface Application {
+  id: string; name: string; email: string; handle: string | null; teams: string | null; message: string | null;
+  status: "new" | "contacted" | "done"; created_at: string;
+  crafts: Craft[]; user_id: string | null; photographer_id: string | null;
+}
 
 function ApplicationsTab() {
   const queryClient = useQueryClient();
+  const [busy, setBusy] = useState<string | null>(null);
+  // Claim links made here, for an applicant whose email didn't go (or to send by hand).
+  const [links, setLinks] = useState<Record<string, string>>({});
   const apps = useQuery({
     queryKey: [...MEDIA_QUERY_KEY, "admin", "applications"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("photographer_applications").select("id, name, email, handle, teams, message, status, created_at").order("created_at", { ascending: false });
+      const { data, error } = await supabase
+        .from("photographer_applications")
+        .select("id, name, email, handle, teams, message, status, created_at, crafts, user_id, photographer_id")
+        .order("created_at", { ascending: false });
       if (error) throw new Error(error.message);
       return (data ?? []) as Application[];
     },
@@ -525,6 +614,22 @@ function ApplicationsTab() {
     const { error } = await supabase.from("photographer_applications").update({ status }).eq("id", a.id);
     if (error) toast({ title: "Couldn't save", description: error.message, variant: "destructive" });
     else void queryClient.invalidateQueries({ queryKey: MEDIA_QUERY_KEY });
+  };
+  const approve = async (a: Application) => {
+    setBusy(a.id);
+    try {
+      const res = await mediaApi<{ photographer: { slug: string }; claimed: boolean; url?: string; email?: { ok?: boolean } | null }>(`/api/admin/media/applications/${a.id}/approve`, { method: "POST" });
+      if (res.url) setLinks((l) => ({ ...l, [a.id]: res.url! }));
+      toast({
+        title: res.claimed ? `${a.name} is in` : `Profile made for ${a.name}`,
+        description: res.claimed ? "The profile is on their account, with Swish+. They've been emailed." : "They've been emailed a link to claim it.",
+      });
+      void queryClient.invalidateQueries({ queryKey: MEDIA_QUERY_KEY });
+    } catch (err: any) {
+      toast({ title: "Couldn't approve", description: err.message, variant: "destructive" });
+    } finally {
+      setBusy(null);
+    }
   };
 
   if (apps.isLoading) return <AdminPageNotice><Loader2 className="mx-auto h-5 w-5 animate-spin" /></AdminPageNotice>;
@@ -540,14 +645,99 @@ function ApplicationsTab() {
               <a href={`mailto:${a.email}`} className="text-[color:var(--ch-accent)] hover:underline">{a.email}</a>
               <span className="text-[12px] text-[color:var(--ch-muted)]">{new Date(a.created_at).toLocaleDateString("en-GB")}</span>
             </div>
+            <p className="text-[13px] text-[color:var(--ch-text-2)]">
+              {craftTitle(a.crafts)}
+              {a.user_id ? " · applied signed in, so approving links the profile to their account" : " · no account yet, so approving emails a claim link"}
+            </p>
             {a.teams && <p className="text-[13px] text-[color:var(--ch-text-2)]">Covers: {a.teams}</p>}
             {a.message && <p className="mt-1 whitespace-pre-line text-[13px] text-[color:var(--ch-text-2)]">{a.message}</p>}
+            {links[a.id] && (
+              <p className="mt-1 break-all text-[12px] text-[color:var(--ch-muted)]">Claim link (works once, 14 days): <span className="select-all text-[color:var(--ch-text)]">{links[a.id]}</span></p>
+            )}
           </div>
-          <select aria-label="Status" value={a.status} onChange={(e) => setStatus(a, e.target.value as Application["status"])} className="ch-input h-9 px-2 text-[13px]">
-            <option value="new">New</option>
-            <option value="contacted">Contacted</option>
-            <option value="done">Done</option>
-          </select>
+          {a.photographer_id ? (
+            <span className="inline-flex h-9 items-center gap-1 rounded-full bg-emerald-500/12 px-3 text-[12px] font-semibold text-emerald-700 dark:text-emerald-300"><Check className="h-3.5 w-3.5" aria-hidden="true" /> Profile made</span>
+          ) : (
+            <>
+              <button type="button" onClick={() => approve(a)} disabled={busy === a.id} className="ch-btn ch-btn-primary h-9 px-3 text-[13px] disabled:opacity-60" data-testid="application-approve">
+                {busy === a.id && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />} Approve
+              </button>
+              <select aria-label="Status" value={a.status} onChange={(e) => setStatus(a, e.target.value as Application["status"])} className="ch-input h-9 px-2 text-[13px]">
+                <option value="new">New</option>
+                <option value="contacted">Contacted</option>
+                <option value="done">Done</option>
+              </select>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ── Creator board: what's held or reported ────────────────────────────────
+
+interface QueueItem {
+  id: string; body: string; status: "visible" | "held" | "removed"; report_count: number; created_at: string;
+  moderation: { source?: string; categories?: string[]; note?: string } | null;
+  author: { display_name: string; slug: string } | null;
+  topic?: string; post_id?: string;
+}
+
+function BoardQueueTab() {
+  const queryClient = useQueryClient();
+  const key = [...MEDIA_QUERY_KEY, "admin", "board-queue"];
+  const queue = useQuery({
+    queryKey: key,
+    queryFn: () => mediaApi<{ posts: QueueItem[]; replies: QueueItem[] }>("/api/admin/creators/queue"),
+  });
+  const [busy, setBusy] = useState<string | null>(null);
+  const review = async (type: "post" | "reply", id: string, action: "approve" | "remove") => {
+    setBusy(id);
+    try {
+      await mediaApi("/api/admin/creators/review", { body: { type, id, action } });
+      await queryClient.invalidateQueries({ queryKey: key });
+    } catch (err: any) {
+      toast({ title: "Couldn't save", description: err.message, variant: "destructive" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (queue.isLoading) return <AdminPageNotice><Loader2 className="mx-auto h-5 w-5 animate-spin" /></AdminPageNotice>;
+  if (queue.isError) return <AdminPageNotice>The queue couldn't load.</AdminPageNotice>;
+  const items = [
+    ...(queue.data?.posts ?? []).map((i) => ({ ...i, type: "post" as const })),
+    ...(queue.data?.replies ?? []).map((i) => ({ ...i, type: "reply" as const })),
+  ].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  if (!items.length) {
+    return (
+      <AdminPageNotice>
+        Nothing held or reported on the creator board. <Link href="/media/creators" className="font-semibold text-[color:var(--ch-accent)] hover:underline">Open the board</Link>
+      </AdminPageNotice>
+    );
+  }
+  return (
+    <ul className="divide-y divide-[color:var(--ch-border)] rounded-xl border border-[color:var(--ch-border)]">
+      {items.map((i) => (
+        <li key={`${i.type}-${i.id}`} className="flex flex-wrap items-start gap-3 px-3 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2 text-[13px]">
+              <span className="font-semibold text-[color:var(--ch-text)]">{i.author?.display_name ?? "Swish team"}</span>
+              <span className="text-[color:var(--ch-muted)]">{i.type === "post" ? "Post" : "Reply"} · {new Date(i.created_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${i.status === "held" ? "bg-amber-500/14 text-amber-700 dark:text-amber-300" : "bg-[color:var(--ch-surface-3)] text-[color:var(--ch-text-2)]"}`}>
+                {i.status === "held" ? "Held" : `${i.report_count} ${i.report_count === 1 ? "report" : "reports"}`}
+              </span>
+            </div>
+            <p className="mt-1 whitespace-pre-line text-[14px] text-[color:var(--ch-text)] [overflow-wrap:anywhere]">{i.body}</p>
+            {(i.moderation?.note || i.moderation?.categories?.length) && (
+              <p className="mt-1 text-[12px] text-[color:var(--ch-muted)]">
+                {[i.moderation.source, i.moderation.categories?.join(", "), i.moderation.note].filter(Boolean).join(" · ")}
+              </p>
+            )}
+          </div>
+          <button type="button" onClick={() => review(i.type, i.id, "approve")} disabled={busy === i.id} className={SMALL}>Approve</button>
+          <button type="button" onClick={() => review(i.type, i.id, "remove")} disabled={busy === i.id} className={`${SMALL} !text-red-600 dark:!text-red-400`}>Remove</button>
         </li>
       ))}
     </ul>
@@ -563,6 +753,7 @@ export default function MediaSpotlightAdminPage() {
     { id: "spotlight", label: "Weekly spotlight" },
     { id: "photos", label: "Photos & credit" },
     { id: "applications", label: "Applications" },
+    { id: "board", label: "Creator board" },
   ];
   return (
     <AdminPageShell
@@ -589,6 +780,7 @@ export default function MediaSpotlightAdminPage() {
         {tab === "spotlight" && <SpotlightTab />}
         {tab === "photos" && <PhotosTab />}
         {tab === "applications" && <ApplicationsTab />}
+        {tab === "board" && <BoardQueueTab />}
       </div>
     </AdminPageShell>
   );

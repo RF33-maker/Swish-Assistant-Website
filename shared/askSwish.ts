@@ -131,19 +131,22 @@ export type AskEvent =
   | { type: "text"; delta: string }
   | { type: "nav"; buttons: AskNavButton[] }
   | { type: "followups"; questions: string[] }
-  | { type: "done"; model: string; tier: "free" | "pro"; usage?: AskUsage; quota?: AskQuota }
+  | { type: "done"; model: string; tier: AskTier; usage?: AskUsage; quota?: AskQuota }
   | { type: "error"; message: string; code?: "unauthenticated" | "rate_limited" | "unavailable" | "failed"; quota?: AskQuota };
 
 /** How much of an account's allowance is used, and which window ran out. */
+/** free: any signed-in account. plus: Swish+. pro: Coach (and admins). */
+export type AskTier = "free" | "plus" | "pro";
+
 export interface AskQuota {
-  tier: "free" | "pro";
+  tier: AskTier;
+  /** A max of 0 means that window has no limit. The day starts at midnight, UK time. */
   hour: { used: number; max: number };
-  /** The daily allowance (the live server's main limit since the daily limits change). */
-  day?: { used: number; max: number };
+  day: { used: number; max: number };
   week: { used: number; max: number };
   month: { used: number; max: number };
-  /** The window that is full, if any ("day" too, from the live server). */
-  exhausted: "hour" | "week" | "month" | null;
+  /** The window that is full, if any. */
+  exhausted: "hour" | "day" | "week" | "month" | null;
   /** ISO time the exhausted window frees a slot. */
   resetAt: string | null;
 }

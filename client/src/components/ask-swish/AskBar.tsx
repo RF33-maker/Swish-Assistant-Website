@@ -145,6 +145,8 @@ export default function AskBar({ onSubmit, groups, autoFocus = true, big = false
       items[(k + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
     } else if (e.key === "Escape") {
       e.preventDefault();
+      // Close only the menu: on the website the drawer also listens for Escape.
+      e.stopPropagation();
       const back = menu === "plus" ? plusBtn : scopeBtn;
       setMenu(null);
       back.current?.focus();

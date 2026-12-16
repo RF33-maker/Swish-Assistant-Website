@@ -602,7 +602,7 @@ function Turn({ turn, big, onPick, busy, newest = false, avatarHidden = false }:
             <div className="rounded-2xl border border-orange-300/60 dark:border-orange-500/30 px-4 py-3 text-sm">
               <p className="text-slate-800 dark:text-neutral-100">{turn.error.message}</p>
               {quota?.tier === "free" && !isNativeApp && (
-                <a href="/coach-access" className="mt-2.5 inline-block rounded-full bg-orange-500 px-4 py-1.5 text-xs font-semibold text-white hover:bg-orange-600">See coach plans</a>
+                <a href="/plus" className="mt-2.5 inline-block rounded-full bg-orange-500 px-4 py-1.5 text-xs font-semibold text-white hover:bg-orange-600">See Swish+</a>
               )}
               {quota?.tier === "free" && isNativeApp && (
                 <Link href={plusPath()} className="mt-2.5 inline-block rounded-full bg-orange-500 px-4 py-2 text-[13px] font-semibold text-white">Ask more with Swish+</Link>

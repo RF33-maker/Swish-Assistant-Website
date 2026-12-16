@@ -8,8 +8,9 @@ import fs from "node:fs";
  * Apple host, one request per phone.
  *
  * Settings (server environment):
- *   APNS_KEY       the .p8 file's contents, BEGIN/END lines included. Required.
- *                  A value pasted on one line with "\n" for line breaks works too.
+ *   APNS_KEY       the .p8 file's contents. Required. However it was pasted
+ *                  (on one line, with "\n" written out, in quotes, with or
+ *                  without the BEGIN/END lines) it is rebuilt by normaliseP8Key.
  *   APNS_KEY_FILE  instead of APNS_KEY, a path to the .p8 file (for running locally)
  *   APNS_KEY_ID    the key's ID on developer.apple.com (default 5BG79YUC95)
  *   APNS_TEAM_ID   the Apple team (default R7VHCJXG49, Automated Athlete Ltd)
@@ -29,6 +30,12 @@ export interface ApnsMessage {
   url: string;
   /** Alerts with the same thread are grouped on the lock screen (one per game). */
   threadId?: string;
+  /**
+   * A picture shown on the right of the alert (headshot or logo). The app's
+   * notification service extension downloads it as the alert arrives; without
+   * it, or if the download fails, the alert shows without a picture.
+   */
+  imageUrl?: string;
 }
 
 export interface ApnsResult {
@@ -49,12 +56,35 @@ export function apnsConfigured(): boolean {
   return !!(process.env.APNS_KEY || process.env.APNS_KEY_FILE);
 }
 
+/**
+ * Rebuilds a .p8 key's exact shape from however it was pasted. A settings box
+ * often turns the file's line breaks into spaces, which Node can't read
+ * ("DECODER routines::unsupported"). The key itself is the base64 between the
+ * BEGIN and END lines, so keep only that and wrap it as the file had it.
+ */
+export function normaliseP8Key(raw: string): string {
+  const body = raw
+    .replace(/\\n/g, "\n")
+    .replace(/-----(BEGIN|END)[A-Z ]*-----/g, "")
+    .replace(/[^A-Za-z0-9+/=]/g, "");
+  const lines = body.match(/.{1,64}/g) ?? [];
+  return `-----BEGIN PRIVATE KEY-----\n${lines.join("\n")}\n-----END PRIVATE KEY-----\n`;
+}
+
+let checkedKey: crypto.KeyObject | null = null;
 function config() {
   const file = process.env.APNS_KEY_FILE;
   const raw = process.env.APNS_KEY || (file ? fs.readFileSync(file, "utf8") : "");
   if (!raw) throw new Error("APNS_KEY isn't set.");
+  if (!checkedKey) {
+    try {
+      checkedKey = crypto.createPrivateKey(normaliseP8Key(raw));
+    } catch {
+      throw new Error("APNS_KEY isn't a readable .p8 key. Paste the whole AuthKey file's contents again.");
+    }
+  }
   return {
-    key: raw.includes("\\n") ? raw.replace(/\\n/g, "\n") : raw,
+    key: checkedKey,
     keyId: process.env.APNS_KEY_ID || "5BG79YUC95",
     teamId: process.env.APNS_TEAM_ID || "R7VHCJXG49",
     topic: process.env.APNS_TOPIC || "com.swishassistant.app",
@@ -83,20 +113,32 @@ function payload(m: ApnsMessage): string {
       alert: { title: m.title, body: m.body },
       sound: "default",
       ...(m.threadId ? { "thread-id": m.threadId } : {}),
+      ...(m.imageUrl ? { "mutable-content": 1 } : {}),
     },
     url: m.url,
+    ...(m.imageUrl ? { image: m.imageUrl } : {}),
   });
 }
 
-function sendOne(session: http2.ClientHttp2Session, token: string, body: string, topic: string, jwt: string): Promise<ApnsResult> {
+type SendHeaders = { pushType: "alert" | "liveactivity"; priority: 5 | 10 };
+
+function sendOne(
+  session: http2.ClientHttp2Session,
+  token: string,
+  body: string,
+  topic: string,
+  jwt: string,
+  { pushType, priority }: SendHeaders = { pushType: "alert", priority: 10 },
+): Promise<ApnsResult> {
   return new Promise((resolve) => {
     const req = session.request({
       ":method": "POST",
       ":path": `/3/device/${token}`,
       authorization: `bearer ${jwt}`,
-      "apns-topic": topic,
-      "apns-push-type": "alert",
-      "apns-priority": "10",
+      // Live Activity updates go to the app's topic with Apple's suffix.
+      "apns-topic": pushType === "liveactivity" ? `${topic}.push-type.liveactivity` : topic,
+      "apns-push-type": pushType,
+      "apns-priority": String(priority),
       // A game moment is old news after an hour: Apple drops it if the phone is off till then.
       "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600),
       "content-type": "application/json",
@@ -139,6 +181,38 @@ export async function sendPushes(
       for (let i = 0; i < mine.length; i += 20) {
         const batch = mine.slice(i, i + 20);
         results.push(...(await Promise.all(batch.map((j) => sendOne(session, j.token, payload(j.message), topic, jwt)))));
+      }
+    } finally {
+      session.close();
+    }
+  }
+  return results;
+}
+
+/**
+ * Live Activity updates: `aps` is sent as given ({ timestamp, event, "content-state", … }).
+ * Priority 10 shows at once and Apple rations it; 5 is for changes that can wait.
+ */
+export async function sendLiveActivityPushes(
+  jobs: Array<{ token: string; environment: ApnsEnvironment; aps: Record<string, unknown>; priority: 5 | 10 }>,
+): Promise<ApnsResult[]> {
+  if (!jobs.length) return [];
+  const { topic } = config();
+  const jwt = providerToken();
+  const results: ApnsResult[] = [];
+  for (const env of ["production", "development"] as const) {
+    const mine = jobs.filter((j) => j.environment === env);
+    if (!mine.length) continue;
+    const session = http2.connect(HOSTS[env]);
+    session.on("error", () => {});
+    try {
+      for (let i = 0; i < mine.length; i += 20) {
+        const batch = mine.slice(i, i + 20);
+        results.push(
+          ...(await Promise.all(
+            batch.map((j) => sendOne(session, j.token, JSON.stringify({ aps: j.aps }), topic, jwt, { pushType: "liveactivity", priority: j.priority })),
+          )),
+        );
       }
     } finally {
       session.close();

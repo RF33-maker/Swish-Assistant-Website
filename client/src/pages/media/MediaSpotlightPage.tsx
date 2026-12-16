@@ -5,7 +5,10 @@ import { motion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, ChevronDown, Loader2 } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import PhotographerShowcase from "@/components/media/PhotographerShowcase";
-import { mediaApi, useFeaturedPhotographers } from "@/lib/mediaSpotlight";
+import CameraFlashes from "@/components/media/CameraFlashes";
+import { mediaApi, useFeaturedPhotographers, type Craft } from "@/lib/mediaSpotlight";
+import { CRAFT_OPTIONS, PillPicker } from "@/components/creators/CreatorBits";
+import { useCreatorAccess } from "@/lib/creatorSpace";
 import { useAuth } from "@/hooks/use-auth";
 import { SwishLoader } from "@/components/ui/swish-loader";
 
@@ -34,6 +37,7 @@ function Tier({ id, eyebrow, title, intro, children }: { id: string; eyebrow: st
 function GetInvolvedForm() {
   const { user } = useAuth();
   const [form, setForm] = useState({ name: "", email: (user as { email?: string } | null)?.email ?? "", handle: "", teams: "", message: "" });
+  const [crafts, setCrafts] = useState<Craft[]>(["photo"]);
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [error, setError] = useState("");
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -43,7 +47,7 @@ function GetInvolvedForm() {
     setState("sending");
     setError("");
     try {
-      await mediaApi("/api/media/apply", { body: form });
+      await mediaApi("/api/media/apply", { body: { ...form, crafts } });
       setState("sent");
     } catch (err: any) {
       setError(err.message || "Something went wrong. Please try again.");
@@ -56,7 +60,11 @@ function GetInvolvedForm() {
       <div className="ch-card p-6">
         <div>
           <p className="font-semibold text-[color:var(--ch-text)]">Thanks, we've got it.</p>
-          <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">We'll set up your profile and send you a link to claim it, usually within a few days.</p>
+          <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">
+            {user
+              ? "We'll set up your profile on this account, usually within a few days, and email you when the creator space is open for you."
+              : "We'll set up your profile and send you a link to claim it, usually within a few days."}
+          </p>
         </div>
       </div>
     );
@@ -84,6 +92,10 @@ function GetInvolvedForm() {
           <input id="apply-teams" value={form.teams} onChange={set("teams")} className={field} placeholder="e.g. Bristol Flyers, NBL D1" />
         </div>
         <div className="sm:col-span-2">
+          <div className={label}>What you make</div>
+          <PillPicker label="What you make" options={CRAFT_OPTIONS} value={crafts} onChange={setCrafts} />
+        </div>
+        <div className="sm:col-span-2">
           <label htmlFor="apply-message" className={label}>Anything else</label>
           <textarea id="apply-message" value={form.message} onChange={set("message")} rows={3} className="ch-input w-full px-3.5 py-2.5 text-[15px]" placeholder="A link to your portfolio, what you shoot, how you'd like to be credited…" />
         </div>
@@ -92,9 +104,11 @@ function GetInvolvedForm() {
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button type="submit" disabled={state === "sending"} className="ch-btn ch-btn-primary h-11 px-5 text-[15px] disabled:opacity-60">
           {state === "sending" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-          Get in touch
+          Ask to join
         </button>
-        <p className="text-[13px] text-[color:var(--ch-muted)]">We'll only use this to set up your profile.</p>
+        <p className="text-[13px] text-[color:var(--ch-muted)]">
+          We'll only use this to set up your profile.{!user && " Sign in first and the profile is linked to your account straight away."}
+        </p>
       </div>
     </form>
   );
@@ -106,6 +120,7 @@ function GetInvolvedForm() {
  */
 export default function MediaSpotlightPage() {
   const { data, isLoading } = useFeaturedPhotographers();
+  const access = useCreatorAccess();
   const hero = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: hero, offset: ["start start", "end start"] });
   const heroY = useTransform(scrollYProgress, [0, 1], [0, 90]);
@@ -133,6 +148,7 @@ export default function MediaSpotlightPage() {
       <SiteHeader />
 
       <div ref={hero} className="relative overflow-hidden">
+        <CameraFlashes />
         {/* A lens, drawn slowly behind the headline */}
         <motion.svg aria-hidden="true" viewBox="0 0 800 600" className="pointer-events-none absolute -right-24 top-1/2 h-[130%] -translate-y-1/2 text-[color:var(--ch-accent)] opacity-[0.14]" style={{ y: heroY }} fill="none" stroke="currentColor" strokeWidth="2">
           <motion.circle cx="400" cy="300" r="240" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 2.4, ease: "easeInOut" }} />
@@ -178,8 +194,13 @@ export default function MediaSpotlightPage() {
             <Link href="/media/photographers" className="ch-btn ch-btn-primary h-11 px-5 text-[15px]" data-testid="media-directory-link">
               Meet the photographers <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
+            {access.member && (
+              <Link href="/media/creators" className="ch-btn ch-btn-ghost h-11 px-5 text-[15px]" data-testid="media-creator-space-link">
+                Creator space
+              </Link>
+            )}
             <a href="#get-involved" className="inline-flex items-center gap-2 text-sm font-semibold text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)]">
-              Are you a photographer?
+              Do you create around the game?
               <motion.span animate={{ y: [0, 5, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}><ChevronDown className="h-4 w-4" aria-hidden="true" /></motion.span>
             </a>
           </motion.div>
@@ -188,7 +209,7 @@ export default function MediaSpotlightPage() {
 
       <nav aria-label="Sections" className="sticky top-0 z-20 border-y border-[color:var(--ch-border)] bg-[color:color-mix(in_srgb,var(--ch-bg)_85%,transparent)] backdrop-blur">
         <div className="mx-auto flex max-w-6xl gap-6 overflow-x-auto px-4 py-3 text-sm font-semibold text-[color:var(--ch-text-2)] [scrollbar-width:none] md:px-6 [&::-webkit-scrollbar]:hidden">
-          {[["photographers", "The photographers"], ["get-involved", "Get involved"]].map(([id, l]) => (
+          {[["photographers", "The photographers"], ["creators", "For creators"], ["get-involved", "Get involved"]].map(([id, l]) => (
             <a key={id} href={`#${id}`} className="whitespace-nowrap hover:text-[color:var(--ch-accent)]">{l}</a>
           ))}
         </div>
@@ -216,7 +237,28 @@ export default function MediaSpotlightPage() {
           )}
         </Tier>
 
-        <Tier id="get-involved" eyebrow="Get involved" title="Are you a photographer?" intro="Get in touch and we'll create your profile. You'll get a link to claim it, then you choose what to show, how each photo may be used, and how you're credited.">
+        <Tier id="creators" eyebrow="For creators" title="A room of your own" intro="Behind every profile is the creator space: a members-only room for the people who shoot, film and design around the game.">
+          <dl className="divide-y divide-[color:var(--ch-border)] border-y border-[color:var(--ch-border)]">
+            {[
+              ["Talk and share", "A board that's just creators. Share work, swap advice, ask how someone got the shot."],
+              ["Find each other at games", "Pick the teams you work with and the games you'll be at, and see who else will be courtside."],
+              ["Ideas from the numbers", "The stats worth building a post around, for your teams and your games, every week."],
+              ["Swish+ on us", "Every creator's account gets Swish+ free, as a thank you for what you give the game."],
+            ].map(([title, body]) => (
+              <div key={title} className="grid gap-1 py-4 sm:grid-cols-[16rem_1fr] sm:gap-6">
+                <dt className="text-[16px] font-bold text-[color:var(--ch-text)]">{title}</dt>
+                <dd className="text-[15px] leading-relaxed text-[color:var(--ch-text-2)]">{body}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-6">
+            <Link href="/media/creators" className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-4">
+              {access.member ? "Open the creator space" : "See the creator space"} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </Tier>
+
+        <Tier id="get-involved" eyebrow="Get involved" title="Do you create around the game?" intro="Photographers, videographers, designers, the people running a club's socials: tell us who you are and we'll create your profile. You choose what to show, how your work may be used and how you're credited.">
           <GetInvolvedForm />
         </Tier>
       </main>

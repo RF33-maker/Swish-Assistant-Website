@@ -11,6 +11,7 @@ import { SwishLoader } from "@/components/ui/swish-loader";
 
 /** "Barnet Bulldogs", "London Lions II": the club name, without the age group the feed adds. */
 const stripName = (name: string) => tidyTeamNames(clubDisplayName(name));
+import { LiveDot } from "@/components/ui/live-dot";
 
 interface GameItem {
   game_key: string;
@@ -519,7 +520,7 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
                         {game.status === 'LIVE' ? (
                           <div className="flex flex-col items-center">
                             <span className="text-[9px] font-bold text-red-500 dark:text-red-400 uppercase leading-tight flex items-center gap-0.5">
-                              <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+                              <LiveDot />
                               LIVE
                             </span>
                             {(game.current_break || periodLabel(game.current_period, game.current_period_type)) && (

@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
 import swishAssistantLogo from "@/assets/Swish Assistant Logo.png";
 import { HalloweenPanelWebs } from "./HalloweenCardOverlay";
@@ -21,9 +21,41 @@ type Props = {
    * a little above centre so heads stay in; zoom/position are ignored.
    */
   fit?: "contain" | "cover";
+  /**
+   * Archive look: monochrome photo and gold accents, a gold band across the top with
+   * HISTORIC PERFORMANCE and the date, and the year in gold sitting on the panel.
+   */
+  historic?: boolean;
 };
 
 const ORANGE = "#f58220";
+const GOLD = "#d6b25e";
+// Grayscale with a touch of warmth so the photo reads as archive, not broken.
+// Exports bake the same look into the photo (see bakeArchivePhoto), since html2canvas skips CSS filters.
+const HISTORIC_PHOTO_FILTER = "grayscale(1) sepia(.16) contrast(1.08) brightness(.94)";
+
+/** "10 NOVEMBER 2018": the game's full date, shown after the competition in the footer. */
+function formatLongDate(value?: string): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  // matchtime is UK wall-clock stored as UTC, so read it back in UTC.
+  return date
+    .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+    .toUpperCase();
+}
+
+// The banner's face comes from the poster set the canvas card styles load (ensureFonts); the
+// export waits for it, and an on-screen preview that beats it falls back and redraws later.
+const BANNER_FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
+
+function fontLoaded(font: string): boolean {
+  try {
+    return document.fonts.check(font);
+  } catch {
+    return false;
+  }
+}
 
 const statLabelStyle: CSSProperties = {
   color: "rgba(255,255,255,.48)",
@@ -55,14 +87,83 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 
 let textMeasureCanvas: HTMLCanvasElement | null = null;
 
-function measureTextWidth(text: string, fontSize: number, fontWeight: number, letterSpacing = 0): number {
+function measureTextWidth(
+  text: string,
+  fontSize: number,
+  fontWeight: number,
+  letterSpacing = 0,
+  fontFamily = "Arial, Helvetica, sans-serif",
+): number {
   const spacingWidth = Math.max(0, text.length - 1) * letterSpacing;
   if (typeof document === "undefined") return text.length * fontSize * 0.7 + spacingWidth;
   textMeasureCanvas ||= document.createElement("canvas");
   const context = textMeasureCanvas.getContext("2d");
   if (!context) return text.length * fontSize * 0.7 + spacingWidth;
-  context.font = `${fontWeight} ${fontSize}px Arial, Helvetica, sans-serif`;
+  context.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
   return context.measureText(text).width + spacingWidth;
+}
+
+// The historic banner is a thin strip like a broadcast ticker: HISTORIC PERFORMANCE repeated
+// edge to edge, a dot between each, the gaps shared out evenly. Drawn as one image so the
+// words are centred on their cap height; html2canvas would set live text a few px low.
+const BANNER_HEIGHT = 58;
+const BANNER_SIDE_PADDING = 28;
+const BANNER_FONT_SIZE = 28;
+const BANNER_TRACKING = BANNER_FONT_SIZE * 0.08;
+const BANNER_TEXT = "HISTORIC PERFORMANCE";
+const BANNER_MIN_GAP = 26; // each side of a dot
+const BANNER_DOT_RADIUS = 3.5;
+const BANNER_INK = "#16130d";
+
+const bannerImages = new Map<number, string>();
+function bannerStripImage(width = 1080): string | null {
+  const cached = bannerImages.get(width);
+  if (cached) return cached;
+  if (typeof document === "undefined") return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = BANNER_HEIGHT;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const font = `700 ${BANNER_FONT_SIZE}px ${BANNER_FONT}`;
+  ctx.font = font;
+  const chars = [...BANNER_TEXT];
+  const advances = chars.map((ch) => ctx.measureText(ch).width);
+  const textWidth = advances.reduce((sum, w) => sum + w, 0) + BANNER_TRACKING * (chars.length - 1);
+  const capHeight = ctx.measureText("H").actualBoundingBoxAscent;
+
+  // As many whole copies as fit with at least the minimum gap round each dot, then share out the slack.
+  const room = width - BANNER_SIDE_PADDING * 2;
+  const dotSpan = BANNER_DOT_RADIUS * 2;
+  let count = 1;
+  while ((count + 1) * textWidth + count * (dotSpan + BANNER_MIN_GAP * 2) <= room) count += 1;
+  const gap = count > 1 ? (room - count * textWidth - (count - 1) * dotSpan) / (2 * (count - 1)) : 0;
+
+  ctx.fillStyle = GOLD;
+  ctx.fillRect(0, 0, width, BANNER_HEIGHT);
+  const mid = BANNER_HEIGHT / 2;
+  const baseline = mid + capHeight / 2;
+  let x = count > 1 ? BANNER_SIDE_PADDING : (width - textWidth) / 2;
+  for (let i = 0; i < count; i += 1) {
+    if (i > 0) {
+      ctx.globalAlpha = 0.45;
+      ctx.fillStyle = BANNER_INK;
+      ctx.beginPath();
+      ctx.arc(x + gap + BANNER_DOT_RADIUS, mid, BANNER_DOT_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      x += gap * 2 + dotSpan;
+    }
+    ctx.fillStyle = BANNER_INK;
+    chars.forEach((ch, k) => {
+      ctx.fillText(ch, x, baseline);
+      x += advances[k] + BANNER_TRACKING;
+    });
+    x -= BANNER_TRACKING;
+  }
+  const src = canvas.toDataURL("image/png");
+  if (fontLoaded(font)) bannerImages.set(width, src);
+  return src;
 }
 
 function truncateTextToWidth(
@@ -135,6 +236,21 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
   const logoGap = totalLogoCount <= 4 ? 52 : totalLogoCount <= 6 ? 32 : 20;
   const logoMaxWidth = totalLogoCount <= 4 ? 150 : totalLogoCount <= 6 ? 120 : 94;
   const logoHeight = totalLogoCount <= 4 ? 68 : totalLogoCount <= 6 ? 58 : 50;
+  // Width ÷ height of each loaded logo, so they can share one visual size.
+  const [aspects, setAspects] = useState<Record<string, number>>({});
+
+  /** Same area for every logo: a tall crest grows, a wide wordmark shrinks. */
+  const boxFor = (src: string | undefined, base: number) => {
+    const aspect = src ? aspects[src] : undefined;
+    if (!aspect) return { height: base, width: undefined as number | undefined };
+    let height = Math.min(base * 1.22, base / Math.sqrt(aspect));
+    let width = height * aspect;
+    if (width > logoMaxWidth) {
+      width = logoMaxWidth;
+      height = width / aspect;
+    }
+    return { height: Math.round(height), width: Math.round(width) };
+  };
 
   return (
     <div
@@ -149,30 +265,43 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
         width: "100%",
       }}
     >
-      {logos.map((logo, index) => (
-        <div
-          key={`${logo.src}-${index}`}
-          style={{
-            alignItems: "center",
-            display: "flex",
-            height: logo.kind === "sponsor" ? Math.max(40, logoHeight - 6) : logoHeight,
-            justifyContent: "center",
-            maxWidth: logo.kind === "sponsor" ? logoMaxWidth - 4 : logoMaxWidth,
-            minWidth: 0,
-          }}
-        >
-          {logo.kind === "stats-thread" ? (
-            <StatsThreadMark />
-          ) : (
-            <img
-              src={logo.src}
-              alt={logo.alt}
-              style={{ display: "block", height: "100%", maxWidth: "100%", objectFit: "contain", width: "auto" }}
-              data-testid={`img-overlay-logo-${index}`}
-            />
-          )}
-        </div>
-      ))}
+      {logos.map((logo, index) => {
+        const base = logo.kind === "sponsor" ? Math.max(40, logoHeight - 6) : logoHeight;
+        const box = boxFor(logo.src, base);
+        return (
+          <div
+            key={`${logo.src}-${index}`}
+            style={{
+              alignItems: "center",
+              display: "flex",
+              flex: "none",
+              height: logo.kind === "stats-thread" ? logoHeight : box.height,
+              justifyContent: "center",
+              maxWidth: logo.kind === "sponsor" ? logoMaxWidth - 4 : logoMaxWidth,
+              minWidth: 0,
+              width: box.width,
+            }}
+          >
+            {logo.kind === "stats-thread" ? (
+              <StatsThreadMark />
+            ) : (
+              <img
+                src={logo.src}
+                alt={logo.alt}
+                onLoad={(event) => {
+                  const { naturalWidth, naturalHeight } = event.currentTarget;
+                  const src = logo.src;
+                  if (!src || !naturalWidth || !naturalHeight) return;
+                  const aspect = naturalWidth / naturalHeight;
+                  setAspects((current) => (current[src] === aspect ? current : { ...current, [src]: aspect }));
+                }}
+                style={{ display: "block", height: "100%", maxWidth: "100%", objectFit: "contain", width: "auto" }}
+                data-testid={`img-overlay-logo-${index}`}
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -181,7 +310,12 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
  * Share-ready, photographic performance card. The fixed canvas is intentional:
  * social-tools captures each variant at its native export dimensions.
  */
-export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, fit = "contain" }: Props) {
+export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, fit = "contain", historic = false }: Props) {
+  const accent = historic ? GOLD : ORANGE;
+  const photoFilter = historic ? HISTORIC_PHOTO_FILTER : undefined;
+  const bannerImage = historic ? bannerStripImage() : null;
+  const gameDate = historic ? formatLongDate(data.game_date) : "";
+  const panelLabel = historic ? "HISTORIC PERFORMANCE" : "TRENDING PERFORMANCE";
   const overlayData = data as PhotoOverlayData;
   const photo = overlayData.background_photo_url || overlayData.photo_url;
   const won = Boolean(data.didWin);
@@ -201,13 +335,15 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
   const opponentWidth = matchupLabelWidth - teamWidth;
   const teamName = truncateTextToWidth(data.team_name, teamWidth, 16, 700);
   const opponentName = truncateTextToWidth(data.opponent_name, opponentWidth, 16, 400);
-  const leagueLabel = truncateTextToWidth(
+  // Historic cards add the game's date after the competition; only the competition shortens.
+  const dateSuffix = gameDate ? `  ·  ${gameDate}` : "";
+  const leagueLabel = `${truncateTextToWidth(
     overlayData.league_name?.trim().toUpperCase() || "COMPETITION",
-    820,
+    820 - (dateSuffix ? Math.ceil(measureTextWidth(dateSuffix, 14, 700, 1.4)) : 0),
     14,
     700,
     1.4,
-  );
+  )}${dateSuffix}`;
   // The reel cover keeps the same visual system, but gives the image more
   // breathing room and moves every decision-critical element into the center
   // safe area used by social apps when they crop previews.
@@ -239,7 +375,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
             alt=""
             aria-hidden="true"
             style={{
-              filter: "blur(28px)",
+              filter: photoFilter ? `blur(28px) ${photoFilter}` : "blur(28px)",
               height: "calc(100% + 64px)",
               inset: -32,
               objectFit: "cover",
@@ -269,6 +405,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
             style={{
               backgroundImage: `url("${photo}")`,
               backgroundRepeat: "no-repeat",
+              filter: photoFilter,
               inset: 0,
               position: "absolute",
               ...(fit === "cover"
@@ -299,36 +436,49 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
           position: "absolute",
         }}
       />
-      <div
-        style={{
-          color: ORANGE,
-          fontFamily: "Arial Black, Arial, sans-serif",
-          fontSize: 18,
-          left: 62,
-          letterSpacing: ".2em",
-          position: "absolute",
-          textTransform: "uppercase",
-          top: 58,
-        }}
-      >
-        SWISH ASSISTANT
-      </div>
-      <div
-        style={{
-          background: ORANGE,
-          height: 4,
-          left: 62,
-          position: "absolute",
-          top: 91,
-          width: 92,
-        }}
-      />
+      {historic ? (
+        bannerImage && (
+          <img
+            src={bannerImage}
+            alt="Historic performance"
+            data-testid="photo-overlay-historic-banner"
+            style={{ display: "block", height: BANNER_HEIGHT, left: 0, position: "absolute", top: reel ? 150 : 0, width: 1080 }}
+          />
+        )
+      ) : (
+        <>
+          <div
+            style={{
+              color: ORANGE,
+              fontFamily: "Arial Black, Arial, sans-serif",
+              fontSize: 18,
+              left: 62,
+              letterSpacing: ".2em",
+              position: "absolute",
+              textTransform: "uppercase",
+              top: 58,
+            }}
+          >
+            SWISH ASSISTANT
+          </div>
+          <div
+            style={{
+              background: accent,
+              height: 4,
+              left: 62,
+              position: "absolute",
+              top: 91,
+              width: 92,
+            }}
+          />
+        </>
+      )}
 
       <section
         data-testid="photo-overlay-performance-panel"
         style={{
-          background: "rgba(15,15,15,.96)",
-          border: "1px solid rgba(255,255,255,.13)",
+          background: historic ? "rgba(16,15,13,.96)" : "rgba(15,15,15,.96)",
+          border: historic ? `1px solid ${GOLD}` : "1px solid rgba(255,255,255,.13)",
           borderRadius: 18,
           bottom: panelBottom,
           boxSizing: "border-box",
@@ -353,8 +503,8 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
           }}
         >
           <div style={{ minWidth: 0 }}>
-            <div style={{ ...statLabelStyle, color: ORANGE, fontSize: 13, letterSpacing: ".14em" }}>
-              TRENDING PERFORMANCE
+            <div style={{ ...statLabelStyle, color: accent, fontSize: 13, letterSpacing: ".14em" }}>
+              {panelLabel}
             </div>
             <div
               data-testid="text-overlay-player-name"
@@ -375,7 +525,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
           <div
             style={{
               alignItems: "baseline",
-              color: ORANGE,
+              color: accent,
               display: "flex",
               fontFamily: "Arial, Helvetica, sans-serif",
               fontWeight: 900,

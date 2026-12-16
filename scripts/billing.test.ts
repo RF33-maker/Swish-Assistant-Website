@@ -12,7 +12,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY ||= "test-service-key";
 process.env.STRIPE_SECRET_KEY = "sk_test_dummy";
 process.env.STRIPE_WEBHOOK_SECRET = "whsec_test_secret";
 
-const { accessIsLive, accessStatusFromSubscription, seasonPassEnd } = await import("../server/billing/plans");
+const { accessIsLive, accessStatusFromSubscription, isPlanKey } = await import("../server/billing/plans");
 const { expireAccess, handleStripeEvent, subscriptionPeriodEnd } = await import("../server/billing/handlers");
 const { registerBillingRoutes, stripeWebhookBodyParser } = await import("../server/billing/billingRoutes");
 type AccessRow = import("../server/billing/store").AccessRow;
@@ -20,13 +20,9 @@ type BillingDeps = import("../server/billing/handlers").BillingDeps;
 
 // ---------- plans ----------
 
-test("a season pass runs to 31 May, or the next 31 May when too little is left", () => {
-  const end = (iso: string) => seasonPassEnd(new Date(iso)).toISOString().slice(0, 10);
-  assert.equal(end("2026-10-15T12:00:00Z"), "2027-05-31");
-  assert.equal(end("2027-02-01T12:00:00Z"), "2027-05-31");
-  assert.equal(end("2026-07-10T12:00:00Z"), "2027-05-31", "bought in the summer: the coming season");
-  assert.equal(end("2027-04-15T12:00:00Z"), "2028-05-31", "under 8 weeks left: covers the next season too");
-  assert.equal(end("2027-06-02T12:00:00Z"), "2028-05-31");
+test("Swish+ Pro is sold monthly or annually; the old season pass is gone", () => {
+  assert.ok(isPlanKey("monthly") && isPlanKey("annual"));
+  assert.ok(!isPlanKey("season"));
 });
 
 test("subscription statuses map to access", () => {
@@ -92,11 +88,18 @@ function memory() {
 const ev = (type: string, object: any, extra: Partial<Stripe.Event> = {}): Stripe.Event =>
   ({ id: `evt_${Math.random().toString(36).slice(2)}`, type, livemode: false, data: { object }, ...extra }) as any;
 
-const checkout = (plan: "monthly" | "season", over: any = {}) => ev("checkout.session.completed", {
+const YEAR_END = Math.floor(Date.parse("2027-10-15T12:00:00Z") / 1000);
+const checkout = (plan: "monthly" | "annual" | "season", over: any = {}) => ev("checkout.session.completed", {
   id: "cs_1", created: Math.floor(Date.parse("2026-10-15T12:00:00Z") / 1000), payment_status: "paid",
   metadata: { user_id: "user-1", team_id: "team-valur", plan }, customer: "cus_1", customer_details: { email: "coach@valur.is" },
-  subscription: plan === "monthly" ? "sub_1" : null, payment_intent: plan === "season" ? "pi_1" : null, ...over,
+  subscription: plan === "annual" ? "sub_a" : "sub_1", payment_intent: null, ...over,
 });
+/** A memory store whose annual subscription runs a year. */
+function withAnnual() {
+  const m = memory();
+  m.subs.set("sub_a", { id: "sub_a", status: "active", items: { data: [{ current_period_end: YEAR_END }] } });
+  return m;
+}
 
 // ---------- the purchase ----------
 
@@ -113,18 +116,41 @@ test("a paid monthly checkout records the plan, switches the coach role on and t
   assert.equal(row.email, "coach@valur.is");
   assert.deepEqual(m.roles.get("user-1"), { role: "coach", team_id: "team-valur" });
   assert.equal(m.emails.length, 1);
-  assert.match(m.emails[0].subject, /New coach: Valur/);
+  assert.match(m.emails[0].subject, /New Swish\+ Pro coach: Valur/);
   assert.match(m.emails[0].text, /TEST MODE/);
 });
 
-test("a season pass runs to the end of the season and keeps its payment for refunds", async () => {
-  const m = memory();
-  await handleStripeEvent(checkout("season"), m.deps);
+test("an annual plan is a subscription too: access runs to the end of the paid year", async () => {
+  const m = withAnnual();
+  assert.match(await handleStripeEvent(checkout("annual"), m.deps), /granted annual/);
   const row = m.rows.get("user-1")!;
-  assert.equal(row.plan, "season");
-  assert.equal(row.access_until?.slice(0, 10), "2027-05-31");
-  assert.equal(row.stripe_payment_intent_id, "pi_1");
-  assert.equal(row.stripe_subscription_id, null);
+  assert.equal(row.plan, "annual");
+  assert.equal(row.access_until, "2027-10-15T12:00:00.000Z");
+  assert.equal(row.stripe_subscription_id, "sub_a");
+  assert.deepEqual(m.roles.get("user-1"), { role: "coach", team_id: "team-valur" });
+});
+
+test("a checkout without its subscription is an error, so Stripe retries", async () => {
+  const m = memory();
+  await assert.rejects(handleStripeEvent(checkout("annual", { subscription: null }), m.deps), /subscription missing/);
+  assert.equal(m.rows.size, 0);
+});
+
+test("buying Pro stops the person's own Swish+ from renewing, and says so to the admin", async () => {
+  const m = withAnnual();
+  const asked: string[] = [];
+  m.deps.endPlusRenewal = async (userId) => { asked.push(userId); return "Their own Swish+ (monthly) is set to stop at the end of its paid period."; };
+  await handleStripeEvent(checkout("annual"), m.deps);
+  assert.deepEqual(asked, ["user-1"]);
+  assert.match(m.emails[0].text, /own Swish\+ \(monthly\) is set to stop/);
+});
+
+test("if stopping their Swish+ fails, Pro is still granted and the admin is told to do it by hand", async () => {
+  const m = withAnnual();
+  m.deps.endPlusRenewal = async () => { throw new Error("Stripe is down"); };
+  assert.match(await handleStripeEvent(checkout("annual"), m.deps), /granted annual/);
+  assert.equal(m.rows.get("user-1")!.status, "active");
+  assert.match(m.emails[0].text, /Could not stop their own Swish\+ from renewing \(Stripe is down\)/);
 });
 
 test("an unpaid or unrelated checkout changes nothing", async () => {
@@ -132,6 +158,7 @@ test("an unpaid or unrelated checkout changes nothing", async () => {
   assert.match(await handleStripeEvent(checkout("monthly", { payment_status: "unpaid" }), m.deps), /not paid/);
   assert.match(await handleStripeEvent(checkout("monthly", { metadata: {} }), m.deps), /not a coach checkout/);
   assert.match(await handleStripeEvent(checkout("monthly", { metadata: { user_id: "u", team_id: "team-valur", plan: "free-for-all" } }), m.deps), /not a coach checkout/);
+  assert.match(await handleStripeEvent(checkout("season"), m.deps), /not a coach checkout/, "the retired season pass isn't sold");
   assert.equal(m.rows.size, 0);
   assert.equal(m.roles.size, 0);
 });
@@ -151,12 +178,12 @@ test("paying never downgrades an admin", async () => {
 });
 
 test("verification follows the team: kept when the same team is bought again, reset for another", async () => {
-  const m = memory();
-  await handleStripeEvent(checkout("season"), m.deps);
+  const m = withAnnual();
+  await handleStripeEvent(checkout("annual"), m.deps);
   m.rows.get("user-1")!.verified = true;
-  await handleStripeEvent(checkout("season", { id: "cs_2" }), m.deps);
+  await handleStripeEvent(checkout("annual", { id: "cs_2" }), m.deps);
   assert.equal(m.rows.get("user-1")!.verified, true);
-  await handleStripeEvent(checkout("season", { id: "cs_3", metadata: { user_id: "user-1", team_id: "team-reading", plan: "season" } }), m.deps);
+  await handleStripeEvent(checkout("annual", { id: "cs_3", metadata: { user_id: "user-1", team_id: "team-reading", plan: "annual" } }), m.deps);
   assert.equal(m.rows.get("user-1")!.verified, false);
   assert.equal(m.rows.get("user-1")!.team_name, "Reading Rockets");
 });
@@ -195,13 +222,13 @@ test("an event for a subscription we don't know is ignored", async () => {
   assert.match(await handleStripeEvent(ev("payment_intent.created", {}), m.deps), /ignored/);
 });
 
-test("a full refund ends a season pass; a monthly refund doesn't touch access", async () => {
-  const m = memory();
-  await handleStripeEvent(checkout("season"), m.deps);
-  await handleStripeEvent(ev("charge.refunded", { payment_intent: "pi_1", refunded: false }), m.deps);
-  assert.equal(m.rows.get("user-1")!.status, "active", "a partial refund leaves access");
-  await handleStripeEvent(ev("charge.refunded", { payment_intent: "pi_1", refunded: true }), m.deps);
-  assert.equal(m.rows.get("user-1")!.status, "refunded");
+test("a refund on its own leaves Pro alone; cancelling the subscription is what ends it", async () => {
+  const m = withAnnual();
+  await handleStripeEvent(checkout("annual"), m.deps);
+  assert.match(await handleStripeEvent(ev("charge.refunded", { payment_intent: "pi_x", refunded: true }), m.deps), /ignored/);
+  assert.equal(m.rows.get("user-1")!.status, "active");
+  await handleStripeEvent(ev("customer.subscription.deleted", { id: "sub_a", status: "canceled" }), m.deps);
+  assert.equal(m.rows.get("user-1")!.status, "canceled");
   assert.ok(!m.roles.has("user-1"));
 });
 
@@ -213,9 +240,9 @@ test("the subscription's end date is read from its items (current API) or itself
 
 // ---------- the daily clean-up ----------
 
-test("season passes end on time; monthly ones are re-checked with Stripe when a renewal was missed", async () => {
-  const m = memory();
-  await handleStripeEvent(checkout("season"), m.deps); // user-1
+test("subscriptions are re-checked with Stripe when a renewal was missed; a row with none ends on its date", async () => {
+  const m = withAnnual();
+  await handleStripeEvent(checkout("annual"), m.deps); // user-1, to October 2027
   await handleStripeEvent(checkout("monthly", { id: "cs_m", metadata: { user_id: "user-2", team_id: "team-reading", plan: "monthly" }, subscription: "sub_2" }), m.deps);
   await handleStripeEvent(checkout("monthly", { id: "cs_3", metadata: { user_id: "user-3", team_id: "team-valur", plan: "monthly" }, subscription: "sub_3" }), m.deps);
 
@@ -231,11 +258,19 @@ test("season passes end on time; monthly ones are re-checked with Stripe when a 
   assert.equal(m.rows.get("user-3")!.status, "canceled");
   assert.ok(m.roles.has("user-1") && m.roles.has("user-2") && !m.roles.has("user-3"));
 
-  m.setNow("2027-06-02T00:00:00Z");
+  // A year on, the annual plan wasn't renewed and Stripe says it's over.
+  m.subs.set("sub_a", { id: "sub_a", status: "canceled" });
   m.subs.set("sub_2", { id: "sub_2", status: "canceled" });
+  m.setNow("2027-10-20T00:00:00Z");
   await expireAccess(m.deps);
-  assert.equal(m.rows.get("user-1")!.status, "expired", "the season pass ended");
+  assert.equal(m.rows.get("user-1")!.status, "canceled", "the annual plan ended");
   assert.ok(!m.roles.has("user-1"));
+
+  // A row with no subscription behind it (set up by hand) ends when its date passes.
+  await m.store.upsert({ user_id: "user-4", team_id: "team-valur", team_name: "Valur", plan: "annual", status: "active", access_until: "2027-11-01T00:00:00Z" });
+  m.setNow("2027-11-02T00:00:00Z");
+  await expireAccess(m.deps);
+  assert.equal(m.rows.get("user-4")!.status, "expired");
 });
 
 // ---------- the webhook endpoint ----------
@@ -254,9 +289,9 @@ const signed = (payload: string, secret = "whsec_test_secret") =>
   new Stripe("sk_test_dummy").webhooks.generateTestHeaderString({ payload, secret });
 
 test("the webhook accepts a correctly signed event once, and records the purchase", async () => {
-  const m = memory();
+  const m = withAnnual();
   await withWebhook(m.deps, async (url) => {
-    const payload = JSON.stringify(checkout("season"));
+    const payload = JSON.stringify(checkout("annual"));
     const post = (body: string, sig: string) => fetch(`${url}/api/stripe/webhook`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": sig }, body });
     const ok = await post(payload, signed(payload));
     assert.equal(ok.status, 200);
@@ -270,7 +305,7 @@ test("the webhook accepts a correctly signed event once, and records the purchas
 test("the webhook rejects a bad signature, a tampered body and a missing signature", async () => {
   const m = memory();
   await withWebhook(m.deps, async (url) => {
-    const payload = JSON.stringify(checkout("season"));
+    const payload = JSON.stringify(checkout("annual"));
     const post = (body: string, headers: Record<string, string>) => fetch(`${url}/api/stripe/webhook`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body });
     assert.equal((await post(payload, { "stripe-signature": signed(payload, "whsec_someone_else") })).status, 400);
     assert.equal((await post(payload.replace("team-valur", "team-reading"), { "stripe-signature": signed(payload) })).status, 400);
@@ -283,7 +318,7 @@ test("a failure while handling is reported so Stripe retries, and the event is n
   const m = memory();
   m.deps.roles.grant = async () => { throw new Error("auth is down"); };
   await withWebhook(m.deps, async (url) => {
-    const payload = JSON.stringify(checkout("season"));
+    const payload = JSON.stringify(checkout("annual"));
     const res = await fetch(`${url}/api/stripe/webhook`, { method: "POST", headers: { "content-type": "application/json", "stripe-signature": signed(payload) }, body: payload });
     assert.equal(res.status, 500);
     assert.equal(m.events.size, 0, "released, so the retry is handled");

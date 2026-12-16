@@ -5,7 +5,7 @@ import AppProfileView, { AppPickerChip, AppPickerSheet, AppProfileFrame } from "
 import { clubDisplayName } from "@shared/teamIdentity";
 import { tidyTeamNames } from "@/lib/feed";
 import { supabase, getSupabaseForLeague, getDataLeagueId } from "@/lib/supabase";
-import { fetchLeagueChildren, stopLabel } from "@/lib/leagueChildren";
+import { fetchLeagueChildren, stopLabel, childGroupLabeller, childrenSplitByGender } from "@/lib/leagueChildren";
 import { normalizeInstagramHandle } from "@/lib/instagram";
 import { fetchLeagueData } from "@/lib/leagueData";
 import type { League } from "@shared/schema";
@@ -769,7 +769,7 @@ export default function LeaguePage() {
   const [statsSortDirection, setStatsSortDirection] = useState<'asc' | 'desc'>('desc'); // Sort direction
   const [teamStatsSortColumn, setTeamStatsSortColumn] = useState<string>('PTS'); // Column to sort by in Team Statistics
   const [teamStatsSortDirection, setTeamStatsSortDirection] = useState<'asc' | 'desc'>('desc'); // Sort direction for team stats
-  const [childCompetitions, setChildCompetitions] = useState<Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> & { age_group?: string | null; stop?: number | null; stop_name?: string | null; gender?: string | null }[]>([]);
+  const [childCompetitions, setChildCompetitions] = useState<(Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> & { age_group?: string | null; stop?: number | null; stop_name?: string | null; gender?: string | null })[]>([]);
   const [parentLeague, setParentLeague] = useState<Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> | null>(null); // Parent league for breadcrumb
   const [isDividerVisible, setIsDividerVisible] = useState(false); // Track if orange divider is in view
   const dividerRef = useRef<HTMLDivElement>(null); // Ref for the orange divider
@@ -928,12 +928,12 @@ export default function LeaguePage() {
   // Preferred sort order for gender labels so Men's always precedes Women's
   const GENDER_ORDER = ["Men's", "Women's", "Men", "Women", "Male", "Female", "Mixed"];
 
-  // Derive the display label for a child competition:
-  // 1. Use gender column if set, 2. fall back to age_group, 3. strip parent name from competition name
-  const getChildLabel = (c: typeof childCompetitions[0]) =>
-    (c as any).gender ||
-    c.age_group ||
-    (league?.name ? c.name.replace(league.name, '').trim() || c.name : c.name);
+  // Display label for a child competition: gender when the children differ by
+  // gender, otherwise the age group (see childGroupLabeller).
+  const getChildLabel = useMemo(
+    () => childGroupLabeller(childCompetitions, league?.name),
+    [childCompetitions, league?.name],
+  );
 
   const childLeagueMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -955,7 +955,7 @@ export default function LeaguePage() {
 
   // True when every child competition has a gender value set
   const isGenderLeague = useMemo(
-    () => childCompetitions.length > 0 && childCompetitions.every(c => !!(c as any).gender),
+    () => childrenSplitByGender(childCompetitions),
     [childCompetitions],
   );
 
@@ -2088,9 +2088,9 @@ export default function LeaguePage() {
           
           const childNameMap = new Map<string, string>();
           if (isParent) {
+            const labelFor = childGroupLabeller(fetchedChildCompetitions, data.name);
             fetchedChildCompetitions.forEach((c: any) => {
-              const label = c.gender || c.age_group || (data.name ? c.name.replace(data.name, '').trim() || c.name : c.name);
-              childNameMap.set(c.league_id, label);
+              childNameMap.set(c.league_id, labelFor(c));
             });
           }
 
@@ -5468,9 +5468,9 @@ export default function LeaguePage() {
                       const now = new Date();
                       const filtered = schedule.filter(game => {
                         if (filterAgeGroup !== 'all') {
-                          if (isParentLeague ? !selectedAgeGroupLeagueIds.includes(game.league_id) : game.age_group !== filterAgeGroup) return false;
+                          if (isParentLeague ? !selectedAgeGroupLeagueIds.includes(game.league_id ?? "") : game.age_group !== filterAgeGroup) return false;
                         }
-                        if (isParentLeague && selectedStop !== 'all' && !selectedAgeGroupLeagueIds.includes(game.league_id)) return false;
+                        if (isParentLeague && selectedStop !== 'all' && !selectedAgeGroupLeagueIds.includes(game.league_id ?? "")) return false;
                         if (filterRound !== 'all' && game.round !== filterRound) return false;
                         return true;
                       });

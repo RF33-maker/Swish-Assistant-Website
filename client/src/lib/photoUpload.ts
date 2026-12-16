@@ -1,14 +1,15 @@
 import { supabase } from "@/lib/supabase";
-import { PHOTO_COLUMNS, type Photo, type PhotoPermission } from "@/lib/mediaSpotlight";
+import { PHOTO_COLUMNS, PHOTO_SIZES, VARIANT_RULES, variantWidth, type Photo, type PhotoPermission, type PhotoSize } from "@/lib/mediaSpotlight";
 
 /**
  * Photo uploads, done in the browser.
  *
  * The site runs on serverless functions with a request limit of a few MB, so
  * a 25 MB original can't pass through the API. Instead the browser sends the
- * original straight to the private photo-originals bucket, and makes the
- * resized variants the site shows (thumb 400px, medium 1200px, large 2000px)
- * itself, uploading those to the public photo-web bucket. Re-encoding through
+ * original straight to the private photo-originals bucket, untouched, and
+ * makes the copies the site shows itself (sizes and quality in VARIANT_RULES:
+ * the large one fills a 4K screen and is encoded so compression can't be
+ * seen), uploading those to the public photo-web bucket. Re-encoding through
  * a canvas drops the EXIF block, so no camera or location data reaches the
  * public copies. Storage policies let a photographer write only under their
  * own folder.
@@ -18,8 +19,8 @@ export const ORIGINAL_BUCKET = "photo-originals";
 export const WEB_BUCKET = "photo-web";
 export const MAX_ORIGINAL_BYTES = 30 * 1024 * 1024;
 
-export const VARIANTS = { thumb: 400, medium: 1200, large: 2000 } as const;
-export type VariantName = keyof typeof VARIANTS;
+export type VariantName = PhotoSize;
+const VARIANT_NAMES: VariantName[] = PHOTO_SIZES;
 
 export interface PreparedImage {
   width: number;
@@ -54,7 +55,7 @@ function decode(file: File): Promise<HTMLImageElement> {
   });
 }
 
-/** Scales down in halves for a clean result, then to the exact width. */
+/** Scales down in halves for a clean result, then to the exact width. Never scales up. */
 function downscale(source: CanvasImageSource, srcW: number, srcH: number, targetW: number): HTMLCanvasElement {
   let w = srcW;
   let h = srcH;
@@ -103,28 +104,31 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   // Encode WebP where the browser can; older Safari gives back a PNG for a
   // WebP request, so fall back to JPEG there and say so in variant_ext.
   let variantExt: "webp" | "jpg" = "webp";
-  const encode = async (canvas: HTMLCanvasElement): Promise<Blob> => {
+  const encode = async (canvas: HTMLCanvasElement, quality: number): Promise<Blob> => {
     if (variantExt === "webp") {
-      const webp = await toBlob(canvas, "image/webp", 0.82);
+      const webp = await toBlob(canvas, "image/webp", quality);
       if (webp && webp.type === "image/webp") return webp;
       variantExt = "jpg";
     }
-    const jpg = await toBlob(canvas, "image/jpeg", 0.86);
+    const jpg = await toBlob(canvas, "image/jpeg", Math.min(0.97, quality + 0.02));
     if (!jpg) throw new Error("Couldn't encode the image.");
     return jpg;
   };
 
-  const large = downscale(img, width, height, VARIANTS.large);
-  const medium = downscale(large, large.width, large.height, VARIANTS.medium);
-  const thumb = downscale(medium, medium.width, medium.height, VARIANTS.thumb);
+  // Each copy is cut from the one above it, never enlarged past the original.
+  const large = downscale(img, width, height, variantWidth(width, height, "large"));
+  const medium = downscale(large, large.width, large.height, variantWidth(width, height, "medium"));
+  const small = downscale(medium, medium.width, medium.height, variantWidth(width, height, "small"));
+  const thumb = downscale(small, small.width, small.height, variantWidth(width, height, "thumb"));
   const dominantColor = averageColor(thumb);
 
-  // Settle the format on the first encode so all three match.
-  const largeBlob = await encode(large);
-  const mediumBlob = await encode(medium);
-  const thumbBlob = await encode(thumb);
+  // Settle the format on the first encode so every copy matches.
+  const largeBlob = await encode(large, VARIANT_RULES.large.quality);
+  const mediumBlob = await encode(medium, VARIANT_RULES.medium.quality);
+  const smallBlob = await encode(small, VARIANT_RULES.small.quality);
+  const thumbBlob = await encode(thumb, VARIANT_RULES.thumb.quality);
 
-  return { width, height, dominantColor, variantExt, variants: { thumb: thumbBlob, medium: mediumBlob, large: largeBlob } };
+  return { width, height, dominantColor, variantExt, variants: { thumb: thumbBlob, small: smallBlob, medium: mediumBlob, large: largeBlob } };
 }
 
 const extOf = (file: File) => {
@@ -162,7 +166,7 @@ export async function uploadPhoto(
     .upload(originalPath, file, { contentType: file.type || "image/jpeg", cacheControl: "31536000", upsert: false });
   if (origErr) throw new Error(`Original upload failed: ${origErr.message}`);
 
-  for (const name of Object.keys(VARIANTS) as VariantName[]) {
+  for (const name of VARIANT_NAMES) {
     onProgress?.(`Uploading ${name}`);
     const { error } = await supabase.storage
       .from(WEB_BUCKET)
@@ -200,7 +204,7 @@ export async function uploadPhoto(
 
 /** Removes a photo's files and row. */
 export async function deletePhoto(photo: Photo): Promise<void> {
-  await supabase.storage.from(WEB_BUCKET).remove(["thumb", "medium", "large"].map((n) => `${photo.web_path}/${n}.${photo.variant_ext}`));
+  await supabase.storage.from(WEB_BUCKET).remove(VARIANT_NAMES.map((n) => `${photo.web_path}/${n}.${photo.variant_ext}`));
   await supabase.storage.from(ORIGINAL_BUCKET).remove([photo.storage_path]);
   const { error } = await supabase.from("photos").delete().eq("id", photo.id);
   if (error) throw new Error(error.message);
@@ -212,16 +216,17 @@ export async function uploadAvatar(photographerId: string, file: File): Promise<
   const side = Math.min(img.naturalWidth, img.naturalHeight);
   const sx = (img.naturalWidth - side) / 2;
   const sy = (img.naturalHeight - side) / 2;
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext("2d")!;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, sx, sy, side, side, 0, 0, 512, 512);
-  let blob = await toBlob(canvas, "image/webp", 0.85);
+  // Crop to the square (held to a size every phone's canvas can take), then scale down in halves like a photo.
+  const square = document.createElement("canvas");
+  square.width = square.height = Math.min(side, 2560);
+  const sctx = square.getContext("2d")!;
+  sctx.imageSmoothingQuality = "high";
+  sctx.drawImage(img, sx, sy, side, side, 0, 0, square.width, square.height);
+  const canvas = downscale(square, square.width, square.height, 640);
+  let blob = await toBlob(canvas, "image/webp", 0.93);
   let ext = "webp";
   if (!blob || blob.type !== "image/webp") {
-    blob = await toBlob(canvas, "image/jpeg", 0.88);
+    blob = await toBlob(canvas, "image/jpeg", 0.95);
     ext = "jpg";
   }
   if (!blob) throw new Error("Couldn't encode the avatar.");
@@ -229,6 +234,59 @@ export async function uploadAvatar(photographerId: string, file: File): Promise<
   const { error } = await supabase.storage.from(WEB_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: "31536000", upsert: true });
   if (error) throw new Error(error.message);
   return path;
+}
+
+export const SPACE_BUCKET = "creator-space";
+
+/** A board picture's two sizes: `path` is what the board shows, `full` what opens full-screen (absent when the picture is small). */
+export interface SpaceUpload { path: string; w: number; h: number; full?: string }
+
+const SPACE_SHOWN = 2048;
+const SPACE_FULL = 3840;
+
+/**
+ * A picture shared on the creator board, into the private creator-space
+ * bucket under the author's folder: one copy sized for the board, and a
+ * full-size one (up to 4K on its long edge) for the full-screen view. Both are
+ * re-encoded, which drops the EXIF block, at a quality where compression
+ * can't be seen. A picture is never enlarged.
+ */
+export async function uploadSpaceImage(folder: string, file: File): Promise<SpaceUpload> {
+  const img = await decode(file);
+  const width = img.naturalWidth;
+  const height = img.naturalHeight;
+  if (!width || !height) throw new Error("Couldn't read the image size.");
+  const long = Math.max(width, height);
+  const widthAt = (edge: number) => Math.max(1, Math.round(width * Math.min(1, edge / long)));
+
+  let ext: "webp" | "jpg" = "webp";
+  const encode = async (canvas: HTMLCanvasElement, quality: number): Promise<Blob> => {
+    if (ext === "webp") {
+      const webp = await toBlob(canvas, "image/webp", quality);
+      if (webp && webp.type === "image/webp") return webp;
+      ext = "jpg";
+    }
+    const jpg = await toBlob(canvas, "image/jpeg", Math.min(0.97, quality + 0.02));
+    if (!jpg) throw new Error("Couldn't encode the image.");
+    return jpg;
+  };
+  const put = async (path: string, blob: Blob) => {
+    const { error } = await supabase.storage.from(SPACE_BUCKET).upload(path, blob, { contentType: blob.type, cacheControl: "31536000", upsert: false });
+    if (error) throw new Error(error.message);
+  };
+
+  const id = crypto.randomUUID();
+  const fullCanvas = downscale(img, width, height, widthAt(SPACE_FULL));
+  const shownCanvas = downscale(fullCanvas, fullCanvas.width, fullCanvas.height, widthAt(SPACE_SHOWN));
+  // Small pictures need only the one copy, at the full-size quality.
+  const twoSizes = long > SPACE_SHOWN;
+  const shown = await encode(shownCanvas, twoSizes ? 0.93 : 0.95);
+  const path = `${folder}/posts/${id}.${ext}`;
+  await put(path, shown);
+  if (!twoSizes) return { path, w: shownCanvas.width, h: shownCanvas.height };
+  const full = `${folder}/posts/${id}-full.${ext}`;
+  await put(full, await encode(fullCanvas, 0.95));
+  return { path, w: shownCanvas.width, h: shownCanvas.height, full };
 }
 
 /** A short-lived link to the full-quality original, for the photographer and admins only. */

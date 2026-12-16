@@ -1,13 +1,14 @@
 import { supabaseAdmin } from "../supabaseServiceClient";
+import { syncCoachBundle } from "./entitlements";
 
-/** One row of public.coach_access: a coach's paid access to one team. */
+/** One row of public.coach_access: a coach's paid Swish+ Pro access to one team. */
 export interface AccessRow {
   id: string;
   user_id: string;
   team_id: string;
   team_name: string;
   email: string | null;
-  plan: "monthly" | "season";
+  plan: "monthly" | "annual";
   status: "active" | "past_due" | "canceled" | "expired" | "refunded";
   access_until: string | null;
   cancel_at_period_end: boolean;
@@ -49,8 +50,10 @@ export const supabaseBillingStore: BillingStore = {
   async releaseEvent(id) {
     await supabaseAdmin.from("stripe_events").delete().eq("id", id);
   },
+  // Rows with no user_id are payment records kept after an account was deleted
+  // (server/accountData.ts): billing never acts on them again.
   async find(by, value) {
-    const { data, error } = await supabaseAdmin.from("coach_access").select("*").eq(by, value).limit(1).maybeSingle();
+    const { data, error } = await supabaseAdmin.from("coach_access").select("*").eq(by, value).not("user_id", "is", null).limit(1).maybeSingle();
     if (error) throw new Error(error.message);
     return (data as AccessRow | null) ?? null;
   },
@@ -61,6 +64,8 @@ export const supabaseBillingStore: BillingStore = {
       .select("*")
       .single();
     if (error) throw new Error(error.message);
+    // Coach includes Swish+: keep both entitlements in step with this row.
+    await syncCoachBundle(data as AccessRow);
     return data as AccessRow;
   },
   async update(userId, patch) {
@@ -71,10 +76,11 @@ export const supabaseBillingStore: BillingStore = {
       .select("*")
       .maybeSingle();
     if (error) throw new Error(error.message);
+    if (data) await syncCoachBundle(data as AccessRow);
     return (data as AccessRow | null) ?? null;
   },
   async listOpen() {
-    const { data, error } = await supabaseAdmin.from("coach_access").select("*").in("status", ["active", "past_due"]).limit(2000);
+    const { data, error } = await supabaseAdmin.from("coach_access").select("*").in("status", ["active", "past_due"]).not("user_id", "is", null).limit(2000);
     if (error) throw new Error(error.message);
     return (data || []) as AccessRow[];
   },

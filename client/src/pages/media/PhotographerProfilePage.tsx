@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { Helmet } from "react-helmet-async";
-import { ArrowLeft, ArrowUpRight, MapPin, Pencil } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Loader2, MapPin, Pencil } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import PhotoLightbox from "@/components/media/PhotoLightbox";
 import { HandleText, PhotographerAvatar, SocialLinks, TeamChips } from "@/components/media/PhotographerBits";
 import { Reveal } from "@/components/home/motion";
 import { useAuth } from "@/hooks/use-auth";
-import { contactHref, creditLine, photoSrcSet, photoUrl, usePhotographerProfile, type Photo } from "@/lib/mediaSpotlight";
+import { avatarUrl, contactHref, craftTitle, creditLine, photoSrcSet, photoUrl, usePhotographerProfile, type Photo } from "@/lib/mediaSpotlight";
+import { useCreatorTeams, useCreatorUpcoming } from "@/lib/creatorSpace";
+import { FixtureLine, LinkedTeams } from "@/components/creators/CreatorBits";
+import FollowButton from "@/components/FollowButton";
 import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
@@ -39,6 +42,9 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
   }, [params.slug, setLocation]);
 
   const contact = useMemo(() => (data ? contactHref(data.photographer) : null), [data]);
+  const { data: linkedTeams = [] } = useCreatorTeams(data?.photographer.id);
+  // Empty unless they chose to show their games in public (or the viewer is a creator too).
+  const { data: upcoming = [] } = useCreatorUpcoming(data?.photographer.id);
 
   if (isLoading) {
     return (
@@ -65,7 +71,7 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
 
   const { photographer, tags } = data;
   const canonical = `${SITE_URL}/media/photographers/${photographer.slug}`;
-  const description = photographer.bio?.slice(0, 160) || `${photographer.display_name}'s basketball photography on Swish Assistant.`;
+  const description = photographer.bio?.slice(0, 160) || `${photographer.display_name}'s basketball work on Swish Assistant.`;
   const owner = !!user && photographer.user_id === user.id;
   const ogImage = photos[0] ? photoUrl(photos[0], "medium") : undefined;
 
@@ -93,7 +99,7 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
           <div className="flex min-w-0 items-start gap-4 md:gap-6">
             <PhotographerAvatar photographer={photographer} size={88} className="md:!h-[112px] md:!w-[112px]" />
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">Photographer</div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">{craftTitle(photographer.crafts)}</div>
               <h1 className="ch-display mt-1 text-[2.25rem] font-bold uppercase leading-[0.92] tracking-tight text-[color:var(--ch-text)] md:text-[3.5rem]">
                 {photographer.display_name}
               </h1>
@@ -104,7 +110,12 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
                 )}
               </div>
               {photographer.bio && <p className="mt-3 max-w-2xl whitespace-pre-line text-[15px] leading-relaxed text-[color:var(--ch-text-2)]">{photographer.bio}</p>}
-              <TeamChips teams={photographer.teams} className="mt-3.5" />
+              {linkedTeams.length ? <LinkedTeams teams={linkedTeams} className="mt-3.5" /> : <TeamChips teams={photographer.teams} className="mt-3.5" />}
+              <div className="mt-4">
+                <FollowButton
+                  follow={{ kind: "creator", key: photographer.slug, label: photographer.display_name, subtitle: craftTitle(photographer.crafts), image_url: avatarUrl(photographer), league_id: null, player_ids: [] }}
+                />
+              </div>
             </div>
           </div>
           <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
@@ -125,6 +136,24 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
           </div>
         </header>
 
+        {upcoming.length > 0 && (
+          <section className="mt-9" aria-labelledby="creator-upcoming">
+            <h2 id="creator-upcoming" className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-text-2)]">
+              Where {photographer.display_name.split(/\s+/)[0]} will be
+            </h2>
+            <ul className="mt-2 divide-y divide-[color:var(--ch-border)] border-y border-[color:var(--ch-border)]">
+              {upcoming.slice(0, 6).map((a) =>
+                a.game ? (
+                  <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5">
+                    <FixtureLine game={a.game} />
+                    {a.status === "maybe" && <span className="text-[12px] text-[color:var(--ch-muted)]">Maybe</span>}
+                  </li>
+                ) : null,
+              )}
+            </ul>
+          </section>
+        )}
+
         <section className="mt-10" aria-label="Gallery">
           {photos.length === 0 ? (
             <p className="border-t border-[color:var(--ch-border)] py-12 text-center text-[15px] text-[color:var(--ch-text-2)]">No photos yet.</p>
@@ -144,7 +173,7 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
                       <img
                         src={photoUrl(p, "thumb")}
                         srcSet={photoSrcSet(p)}
-                        sizes="(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw"
+                        sizes="(min-width: 1024px) 270px, (min-width: 768px) 31vw, 45vw"
                         alt={p.caption || ""}
                         loading={i < 8 ? "eager" : "lazy"}
                         decoding="async"

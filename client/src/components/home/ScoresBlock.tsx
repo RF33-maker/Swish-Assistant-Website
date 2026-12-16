@@ -7,6 +7,7 @@ import { Reveal } from "@/components/home/motion";
 import { isNativeApp } from "@/lib/nativeApp";
 import { useMyGames } from "@/lib/myGames";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import { LiveDot } from "@/components/ui/live-dot";
 
 /**
  * Homepage scores panel — the first real content on the page. Live, upcoming
@@ -109,7 +110,7 @@ export default function ScoresBlock() {
               onClick={() => { setTab(t.id); setChosen(true); }}
               className="inline-flex items-center gap-1.5 px-3 h-8 text-xs font-semibold"
             >
-              {t.id === "live" && t.count > 0 && <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />}
+              {t.id === "live" && t.count > 0 && <LiveDot />}
               {t.label}
               {!isLoading && <span className="tabular-nums text-[color:var(--ch-muted)]">{t.count}</span>}
             </button>

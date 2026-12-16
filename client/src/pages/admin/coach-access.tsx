@@ -83,7 +83,7 @@ export default function CoachAccessAdminPage() {
                 </div>
                 <div className="text-[13px] tabular-nums">
                   <span className="font-semibold" style={{ color: STATUS_TONE[r.status] || "inherit" }}>{r.status.replace("_", " ")}</span>
-                  <span className="text-[color:var(--ch-muted)]"> · {r.plan === "season" ? "season pass" : "monthly"}{r.accessUntil ? ` · to ${new Date(r.accessUntil).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}{r.cancelsAtPeriodEnd ? " · cancelling" : ""}</span>
+                  <span className="text-[color:var(--ch-muted)]"> · {r.plan === "annual" ? "annual" : "monthly"}{r.accessUntil ? ` · to ${new Date(r.accessUntil).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}{r.cancelsAtPeriodEnd ? " · cancelling" : ""}</span>
                 </div>
                 <div className="flex items-center gap-2 ml-auto">
                   <button type="button" disabled={working === r.id} onClick={() => act(r.id, "verify", { verified: !r.verified })} className={`${BTN_GHOST} !h-8 !px-2.5 text-xs`} data-testid={`verify-${r.id}`}>

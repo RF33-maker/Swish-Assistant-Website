@@ -10,8 +10,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { Helmet } from "react-helmet-async";
 import { gamePath, playerPath, teamPath, teamSeoDescription, teamSeoTitle } from "@shared/seo";
-import { clubSlug } from "@shared/teamIdentity";
-import { teamSeasonSummary } from "@shared/recaps";
+import { clubDisplayName, clubSlug, isFormerName } from "@shared/teamIdentity";
+import { isFinishedCompetition, teamSeasonSummary } from "@shared/recaps";
 import EntityLink from "@/components/EntityLink";
 import { normalizeTeamName } from "@/lib/teamUtils";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
@@ -35,7 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import ShotChart, { type ShotData } from "@/components/ShotChart";
-import { Instagram, ArrowLeft, LayoutDashboard, BarChart3, Shield, Crosshair, Users, Award } from "lucide-react";
+import { Instagram, ArrowLeft, LayoutDashboard, BarChart3, Shield, Crosshair, Users, Award, Timer } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { AccoladeBadges } from "@/components/AccoladeBadges";
 import { ProfileChip } from "@/components/ProfileChip";
@@ -44,6 +44,8 @@ import { computeClubAccolades, computeTeamAccolades, topAccolades } from "@/lib/
 import { useTeamCompetitions } from "@/hooks/useTeamCompetitions";
 import { AdminCoachViewLink } from "@/components/coaches-hub/AdminTeamPicker";
 import { TeamLineupsPanel } from "@/components/TeamLineupsPanel";
+import { TeamClutchPanel } from "@/components/TeamClutchPanel";
+import { usePlusAccess } from "@/lib/plus";
 import { fetchTeamRecordMaxes, type RecordMaxes } from "@/lib/recordMaxes";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { FlatStat, StatBar } from "@/components/FlatStat";
@@ -426,16 +428,43 @@ export default function TeamProfile() {
     enabled: isPermanentRoute && !!routeTeamName,
     staleTime: 5 * 60_000,
   });
-  const pageCompetition = teamPage
+  const defaultCompetition = teamPage
+    ? teamPage.competitions.find((c) => !c.youth) || teamPage.competitions[0] || null
+    : null;
+  const listedCompetition = teamPage && competitionQuery
     ? teamPage.competitions.find((c) => c.slug === competitionQuery)
-      || teamPage.competitions.find((c) => !c.youth)
-      || teamPage.competitions[0]
-      || null
+    : undefined;
+  // The page's list comes from an index the server rebuilds hourly, but the
+  // competition switcher reads the database directly, so a season published
+  // since the last rebuild can be picked and not be in the list. Follow the
+  // switcher's own entry for it (the same, already-cached request) rather
+  // than falling back to the newest season.
+  const competitionUnlisted = !!teamPage && !!competitionQuery && !listedCompetition;
+  const { data: switcherCompetitions = [], isLoading: switcherLoading } = useTeamCompetitions(
+    competitionUnlisted ? defaultCompetition?.teamName : null,
+    defaultCompetition?.slug,
+  );
+  const unlistedCompetition = competitionUnlisted
+    ? switcherCompetitions.find((c) => c.slug === competitionQuery)
+    : undefined;
+  const pageCompetition = teamPage
+    ? listedCompetition
+      || (unlistedCompetition
+        ? {
+            slug: unlistedCompetition.slug,
+            name: unlistedCompetition.name,
+            teamName: unlistedCompetition.teamName,
+            lastPlayed: unlistedCompetition.lastPlayed || null,
+            youth: false,
+            leagueIds: [unlistedCompetition.league_id],
+          }
+        : null)
+      || defaultCompetition
     : null;
   const teamName = isPermanentRoute
-    ? teamPage && pageCompetition
+    ? teamPage && pageCompetition && !(competitionUnlisted && switcherLoading)
       ? encodeURIComponent(pageCompetition.teamName)
-      : teamPageLoading ? undefined : routeTeamName
+      : teamPageLoading || (competitionUnlisted && switcherLoading) ? undefined : routeTeamName
     : routeTeamName;
   const leagueSlug = competitionSlug || legacyLeagueSlug || pageCompetition?.slug;
   const [location, navigate] = useLocation();
@@ -455,7 +484,7 @@ export default function TeamProfile() {
   const [isOwner, setIsOwner] = useState(false);
   const { user } = useAuth();
   const [currentLeagueId, setCurrentLeagueId] = useState<string | null>(null);
-  const [activeStatsTab, setActiveStatsTab] = useState<'overview' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'accolades'>('overview');
+  const [activeStatsTab, setActiveStatsTab] = useState<'overview' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'clutch' | 'accolades'>('overview');
   const [competitionSheetOpen, setCompetitionSheetOpen] = useState(false);
   const [shotChartRange, setShotChartRange] = useState<string>("season");
   const [playerStatsCategory, setPlayerStatsCategory] = useState<'Traditional' | 'Advanced' | 'Scoring' | 'Misc'>('Traditional');
@@ -475,6 +504,7 @@ export default function TeamProfile() {
     ? pageCompetition.leagueIds
     : currentCompetition ? [currentCompetition.league_id] : [];
   const lineupsSlug = leagueSlug || "";
+  const plus = usePlusAccess();
   // Every competition this club has played in (league, cup, trophy, past
   // seasons) — drives the competition switcher and the club-wide accolades.
   const decodedTeamName = teamName ? safeDecode(teamName) : "";
@@ -1361,9 +1391,23 @@ export default function TeamProfile() {
   // and a plain-English line about the season — the same text the server
   // renders for this page (shared/recaps.ts).
   const teamDisplayName = teamPage?.name || team.name;
+  // A season played under an old name ("Manchester Giants", 2022-23) reads as it was, with
+  // today's club underneath; the page, its title and links stay today's club.
+  const seasonTeamName = pageCompetition?.teamName && isFormerName(pageCompetition.teamName)
+    ? clubDisplayName(pageCompetition.teamName)
+    : null;
+  const headingName = seasonTeamName || teamDisplayName;
   const scoredGames = team.games.filter((g) => g.opponentScore != null);
+  // An older season reads in the past tense: "finished with", "led the team".
+  const seasonFinished = isFinishedCompetition({
+    name: team.league?.name || pageCompetition?.name || currentCompetition?.name,
+    season: currentCompetition?.season,
+    lastPlayed: latestGames[0]?.date || pageCompetition?.lastPlayed,
+    hasUpcoming: upcomingGames.length > 0,
+  });
   const seasonSummary = teamSeasonSummary({
-    team: teamDisplayName,
+    finished: seasonFinished,
+    team: headingName,
     competition: team.league?.name || pageCompetition?.name,
     wins: team.wins,
     losses: team.losses,
@@ -1482,8 +1526,11 @@ export default function TeamProfile() {
                     </div>
                   )}
                   <h1 className="ch-display uppercase font-bold leading-[0.92] tracking-tight break-words text-[2rem] sm:text-[2.6rem] md:text-[3.4rem] mt-1">
-                    {teamDisplayName}
+                    {headingName}
                   </h1>
+                  {seasonTeamName && seasonTeamName !== teamDisplayName && (
+                    <div className="mt-1 text-sm font-semibold" style={{ opacity: 0.8 }}>Now {teamDisplayName}</div>
+                  )}
                   {seasonSummary && (
                     <p className="mt-2 max-w-2xl text-sm leading-relaxed" style={{ opacity: 0.85 }} data-testid="team-season-summary">
                       {seasonSummary}
@@ -1573,6 +1620,7 @@ export default function TeamProfile() {
               { key: 'teamStats', label: 'Team Stats', icon: Shield },
               { key: 'shotChart', label: 'Shot Chart', icon: Crosshair },
               ...(lineupsSlug ? [{ key: 'lineups', label: 'Lineups', icon: Users }] : []),
+              ...(lineupsSlug && plus.visible ? [{ key: 'clutch', label: 'Clutch', icon: Timer }] : []),
               { key: 'accolades', label: 'Accolades', icon: Award },
             ] as { key: typeof activeStatsTab; label: string; icon: typeof LayoutDashboard }[]).map((tab) => {
               const active = activeStatsTab === tab.key;
@@ -2138,6 +2186,10 @@ export default function TeamProfile() {
             accentColor={readablePrimary.body}
             teamRgb={teamBranding?.primaryRgb}
           />
+        )}
+
+        {activeStatsTab === 'clutch' && lineupsSlug && (
+          <TeamClutchPanel slug={lineupsSlug} teamName={team.name} accentColor={readablePrimary.body} />
         )}
 
         {activeStatsTab === 'teamStats' && (

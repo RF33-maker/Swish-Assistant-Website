@@ -2,25 +2,26 @@ import { supabase } from "@/lib/supabase";
 
 /** Calls to the billing endpoints (server/billing/billingRoutes.ts), with the signed-in user's token. */
 
+/** A Swish+ Pro plan and its price. */
 export interface PlanOffer {
-  key: "monthly" | "season";
+  key: "monthly" | "annual";
   label: string;
   amount: number;
   currency: string;
-  interval: "month" | "season";
+  interval: "month" | "year";
 }
 
 export interface BillingConfig {
   configured: boolean;
   testMode?: boolean;
   plans: PlanOffer[];
-  seasonEnds?: string;
 }
 
+/** A Swish+ Pro coach's access to their team. */
 export interface MyAccess {
   teamId: string;
   teamName: string;
-  plan: "monthly" | "season";
+  plan: "monthly" | "annual";
   status: string;
   live: boolean;
   accessUntil: string | null;
@@ -45,7 +46,7 @@ export async function fetchMyAccess(): Promise<{ access: MyAccess | null; role: 
   return res.json();
 }
 
-/** Starts Stripe Checkout and returns its address. Throws with a message fit to show the coach. */
+/** Starts Stripe Checkout for Swish+ Pro and returns its address. Throws with a message fit to show the coach. */
 export async function startCheckout(plan: string, teamId: string): Promise<string> {
   const res = await fetch("/api/billing/checkout", {
     method: "POST",

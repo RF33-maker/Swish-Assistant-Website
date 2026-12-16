@@ -164,7 +164,7 @@ const later = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b ?
  * (supabase/migrations/20261120_seo_index_parts_one_pass.sql). Downloading
  * every player_stats row to do this here stopped finishing inside a request
  * once the history seasons were imported, so the database keeps the summary and
- * refreshes it every fifteen minutes. It is stored in pieces of a few hundred KB
+ * refreshes it every hour. It is stored in pieces of a few hundred KB
  * because one multi-megabyte response is too much for the database server's API.
  */
 interface IndexSource {
