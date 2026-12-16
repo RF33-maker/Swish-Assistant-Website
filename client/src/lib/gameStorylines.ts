@@ -12,7 +12,7 @@ import type { PlayerSeasonAverage } from "@/lib/playerRankings";
  */
 
 export type StorylineSide = "home" | "away" | "both";
-export type StorylineKind = "player" | "team" | "matchup" | "standings" | "form" | "h2h" | "recent" | "cup";
+export type StorylineKind = "player" | "team" | "matchup" | "standings" | "form" | "h2h" | "recent" | "cup" | "hot";
 
 export interface Storyline {
   id: string;
@@ -161,13 +161,6 @@ function rankOf(teams: TeamSeason[], id: string, value: (t: TeamSeason) => numbe
   const mine = value(me);
   const better = teams.filter((t) => (lowerIsBetter ? value(t) < mine : value(t) > mine)).length;
   return better + 1;
-}
-
-function streakOf(form: boolean[]): { won: boolean; count: number } | null {
-  if (!form.length) return null;
-  let count = 0;
-  while (count < form.length && form[count] === form[0]) count++;
-  return { won: form[0], count };
 }
 
 export function buildGameStorylines({
@@ -352,41 +345,7 @@ export function buildGameStorylines({
     }
   }
 
-  // ── Form ───────────────────────────────────────────────────────────────
-  (["home", "away"] as const).forEach((side) => {
-    const id = ids[side];
-    const t = id ? seasons.get(id) : null;
-    if (!t) return;
-    const streak = streakOf(t.form);
-    if (t.wins >= 3 && t.losses === 0) {
-      stories.push({
-        id: `form-unbeaten-${side}`, kind: "form", side,
-        eyebrow: "Unbeaten",
-        headline: `${nameOf[side]} are still perfect`,
-        detail: `${t.wins}-0 in ${comp}. Can anyone stop them?`,
-        ...scopeFor(t.games),
-        priority: 82,
-      });
-    } else if (streak && streak.won && streak.count >= 3) {
-      stories.push({
-        id: `form-streak-${side}`, kind: "form", side,
-        eyebrow: `W${streak.count}`,
-        headline: `${nameOf[side]} have won ${streak.count} straight`,
-        detail: `Riding a ${streak.count}-game winning streak in ${comp}`,
-        ...scopeFor(t.games),
-        priority: 58 + streak.count * 3,
-      });
-    } else if (streak && !streak.won && streak.count >= 3) {
-      stories.push({
-        id: `form-skid-${side}`, kind: "form", side,
-        eyebrow: `L${streak.count}`,
-        headline: `${nameOf[side]} look to snap a ${streak.count}-game skid`,
-        detail: `Without a win in their last ${streak.count} in ${comp}`,
-        ...scopeFor(t.games),
-        priority: 42 + streak.count,
-      });
-    }
-  });
+  // Form and streaks come from formStorylines, which reads games in date order.
 
   // ── Last meeting ───────────────────────────────────────────────────────
   if (ids.home && ids.away) {
