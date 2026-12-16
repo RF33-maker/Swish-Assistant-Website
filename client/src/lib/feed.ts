@@ -11,6 +11,9 @@ import { clubSlug, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { toStatLine, type FormGame } from "@shared/teamForm";
 import { compareSpells, shiftSentence } from "@shared/teamSpells";
+import { playerFormStorylines, storylineSentence, teamFormStorylines, type TeamResult } from "@/lib/formStorylines";
+import type { RecentGame } from "@/lib/recentStandouts";
+import type { Storyline } from "@/lib/gameStorylines";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
 import { fetchTags, PHOTO_COLUMNS, PHOTOGRAPHER_COLUMNS, weekStart, type Photo, type Photographer, type Spotlight } from "@/lib/mediaSpotlight";
 
@@ -83,6 +86,18 @@ function spread(key: string): number {
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
   return h % 48;
+}
+
+/** A preview's badge from its lead storyline. */
+function previewBadge(s: Storyline): string {
+  if (s.id === "form-collision") return "Something has to give";
+  if (s.id.startsWith("form-unbeaten")) return "Unbeaten on the line";
+  if (s.id.startsWith("form-streak")) return "Streak on the line";
+  if (s.id.startsWith("form-skid")) return "Cold spell";
+  if (s.id.startsWith("form-snapped")) return s.eyebrow;
+  if (s.id.startsWith("form-five")) return s.eyebrow;
+  if (s.id.startsWith("hot-up")) return "Heating up";
+  return "On a roll";
 }
 
 /** One side of an upcoming game: its season so far and the player to watch. */
@@ -400,7 +415,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       .limit(15),
     supabase
       .from("game_schedule")
-      .select("game_key, matchtime, hometeam, awayteam, league_id")
+      .select("game_key, matchtime, hometeam, awayteam, league_id, home_team_id, away_team_id")
       .eq("status", "scheduled")
       .gte("matchtime", new Date().toISOString())
       .lte("matchtime", new Date(Date.now() + PREVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString())
@@ -905,14 +920,31 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
   if (coming.length) {
     const comingLeagues = Array.from(new Set(coming.map((g) => g.league_id)));
     type AvgRow = { player_name: string; team_name: string; league_id: string; games_played: number; avg_pts: number | null; avg_reb: number | null; avg_ast: number | null };
-    const averages = await allRows<AvgRow>((a, b) =>
-      supabase
-        .from("v_player_season_averages")
-        .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast")
-        .in("league_id", comingLeagues)
-        .gte("games_played", 2)
-        .order("avg_pts", { ascending: false })
-        .range(a, b), 4);
+    // Both sides' players, game by game, for who's on a roll going in.
+    type GameRow = { player_id: string | null; full_name: string | null; team_id: string | null; game_key: string; league_id: string; spoints: number | null; sreboundstotal: number | null; sassists: number | null; ssteals: number | null; sblocks: number | null };
+    const comingTeamIds = Array.from(new Set(coming.flatMap((g) => [g.home_team_id, g.away_team_id]).filter(Boolean))) as string[];
+    const [averages, playerGames] = await Promise.all([
+      allRows<AvgRow>((a, b) =>
+        supabase
+          .from("v_player_season_averages")
+          .select("player_name, team_name, league_id, games_played, avg_pts, avg_reb, avg_ast")
+          .in("league_id", comingLeagues)
+          .gte("games_played", 2)
+          .order("avg_pts", { ascending: false })
+          .range(a, b), 4),
+      comingTeamIds.length
+        ? allRows<GameRow>((a, b) =>
+            supabase
+              .from("player_stats")
+              .select("player_id, full_name, team_id, game_key, league_id, spoints, sreboundstotal, sassists, ssteals, sblocks")
+              .in("team_id", comingTeamIds)
+              .in("league_id", comingLeagues)
+              .order("id")
+              .range(a, b), 10)
+        : Promise.resolve([] as GameRow[]),
+    ]);
+    const gamesOfTeam = new Map<string, GameRow[]>();
+    for (const r of playerGames) if (r.team_id) (gamesOfTeam.get(r.team_id) ?? gamesOfTeam.set(r.team_id, []).get(r.team_id)!).push(r);
 
     // Every team's results in each league, newest first, for records, form and the table.
     type Result = { won: boolean; for: number; against: number; opponent: string; at: string };
@@ -957,14 +989,6 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         star: star ? { name: star.player_name, playerId: null, pts: Number(star.avg_pts), reb: Number(star.avg_reb ?? 0), ast: Number(star.avg_ast ?? 0), games: star.games_played } : null,
       };
     };
-    const run = (leagueId: string, team: string) => {
-      const league = resultsOf.get(leagueId);
-      const key = league && Array.from(league.keys()).find((k) => isSameTeam(k, team));
-      const rows = (key && league?.get(key)) || [];
-      let n = 0;
-      while (n < rows.length && rows[n].won) n++;
-      return n;
-    };
     const record = (s: PreviewSide) => `${s.wins}–${s.losses}`;
 
     const previews = coming.map((g) => {
@@ -989,22 +1013,38 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         badge = "Top of the table";
         weight += 3;
       }
-      const unbeaten = (s: PreviewSide) => s.losses === 0 && s.wins >= 3;
-      if (unbeaten(home) && unbeaten(away)) {
-        lines.push(`Both are unbeaten, so one run ends here.`);
-        badge ??= "Unbeaten on the line";
-        weight += 3;
-      } else for (const s of [home, away]) {
-        const n = run(g.league_id, s.team);
-        if (unbeaten(s)) {
-          lines.push(`${s.team} put their ${record(s)} start on the line.`);
-          badge ??= "Unbeaten on the line";
-          weight += 2;
-        } else if (n >= 4) {
-          lines.push(`${s.team} have won ${n} straight.`);
-          badge ??= "Streak on the line";
-          weight += 1;
-        }
+      // Who's hot: the same streak and on-a-roll storylines as the website's preview.
+      const resultsFor = (team: string): TeamResult[] => {
+        const league = resultsOf.get(g.league_id);
+        const key = league && Array.from(league.keys()).find((k) => isSameTeam(k, team));
+        return ((key && league?.get(key)) || [])
+          .filter((r) => r.at < g.matchtime)
+          .map((r) => ({ date: r.at, won: r.won, pts: r.for, opp: r.against, opponent: r.opponent }));
+      };
+      const gamesFor = (side: "home" | "away", teamId: string | null): RecentGame[] =>
+        (teamId ? gamesOfTeam.get(teamId) ?? [] : []).flatMap((r) => {
+          const when = seasonGameByKey.get(r.game_key)?.matchtime;
+          if (!when || !r.player_id || !r.full_name) return [];
+          return [{
+            playerId: r.player_id, name: r.full_name, side, leagueId: r.league_id, competition: comp?.name ?? "", date: when,
+            pts: r.spoints ?? 0, reb: r.sreboundstotal ?? 0, ast: r.sassists ?? 0, stl: r.ssteals ?? 0, blk: r.sblocks ?? 0,
+          }];
+        });
+      const seasonFor = (team: string) => averages
+        .filter((r) => r.league_id === g.league_id && isSameTeam(r.team_name, team))
+        .map((r) => ({ name: r.player_name, games: r.games_played, pts: Number(r.avg_pts ?? 0), reb: Number(r.avg_reb ?? 0), ast: Number(r.avg_ast ?? 0) }));
+      const form: Storyline[] = [
+        ...teamFormStorylines({ home: { team: g.hometeam, results: resultsFor(g.hometeam) }, away: { team: g.awayteam, results: resultsFor(g.awayteam) }, competitionName: comp?.name }),
+        ...playerFormStorylines([...gamesFor("home", g.home_team_id), ...gamesFor("away", g.away_team_id)], {
+          gameTime: new Date(g.matchtime), currentLeagueId: g.league_id,
+          seasonAverages: { home: seasonFor(g.hometeam), away: seasonFor(g.awayteam) },
+          teams: { home: g.hometeam, away: g.awayteam },
+        }),
+      ].sort((a, b) => b.priority - a.priority).slice(0, 2);
+      for (const story of form) {
+        lines.push(storylineSentence(story));
+        badge ??= previewBadge(story);
+        weight += story.priority >= 90 ? 3 : story.priority >= 80 ? 2 : story.priority >= 64 ? 1 : 0;
       }
       // A rematch of a game earlier this season.
       const met = seasonGames
