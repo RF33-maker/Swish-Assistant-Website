@@ -340,6 +340,7 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
           home: { team: game.hometeam, results: teamResultsFromRows(context.rows, context.homeId, dateOf).filter((r) => r.date < game.matchtime) },
           away: { team: game.awayteam, results: teamResultsFromRows(context.rows, context.awayId, dateOf).filter((r) => r.date < game.matchtime) },
           competitionName: rankingCompetition ?? game.competitionname,
+          leagueId: game.league_id,
         });
     const seasonOf = (teamId: string | null) =>
       context.previous ? [] : (rankings || [])

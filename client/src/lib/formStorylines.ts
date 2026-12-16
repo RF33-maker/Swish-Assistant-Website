@@ -1,4 +1,4 @@
-import { isCupCompetition, shortCompetition, type Storyline, type StorylineTeamRow } from "@/lib/gameStorylines";
+import { isCupCompetition, shortCompetition, type Storyline, type StorylineTeamRow, type StorylineVisual } from "@/lib/gameStorylines";
 import { shortDate, type RecentGame } from "@/lib/recentStandouts";
 
 /**
@@ -60,6 +60,16 @@ export function teamResultsFromRows(
   return out.sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** The run (newest `run` games) plus a few before it, oldest first, the run highlighted. */
+function resultsStrip(results: TeamResult[], run: number, leagueId?: string): StorylineVisual {
+  const shown = results.slice(0, Math.min(results.length, Math.max(5, Math.min(run + 2, 8))));
+  return {
+    type: "results",
+    leagueId,
+    games: shown.map((r, i) => ({ won: r.won, score: `${r.pts}–${r.opp}`, opponent: r.opponent, highlight: i < run })).reverse(),
+  };
+}
+
 function runLength(results: TeamResult[], won: boolean): number {
   let n = 0;
   while (n < results.length && results[n].won === won) n++;
@@ -77,8 +87,11 @@ export function teamFormStorylines(opts: {
   home: { team: string; results: TeamResult[] };
   away: { team: string; results: TeamResult[] };
   competitionName?: string | null;
+  /** The competition's league_id, for opponents' logos in the results strip. */
+  leagueId?: string;
 }): Storyline[] {
   if (isCupCompetition(opts.competitionName)) return [];
+  const strip = (results: TeamResult[], run: number) => resultsStrip(results, run, opts.leagueId);
   const comp = shortCompetition(opts.competitionName) || "the league";
   const scope = (games: number) => `${opts.competitionName || "League"} · ${plural(games, "game")}`;
   const stories: Storyline[] = [];
@@ -100,6 +113,7 @@ export function teamFormStorylines(opts: {
         eyebrow: "Unbeaten",
         headline: `${team} are ${wins}–0`,
         detail: `Still perfect in ${comp}, winning by ${fmt(avgMargin(results))} points a game`,
+        visual: strip(results, n),
         priority: 90 + Math.min(n, 8),
       });
       return;
@@ -117,6 +131,7 @@ export function teamFormStorylines(opts: {
           ? `${team} have won ${n} straight after a ${beforeWins}–${before.length - beforeWins} start`
           : `${team} have won ${n} straight`,
         detail: `By ${fmt(avgMargin(run))} points a game. The last loss was to ${lastLoss.opponent} on ${dayMonth(lastLoss.date)}`,
+        visual: strip(results, n),
         priority: Math.min(94, 72 + n * 3 + (turnaround ? 4 : 0)),
       });
       return;
@@ -130,6 +145,7 @@ export function teamFormStorylines(opts: {
         detail: lastWin
           ? `Beaten by ${fmt(-avgMargin(results.slice(0, n)))} a game. The last win was over ${lastWin.opponent} on ${dayMonth(lastWin.date)}`
           : `Still looking for a first win in ${comp} (0–${losses})`,
+        visual: strip(results, n),
         priority: 54 + n * 2,
       });
       return;
@@ -147,6 +163,7 @@ export function teamFormStorylines(opts: {
         detail: won
           ? `Beat ${last.opponent} ${last.pts}–${last.opp} on ${dayMonth(last.date)}`
           : `Beaten ${last.opp}–${last.pts} by ${last.opponent} on ${dayMonth(last.date)}`,
+        visual: strip(results, prior + 1),
         priority: 60 + prior,
       });
       return;
@@ -165,6 +182,7 @@ export function teamFormStorylines(opts: {
           eyebrow: "Hot form",
           headline: `${team} have won ${w5} of their last 5`,
           detail: fiveDetail,
+          visual: strip(results, 5),
           priority: 64,
         });
       } else if (w5 <= 1) {
@@ -173,6 +191,7 @@ export function teamFormStorylines(opts: {
           eyebrow: "Struggling",
           headline: `${team} have lost ${5 - w5} of their last 5`,
           detail: fiveDetail,
+          visual: strip(results, 5),
           priority: 46,
         });
       }
@@ -214,6 +233,7 @@ const isDoubleDouble = (g: Pick<RecentGame, "pts" | "reb" | "ast" | "stl" | "blk
   [g.pts, g.reb, g.ast, g.stl, g.blk].filter((v) => v >= 10).length >= 2;
 
 const STAT_UNIT = { pts: "PPG", reb: "RPG", ast: "APG" } as const;
+const STAT_NAME = { pts: "Points", reb: "Rebounds", ast: "Assists" } as const;
 
 /**
  * Players on a roll: 20+ (25+, 30+) or a double-double in three or more straight,
@@ -256,6 +276,19 @@ export function playerFormStorylines(
     };
     const avg = (run: RecentGame[], k: "pts" | "reb" | "ast") => run.reduce((s, g) => s + g[k], 0) / run.length;
 
+    // Game by game, oldest first: the run highlighted, with a few games before it for contrast.
+    const bars = (k: "pts" | "reb" | "ast" | "dd", list: RecentGame[], run: number, caption: string, line?: { value: number; label: string }): StorylineVisual => ({
+      type: "bars",
+      caption,
+      line,
+      games: list.slice(0, Math.min(list.length, run + 3)).map((g, i) => ({
+        value: k === "dd" ? g.pts : g[k],
+        label: k === "dd" ? `${g.pts}/${g.reb}/${g.ast}` : String(g[k]),
+        date: dayMonth(g.date),
+        highlight: i < run,
+      })).reverse(),
+    });
+
     // On a roll: the longest run at the highest bar.
     const dd = runOf(isDoubleDouble);
     const pts = [30, 25, 20].map((t) => ({ t, n: runOf((g) => g.pts >= t) })).find((x) => x.n >= 3);
@@ -276,6 +309,9 @@ export function playerFormStorylines(
           : `${fmt(avg(run, "pts"))} points a game over the run for ${team}${comps.length > 1 && new Set(run.map((g) => g.leagueId)).size > 1 ? ", across competitions" : ""}`,
         scope: scopeOf(run),
         player,
+        visual: useDD
+          ? bars("dd", played, n, "Points / rebounds / assists, game by game")
+          : bars("pts", played, n, "Points, game by game", { value: pts!.t, label: `${pts!.t}` }),
         priority: 86 + Math.min(n, 8) + (useDD ? 0 : (pts!.t - 20) / 5),
       });
       return;
@@ -306,6 +342,7 @@ export function playerFormStorylines(
       detail: `${fmt(best.recent)} ${unit} over the last three games, up from ${fmt(best.normal)} across the season`,
       scope: `${here[0].competition} · last 3 of ${plural(season.games, "game")}`,
       player,
+      visual: bars(best.k, played.filter((g) => g.leagueId === opts.currentLeagueId), 3, `${STAT_NAME[best.k]}, game by game`, { value: best.normal, label: `Season ${fmt(best.normal)}` }),
       priority: 74 + Math.min(10, best.lift * 10),
     });
   });
