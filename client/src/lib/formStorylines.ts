@@ -155,12 +155,16 @@ export function teamFormStorylines(opts: {
     if (results.length >= 6) {
       const five = results.slice(0, 5);
       const w5 = five.filter((r) => r.won).length;
+      // Set the run against the season only when they differ enough to say something.
+      const fiveDetail = Math.abs(avgMargin(five) - avgMargin(results)) >= 4
+        ? `${signed(avgMargin(five))} a game in that run, against ${signed(avgMargin(results))} across the season`
+        : `${signed(avgMargin(five))} a game in that run. ${wins}–${losses} overall`;
       if (w5 >= 4) {
         stories.push({
           ...base, id: `form-five-${side}`,
           eyebrow: "Hot form",
           headline: `${team} have won ${w5} of their last 5`,
-          detail: `${signed(avgMargin(five))} a game in that run, against ${signed(avgMargin(results))} across the season`,
+          detail: fiveDetail,
           priority: 64,
         });
       } else if (w5 <= 1) {
@@ -168,7 +172,7 @@ export function teamFormStorylines(opts: {
           ...base, id: `form-five-${side}`,
           eyebrow: "Struggling",
           headline: `${team} have lost ${5 - w5} of their last 5`,
-          detail: `${signed(avgMargin(five))} a game in that run, against ${signed(avgMargin(results))} across the season`,
+          detail: fiveDetail,
           priority: 46,
         });
       }
