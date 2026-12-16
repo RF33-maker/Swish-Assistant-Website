@@ -1710,6 +1710,10 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
     },
     enabled: playerIdsForShots.length > 0 && playerShotGameKeys.length > 0,
   });
+  /** What the shot chart's own filters leave on screen, so the share image matches it. */
+  const [shotFilter, setShotFilter] = useState<{ shots: ShotData[] | null; label: string }>({ shots: null, label: "" });
+  const onShotFilterChange = (shots: ShotData[], label: string) =>
+    setShotFilter((prev) => (!label && !prev.label ? prev : { shots: label ? shots : null, label }));
 
 
   const playerShotGamesWithKeys = useMemo(() => {
@@ -1816,6 +1820,10 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
   const shareFilterLabel = scopeLabel;
   /** The stretch of games the shot chart is showing, for its card. */
   const shotRangeLabel = (): string | undefined => {
+    const range = shotGamesLabel();
+    return range && shotFilter.label ? `${range} · ${shotFilter.label}` : range;
+  };
+  const shotGamesLabel = (): string | undefined => {
     if (playerShotChartRange === "season") return "Full Season";
     if (playerShotChartRange === "last10") return "Last 10 Games";
     if (playerShotChartRange === "last5") return "Last 5 Games";
@@ -2887,7 +2895,7 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
           }}
           shareCaption={shotRangeLabel()}
           generateCardBlob={() =>
-            generateShotChartCardBlob({ player: sharePlayer, shots: playerShotData || [], banner: shotRangeLabel() || "Full season" })
+            generateShotChartCardBlob({ player: sharePlayer, shots: shotFilter.shots ?? playerShotData ?? [], banner: shotRangeLabel() || "Full season" })
           }
           // The image is drawn by generateCardBlob, so the hidden capture layout isn't needed.
           shareContent={<></>}
@@ -2917,7 +2925,8 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
             compact
             flat
             emptyMessage="No shot data available for this player."
-            filters={{ showQuarterFilter: true, showResultFilter: true }}
+            filters={{ showZoneFilter: true, showShotTypeFilter: true, showQuarterFilter: true, showResultFilter: true }}
+            onFilteredChange={onShotFilterChange}
           />
         </div>
         </ShareableCard>}

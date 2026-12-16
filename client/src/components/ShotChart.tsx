@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { Target } from "lucide-react";
 import { analyseDistribution } from "@/lib/shotDistribution";
 
@@ -32,6 +32,12 @@ interface ShotChartFilters {
 interface ShotChartProps {
   shots: ShotData[];
   filters?: ShotChartFilters;
+  /**
+   * Called with the shots left after the chart's own filters, and a short
+   * label for them ("Mid-Range · Makes Only"; empty when nothing is filtered),
+   * so a share image can show what the visitor is looking at.
+   */
+  onFilteredChange?: (shots: ShotData[], label: string) => void;
   title?: string;
   loading?: boolean;
   emptyMessage?: string;
@@ -241,6 +247,7 @@ export default function ShotChart({
   pulseRecent = false,
   shareMode = false,
   flat = true,
+  onFilteredChange,
 }: ShotChartProps) {
   const {
     showPlayerFilter = false,
@@ -308,6 +315,21 @@ export default function ShotChart({
       return true;
     });
   }, [shots, playerFilter, quarterFilter, teamFilter, resultFilter, shotTypeFilter, subTypeFilter, zoneFilter]);
+
+  // Tell the page what is showing (for its share image). A ref keeps an inline
+  // callback from re-running this on every render.
+  const onFilteredChangeRef = useRef(onFilteredChange);
+  onFilteredChangeRef.current = onFilteredChange;
+  useEffect(() => {
+    if (!onFilteredChangeRef.current) return;
+    const parts: string[] = [];
+    if (zoneFilter !== "all") parts.push(ZONE_FILTER_OPTIONS.find((z) => z.value === zoneFilter)?.label ?? zoneFilter);
+    if (shotTypeFilter !== "all") parts.push(shotTypeFilter === "3pt" ? "3PT" : "2PT");
+    if (subTypeFilter !== "all") parts.push(formatSubType(subTypeFilter));
+    if (quarterFilter !== "all") parts.push(Number(quarterFilter) > 4 ? `OT${Number(quarterFilter) - 4}` : `Q${quarterFilter}`);
+    if (resultFilter !== "all") parts.push(resultFilter === "makes" ? "Makes Only" : "Misses Only");
+    onFilteredChangeRef.current(filteredShots, parts.join(" · "));
+  }, [filteredShots, zoneFilter, shotTypeFilter, subTypeFilter, quarterFilter, resultFilter]);
 
   const activeFilterCount = [
     playerFilter,
