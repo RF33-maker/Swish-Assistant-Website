@@ -27,10 +27,24 @@ export interface Storyline {
   scope?: string;
   /** Why the numbers are thin, e.g. "Only 2 games played". Shown as a flag on the card. */
   limited?: string;
+  /** A small chart under the text: a results strip or game-by-game bars. */
+  visual?: StorylineVisual;
   /** The player to link to, for player storylines. */
   player?: { name: string; playerIds: string[] };
   priority: number;
 }
+
+/** Oldest first. `highlight` marks the games the storyline is about (the streak, the run). */
+export type StorylineVisual =
+  | { type: "results"; leagueId?: string; games: Array<{ won: boolean; score: string; opponent: string; highlight: boolean }> }
+  | {
+      type: "bars";
+      /** What the bars measure, as a caption. */
+      caption: string;
+      /** A dashed reference line: the 20-point bar, or the season average. */
+      line?: { value: number; label: string };
+      games: Array<{ value: number; label: string; date: string; highlight: boolean }>;
+    };
 
 export interface StorylineTeamRow {
   team_id: string;

@@ -7,6 +7,7 @@ import {
 import type { Storyline } from "@/lib/gameStorylines";
 import type { MatchupColors } from "./GameScoreHero";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import StorylineChart from "./StorylineChart";
 
 /**
  * The upcoming game's storylines, as cards: accolades in play, and who is in form.
@@ -137,6 +138,7 @@ export default function GameStorylines({
                 {headlineWithLink(s)}
               </h3>
               <p className={`mt-1.5 text-[color:var(--ch-text-2)] ${lead ? "text-sm" : "text-[13px]"}`}>{s.detail}</p>
+              {s.visual && <StorylineChart visual={s.visual} accent={color} size={lead ? "lg" : "sm"} />}
               {(s.scope || s.limited) && (
                 <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] leading-snug text-[color:var(--ch-muted)]">
                   {s.scope && <span>{s.scope}</span>}
