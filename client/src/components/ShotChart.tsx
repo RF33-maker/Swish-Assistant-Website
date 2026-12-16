@@ -611,7 +611,7 @@ export default function ShotChart({
                   value={shotTypeFilter}
                   data-active={shotTypeFilter !== "all" || undefined}
                   onChange={(e) => setShotTypeFilter(e.target.value)}
-                  className="shot-filter px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter shot-filter-type px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">All Shot Types</option>
                   <option value="2pt">2PT</option>
