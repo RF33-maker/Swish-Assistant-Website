@@ -648,6 +648,39 @@ export async function shots(leagueIds: string[], opts: { playerIds?: string[]; g
   }, 60000);
 }
 
+/** shots() over many seasons: one paged read per season, run side by side (one read would hit the row cap). */
+export async function shotsAcross(leagueIds: string[]): Promise<ShotRow[]> {
+  return (await Promise.all(Array.from(new Set(leagueIds)).map((id) => shots([id])))).flat();
+}
+
+/** finalResults() over many seasons, one read per season. */
+export async function finalResultsAcross(leagueIds: string[]): Promise<ResultRow[]> {
+  return (await Promise.all(Array.from(new Set(leagueIds)).map((id) => finalResults([id])))).flat();
+}
+
+/**
+ * The newest season of every league that has shot locations recorded, for
+ * asking the user which one they mean. One small read per league.
+ */
+export async function currentShotLeagues(): Promise<Competition[]> {
+  const comps = await visibleCompetitions();
+  const bySeries = new Map<string, Competition[]>();
+  for (const c of comps) {
+    if (c.parent_league_id) continue;
+    const k = norm(seriesName(c.name));
+    bySeries.set(k, [...(bySeries.get(k) ?? []), c]);
+  }
+  // Leagues playing this season only: not past names (BBL), not one-off events with no season.
+  const newestOf = Array.from(bySeries.values()).map((hits) => newest(hits));
+  const now = Math.max(...newestOf.map((c) => seasonStart(c) ?? -1));
+  const latest = newestOf.filter((c) => seasonStart(c) === now);
+  const has = await Promise.all(latest.map(async (c) => {
+    const { data, error } = await db.from("shot_chart").select("league_id").in("league_id", await leagueFamily(c.league_id)).limit(1);
+    return !error && !!data?.length;
+  }));
+  return latest.filter((_, i) => has[i]);
+}
+
 /** The competition a player's most recently recorded shot came from. */
 export async function latestShotLeague(playerIds: string[], leagueIds: string[]): Promise<string | null> {
   if (!playerIds.length) return null;
