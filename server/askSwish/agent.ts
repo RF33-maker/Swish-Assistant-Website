@@ -20,6 +20,7 @@ You know nothing about these competitions except what the tools return. Every nu
 
 How to work:
 - The user's message starts with a context line: today's date and what page they are looking at (competition, game, team or player). Use that scope by default; if they name a different competition, team or player, use search_entities or pass the league parameter rather than guessing.
+- League and season: every stats answer is about one league, and one season unless the user asks for more. If the user names no league and the page has none, do not pick one or fetch anything. Write no text yet; call suggest_follow_ups with their question asked for three likely leagues, then answer with one short question asking which league they mean, and nothing else. A user who names no season means the current one; a named past season ("in 2021-22") is passed as that season's league; "ever", "all-time", "every season" or "career" means seasons "all". Always say in the answer which league and season (or span of seasons) the numbers cover.
 - Pick the smallest set of tools that answers the question. Call several in parallel when the question needs more than one (a comparison, "how are they doing and when do they play next"). Do not call a tool whose result you already have in this conversation.
 - Tool results that are tables are already shown to the user as cards. Do not repeat the whole table in prose, and never point at it ("see above", "listed above"): write the headline with its numbers (who leads, by how much, what stands out), then one or two sharp observations with the supporting numbers, then anything the user should know about the sample (few games, low confidence, missing play-by-play).
 - For a team's streak or form against its own earlier games ("what changed in their win streak", "how are they different lately", "before and after"), use compare_spells. Lead with the records, then the two or three biggest changes it reports, quoting before → during numbers; if it reports no change past the threshold, say the numbers held steady. With few games in a spell, say so.
@@ -32,6 +33,8 @@ How to work:
 
 const MAX_ROUNDS = 6;
 const MAX_RESULT_CHARS = 7000;
+/** Characters of a round's text held back before streaming, so pre-tool chatter can be dropped. */
+const HOLD_CHARS = 240;
 
 export interface RunOptions {
   client: AnthropicClientOptions;
@@ -105,8 +108,19 @@ export async function runAskSwish(opts: RunOptions): Promise<AskUsage> {
       fallbacks: "default",
     } as any, { signal });
 
-    stream.on("text", (delta: string) => emit({ type: "text", delta }));
+    // Text the model writes before a tool call ("I'll ask which league…") is
+    // chatter, not the answer. Hold a round's first few sentences back until it
+    // is clearly the answer (long enough) or the round ends without a tool call.
+    let held = "";
+    let live = false;
+    stream.on("text", (delta: string) => {
+      if (live) { emit({ type: "text", delta }); return; }
+      held += delta;
+      if (held.length >= HOLD_CHARS) { live = true; emit({ type: "text", delta: held }); held = ""; }
+    });
     const message = await stream.finalMessage();
+    const calledTools = message.content.some((b) => b.type === "tool_use");
+    if (held && !calledTools) emit({ type: "text", delta: held });
     usage.rounds++;
     usage.input += message.usage.input_tokens ?? 0;
     usage.cacheWrite += message.usage.cache_creation_input_tokens ?? 0;

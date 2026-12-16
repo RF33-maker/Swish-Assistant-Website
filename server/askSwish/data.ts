@@ -640,12 +640,49 @@ export interface ShotRow {
 
 /** Field-goal attempts with a court position (free throws are not in shot_chart). */
 export async function shots(leagueIds: string[], opts: { playerIds?: string[]; gameKeys?: string[] } = {}): Promise<ShotRow[]> {
+  // One read per competition: "league_id = x order by id" walks the
+  // (league_id, id) index, while "league_id in (x, y) order by id" makes
+  // Postgres scan the whole 1.2M-row table in id order (seconds a page, past
+  // the 3s anon timeout for the newest season).
+  const unique = Array.from(new Set(leagueIds));
+  if (unique.length > 1) return (await Promise.all(unique.map((id) => shots([id], opts)))).flat();
   return allRows<ShotRow>("shots", (from, to) => {
-    let q = db.from("shot_chart").select("game_key, league_id, player_id, player_name, team_no, x, y, success, shot_type").in("league_id", leagueIds);
+    let q = db.from("shot_chart").select("game_key, league_id, player_id, player_name, team_no, x, y, success, shot_type").eq("league_id", unique[0]);
     if (opts.playerIds?.length) q = q.in("player_id", opts.playerIds);
     if (opts.gameKeys?.length) q = q.in("game_key", opts.gameKeys);
     return q.order("id", { ascending: true }).range(from, to);
   }, 60000);
+}
+
+/** shots() over many seasons (shots() already reads each competition on its own). */
+export const shotsAcross = (leagueIds: string[]): Promise<ShotRow[]> => shots(leagueIds);
+
+/** finalResults() over many seasons, one read per season. */
+export async function finalResultsAcross(leagueIds: string[]): Promise<ResultRow[]> {
+  return (await Promise.all(Array.from(new Set(leagueIds)).map((id) => finalResults([id])))).flat();
+}
+
+/**
+ * The newest season of every league that has shot locations recorded, for
+ * asking the user which one they mean. One small read per league.
+ */
+export async function currentShotLeagues(): Promise<Competition[]> {
+  const comps = await visibleCompetitions();
+  const bySeries = new Map<string, Competition[]>();
+  for (const c of comps) {
+    if (c.parent_league_id) continue;
+    const k = norm(seriesName(c.name));
+    bySeries.set(k, [...(bySeries.get(k) ?? []), c]);
+  }
+  // Leagues playing this season only: not past names (BBL), not one-off events with no season.
+  const newestOf = Array.from(bySeries.values()).map((hits) => newest(hits));
+  const now = Math.max(...newestOf.map((c) => seasonStart(c) ?? -1));
+  const latest = newestOf.filter((c) => seasonStart(c) === now);
+  const has = await Promise.all(latest.map(async (c) => {
+    const { data, error } = await db.from("shot_chart").select("league_id").in("league_id", await leagueFamily(c.league_id)).limit(1);
+    return !error && !!data?.length;
+  }));
+  return latest.filter((_, i) => has[i]);
 }
 
 /** The competition a player's most recently recorded shot came from. */
