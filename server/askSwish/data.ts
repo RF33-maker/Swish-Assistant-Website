@@ -640,18 +640,22 @@ export interface ShotRow {
 
 /** Field-goal attempts with a court position (free throws are not in shot_chart). */
 export async function shots(leagueIds: string[], opts: { playerIds?: string[]; gameKeys?: string[] } = {}): Promise<ShotRow[]> {
+  // One read per competition: "league_id = x order by id" walks the
+  // (league_id, id) index, while "league_id in (x, y) order by id" makes
+  // Postgres scan the whole 1.2M-row table in id order (seconds a page, past
+  // the 3s anon timeout for the newest season).
+  const unique = Array.from(new Set(leagueIds));
+  if (unique.length > 1) return (await Promise.all(unique.map((id) => shots([id], opts)))).flat();
   return allRows<ShotRow>("shots", (from, to) => {
-    let q = db.from("shot_chart").select("game_key, league_id, player_id, player_name, team_no, x, y, success, shot_type").in("league_id", leagueIds);
+    let q = db.from("shot_chart").select("game_key, league_id, player_id, player_name, team_no, x, y, success, shot_type").eq("league_id", unique[0]);
     if (opts.playerIds?.length) q = q.in("player_id", opts.playerIds);
     if (opts.gameKeys?.length) q = q.in("game_key", opts.gameKeys);
     return q.order("id", { ascending: true }).range(from, to);
   }, 60000);
 }
 
-/** shots() over many seasons: one paged read per season, run side by side (one read would hit the row cap). */
-export async function shotsAcross(leagueIds: string[]): Promise<ShotRow[]> {
-  return (await Promise.all(Array.from(new Set(leagueIds)).map((id) => shots([id])))).flat();
-}
+/** shots() over many seasons (shots() already reads each competition on its own). */
+export const shotsAcross = (leagueIds: string[]): Promise<ShotRow[]> => shots(leagueIds);
 
 /** finalResults() over many seasons, one read per season. */
 export async function finalResultsAcross(leagueIds: string[]): Promise<ResultRow[]> {
