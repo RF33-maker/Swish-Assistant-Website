@@ -13,7 +13,7 @@ import { toStatLine, type FormGame } from "@shared/teamForm";
 import { compareSpells, shiftSentence } from "@shared/teamSpells";
 import { playerFormStorylines, storylineSentence, teamFormStorylines, type TeamResult } from "@/lib/formStorylines";
 import type { RecentGame } from "@/lib/recentStandouts";
-import type { Storyline } from "@/lib/gameStorylines";
+import type { Storyline, StorylineVisual } from "@/lib/gameStorylines";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
 import { fetchTags, PHOTO_COLUMNS, PHOTOGRAPHER_COLUMNS, weekStart, type Photo, type Photographer, type Spotlight } from "@/lib/mediaSpotlight";
 
@@ -147,7 +147,7 @@ export type FeedVisual =
   | { type: "hot"; stat: "pts" | "dd"; threshold: number; games: Array<{ value: number; label: string; opponent: string; leagueId: string; inStreak: boolean }> }
   | TeamShootingVisual
   | TeamHeatVisual
-  | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null }
+  | { type: "preview"; leagueId: string; at: string; home: PreviewSide; away: PreviewSide; lastMeeting: string | null; story?: { eyebrow: string; headline: string; side: "home" | "away" | "both"; visual: StorylineVisual } }
   | { type: "onoff"; leagueId: string; players: Array<{ playerId: string; name: string; team: string; on: number; off: number; minutes: number }> }
   | { type: "landscape"; leagueId: string; teams: Array<{ team: string; ppg: number; oppg: number; games: number }> }
   | { type: "leaders"; leagueId: string; stat: LeaderStat; rows: Array<{ name: string; team: string; value: number; games: number; playerId: string | null }> }
@@ -1034,7 +1034,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         .filter((r) => r.league_id === g.league_id && isSameTeam(r.team_name, team))
         .map((r) => ({ name: r.player_name, games: r.games_played, pts: Number(r.avg_pts ?? 0), reb: Number(r.avg_reb ?? 0), ast: Number(r.avg_ast ?? 0) }));
       const form: Storyline[] = [
-        ...teamFormStorylines({ home: { team: g.hometeam, results: resultsFor(g.hometeam) }, away: { team: g.awayteam, results: resultsFor(g.awayteam) }, competitionName: comp?.name }),
+        ...teamFormStorylines({ home: { team: g.hometeam, results: resultsFor(g.hometeam) }, away: { team: g.awayteam, results: resultsFor(g.awayteam) }, competitionName: comp?.name, leagueId: g.league_id }),
         ...playerFormStorylines([...gamesFor("home", g.home_team_id), ...gamesFor("away", g.away_team_id)], {
           gameTime: new Date(g.matchtime), currentLeagueId: g.league_id,
           seasonAverages: { home: seasonFor(g.hometeam), away: seasonFor(g.awayteam) },
@@ -1088,7 +1088,11 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
         href: gameHref(g.league_id, g.game_key),
         team: g.hometeam,
         imageUrl: null,
-        visual: { type: "preview", leagueId: g.league_id, at: g.matchtime, home, away, lastMeeting },
+        visual: {
+          type: "preview", leagueId: g.league_id, at: g.matchtime, home, away, lastMeeting,
+          // The lead storyline's chart, when it has one, as the first slide.
+          story: form[0]?.visual ? { eyebrow: form[0].eyebrow, headline: form[0].headline, side: form[0].side, visual: form[0].visual } : undefined,
+        },
       };
       return post;
     });
