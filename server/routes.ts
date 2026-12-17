@@ -26,6 +26,7 @@ import { registerScoutRosterRoutes } from "./scoutRoster";
 import { registerBillingRoutes } from "./billing/billingRoutes";
 import { registerPrepRoutes } from "./prep/prepRoutes";
 import { registerPlayerReportRoutes } from "./prep/playerReportRoutes";
+import { registerRotationScoutRoutes } from "./rotationScoutService";
 import { registerPrepLearnRoutes } from "./prep/prepLearnRoutes";
 import { registerInboxRoutes } from "./inbox";
 import { registerMemberAccountRoutes } from "./memberAccounts";
@@ -486,6 +487,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerBillingRoutes(app);
   registerPrepRoutes(app);
   registerPlayerReportRoutes(app);
+  registerRotationScoutRoutes(app);
   registerPrepLearnRoutes(app);
   registerInboxRoutes(app);
   registerMemberAccountRoutes(app);

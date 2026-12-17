@@ -68,6 +68,7 @@ const PlusPage = lazyWithReload(() => import("@/pages/plus"));
 const ProPlayerPage = lazyWithReload(() => import("@/pages/pro-player"));
 const PrepPage = lazyWithReload(() => import("@/pages/prep"));
 const PlayerScoutPage = lazyWithReload(() => import("@/pages/player-scout"));
+const RotationScoutPage = lazyWithReload(() => import("@/pages/rotation-scout"));
 const InboxPage = lazyWithReload(() => import("@/pages/inbox"));
 const InboxItemPage = lazyWithReload(() => import("@/pages/inbox").then((m) => ({ default: m.InboxItemPage })));
 const CoachAccessSuccessPage = lazyWithReload(() => import("@/pages/coach-access-success"));
@@ -177,6 +178,7 @@ function Router() {
       <Route path="/plus/pro-player" component={ProPlayerPage} />
       <Route path="/prep" component={PrepPage} />
       <Route path="/scout" component={PlayerScoutPage} />
+      <Route path="/rotation-scout" component={RotationScoutPage} />
       <Route path="/inbox" component={InboxPage} />
       <Route path="/inbox/:id" component={InboxItemPage} />
       <Route path="/game/:gameKey" component={GamePage} />
