@@ -8,7 +8,7 @@
 
 import swishLogoSrc from "@/assets/Swish Assistant Logo.png";
 import type { WeeklyAward, WeeklyCardBrand } from "@/types/weeklyAwards";
-import { CARD_H, CARD_W, drawContain, fetchImg, type PhotoFraming } from "@/lib/generateWeeklyCards";
+import { CARD_H, CARD_W, drawContain, drawStatsThreadMark, fetchImg, type PhotoFraming } from "@/lib/generateWeeklyCards";
 import { cleanTeamLabel } from "@/lib/cardStyle";
 import { DEFAULT_ACCENT, drawGrain, ellipseGlow, ensureFonts, placeCutout, withAlpha, type Box } from "@/lib/generatePerformanceStyles";
 import { drawFigure, drawMottle, drawStackedGround, framingOf, scores, shortDate } from "@/lib/generatePotwStackCard";
@@ -191,7 +191,7 @@ function drawLockup(ctx: CanvasRenderingContext2D, font: ScriptFont, swish: HTML
   });
 }
 
-/** The name as a signature: the surname big, the first name small and faded, tucked behind it. */
+/** The name as a signature: the surname big, the first name smaller, tucked behind it. */
 function drawSignature(ctx: CanvasRenderingContext2D, fullName: string, font: ScriptFont) {
   const words = fullName.trim().split(/\s+/);
   const last = words.length > 1 ? words[words.length - 1] : words[0] || "";
@@ -203,10 +203,10 @@ function drawSignature(ctx: CanvasRenderingContext2D, fullName: string, font: Sc
     ctx.translate(CARD_W / 2, baseY - lastSize * 0.55);
     ctx.rotate((-5 * Math.PI) / 180);
     ctx.font = scriptFace(font, Math.round(lastSize * 0.5));
-    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.fillStyle = "#ffffff";
     ctx.textAlign = "center";
-    ctx.shadowColor = "rgba(0,0,0,0.4)";
-    ctx.shadowBlur = 12;
+    ctx.shadowColor = "rgba(0,0,0,0.55)";
+    ctx.shadowBlur = 14;
     ctx.shadowOffsetY = 3;
     ctx.fillText(first, 0, 0);
     ctx.restore();
@@ -219,6 +219,45 @@ function drawSignature(ctx: CanvasRenderingContext2D, fullName: string, font: Sc
     ctx.textAlign = "center";
     ctx.fillText(last, 0, 0);
   }, 16, 4, 0.5);
+}
+
+const WEBSITE = "swishassistant.com";
+
+/**
+ * The script cards' footer: StatsThread on the left, Swish Assistant's mark and web
+ * address on the right, and `label` centred between them, shrunk to fit.
+ * `lead` is an optional crest drawn just before the label.
+ */
+export function drawScriptFooter(ctx: CanvasRenderingContext2D, label: string, swish: HTMLImageElement | null, lead: HTMLImageElement | null = null) {
+  const cy = CARD_H - 30 - 20;
+  const side = 48;
+  const mark = 34;
+  ctx.save();
+  ctx.font = bodyFace(15, 700);
+  ctx.fillStyle = "rgba(255,255,255,0.78)";
+  ctx.textBaseline = "middle";
+  drawStatsThreadMark(ctx, side, cy - mark / 2, mark);
+  ctx.textAlign = "left";
+  ctx.fillText("StatsThread", side + mark + 10, cy + 1);
+  const leftW = mark + 10 + ctx.measureText("StatsThread").width;
+  if (swish) drawContain(ctx, swish, CARD_W - side - mark, cy - mark / 2, mark, mark);
+  ctx.textAlign = "right";
+  ctx.fillText(WEBSITE, CARD_W - side - mark - 10, cy + 1);
+  const rightW = mark + 10 + ctx.measureText(WEBSITE).width;
+  ctx.restore();
+  if (!label) return;
+  const room = CARD_W - 2 * (side + Math.max(leftW, rightW) + 20);
+  const leadW = lead ? 30 : 0;
+  const spaced = (s: number) => {
+    ctx.font = bodyFace(s, 600);
+    return ctx.measureText(label).width + s * 0.22 * (label.length - 1);
+  };
+  let size = 12;
+  while (size > 8 && spaced(size) + leadW > room) size -= 0.5;
+  const w = spaced(size);
+  const start = CARD_W / 2 - (w + leadW) / 2;
+  if (lead) drawContain(ctx, lead, start, cy - 11, 22, 22);
+  tracked(ctx, label, start + leadW + w / 2, cy + size * 0.36, bodyFace(size, 600), "rgba(255,255,255,0.5)", 0.22, size);
 }
 
 type Cell = { value: string; label: string; accent?: boolean };
@@ -307,19 +346,12 @@ export async function renderPotwScript(winner: WeeklyAward, brand: WeeklyCardBra
     drawRow(ctx, lower, 1176, 46, 12, 8, accent);
   }
 
-  // ── footer: the crest and the game ──
+  // ── footer: StatsThread and Swish Assistant in the corners, the crest and the game between ──
   const sc = scores(winner.game_result);
   const club = cleanTeamLabel(winner.team_name).toUpperCase();
   const opp = cleanTeamLabel(winner.opponent_name).toUpperCase();
   const footer = [sc && opp ? `${club} ${sc[0]} – ${sc[1]} ${opp}` : club, shortDate(winner.game_date)].filter(Boolean).join(" · ");
-  const footSize = fit(ctx, footer, CARD_W - 180, 12, 9, (s) => bodyFace(s, 600));
-  ctx.font = bodyFace(footSize, 600);
-  const footW = ctx.measureText(footer).width + footSize * 0.22 * (footer.length - 1);
-  const crestW = crest ? 34 : 0;
-  const startX = (CARD_W - footW - crestW) / 2;
-  const fy = CARD_H - 40 - 11;
-  if (crest) drawContain(ctx, crest, startX, fy - 11, 22, 22);
-  tracked(ctx, footer, startX + crestW + footW / 2, fy + footSize * 0.36, bodyFace(footSize, 600), "rgba(255,255,255,0.42)", 0.22, footSize);
+  drawScriptFooter(ctx, footer, swish, crest);
 
   drawMottle(ctx);
   drawGrain(ctx, 0.3);

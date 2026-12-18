@@ -19,7 +19,6 @@ import {
   DEFAULT_HEAD_LINE,
   GUESSED_HEAD,
   drawContain,
-  drawStatsThreadMark,
   fetchImg,
   initialsOf,
   placeInFrame,
@@ -31,6 +30,7 @@ import { drawMottle } from "@/lib/generatePotwStackCard";
 import {
   blockFace,
   bodyFace,
+  drawScriptFooter,
   ensureScriptFonts,
   scriptFace,
   shadowed,
@@ -58,7 +58,6 @@ const GROUND = "#0e0c11";
 const TOP = 330;
 const BASE = 880;
 const CTRL = 680;
-const WEBSITE = "swishassistant.com";
 
 type Box = { x: number; y: number; w: number; h: number };
 
@@ -237,35 +236,6 @@ function drawSideName(ctx: CanvasRenderingContext2D, name: string, x: number, cw
   }
 }
 
-/** StatsThread on the left, the competition and week centred, Swish Assistant on the right. */
-function drawFooter(ctx: CanvasRenderingContext2D, label: string, swish: HTMLImageElement | null) {
-  const cy = CARD_H - 30 - 20;
-  const side = 48;
-  const mark = 34;
-  ctx.save();
-  ctx.font = bodyFace(15, 700);
-  ctx.fillStyle = "rgba(255,255,255,0.78)";
-  ctx.textBaseline = "middle";
-  drawStatsThreadMark(ctx, side, cy - mark / 2, mark);
-  ctx.textAlign = "left";
-  ctx.fillText("StatsThread", side + mark + 10, cy + 1);
-  const leftW = mark + 10 + ctx.measureText("StatsThread").width;
-  if (swish) drawContain(ctx, swish, CARD_W - side - mark, cy - mark / 2, mark, mark);
-  ctx.textAlign = "right";
-  ctx.fillText(WEBSITE, CARD_W - side - mark - 10, cy + 1);
-  const rightW = mark + 10 + ctx.measureText(WEBSITE).width;
-  ctx.restore();
-  if (!label) return;
-  const room = CARD_W - 2 * (side + Math.max(leftW, rightW) + 20);
-  const spaced = (s: number) => {
-    ctx.font = bodyFace(s, 600);
-    return ctx.measureText(label).width + s * 0.22 * (label.length - 1);
-  };
-  let size = 12;
-  while (size > 8 && spaced(size) > room) size -= 0.5;
-  tracked(ctx, label, CARD_W / 2, cy + size * 0.36, bodyFace(size, 600), "rgba(255,255,255,0.5)", 0.22, size);
-}
-
 export async function renderTotwScript(
   awards: WeeklyAward[],
   brand: WeeklyCardBrand,
@@ -386,7 +356,7 @@ export async function renderTotwScript(
   }
 
   const label = [brand.leagueName, weekLabel].filter(Boolean).join(" · ").toUpperCase();
-  drawFooter(ctx, label, swish);
+  drawScriptFooter(ctx, label, swish);
 
   drawMottle(ctx);
   drawGrain(ctx, 0.3);
