@@ -6,6 +6,9 @@ import WidgetKit
 struct GameActivityBundle: WidgetBundle {
     var body: some Widget {
         GameActivityWidget()
+        if #available(iOS 17.0, *) {
+            TeamWidget()
+        }
     }
 }
 
