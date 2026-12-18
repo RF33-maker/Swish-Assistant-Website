@@ -18,12 +18,21 @@ import ScrollStory from "@/components/home/story/ScrollStory"
 import ExploreSection from "@/components/home/ExploreSection"
 import HistoryComingSoon from "@/components/home/HistoryComingSoon"
 import HomeFooter from "@/components/home/HomeFooter"
-import SectionHeader from "@/components/home/SectionHeader"
+import FollowingSection from "@/components/home/FollowingSection"
+import UpNextCard from "@/components/home/UpNextCard"
+import YourLeaguesSection from "@/components/home/YourLeaguesSection"
+import FeedHighlights from "@/components/home/FeedHighlights"
 import PhotographerSpotlight from "@/components/home/PhotographerSpotlight"
+import { HomeAsk, HomeModeSwitch, useHomeMode } from "@/components/home/HomeModeToggle"
+import HomeDock, { HOME_DOCKED_BAR } from "@/components/home/HomeDock"
+import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
+import { useFollows } from "@/lib/follows"
+import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
 import { useAuth } from "@/hooks/use-auth"
 import { useReadableTeamColor } from "@/hooks/useReadableColor"
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader"
+import { isNativeApp } from "@/lib/nativeApp";
 
 const PLATFORM_INSTAGRAM_HANDLE = "swishassistant"
 const HOSTED_LEAGUE_LOGOS = [Ballpark, NBLBE, BCB, SLB]
@@ -63,6 +72,8 @@ function HostedLeaguesBand() {
 export default function LandingPage() {
   const [, setLocation] = useLocation()
   const { user, isLoading: authLoading } = useAuth();
+  const { data: follows = [] } = useFollows();
+  const followedLeagues = follows.filter((f) => f.kind === "league").map((f) => ({ leagueId: f.league_id, label: f.label }));
   const [showPopup, setShowPopup] = useState(false);
   const accent = useReadableTeamColor(SWISH_ORANGE).body;
 
@@ -70,6 +81,7 @@ export default function LandingPage() {
   useEffect(() => {
     if (authLoading) return;
     if (user) return; // already logged in — don't bother them
+    if (isNativeApp) return;
     const dismissed = sessionStorage.getItem("sa_welcome_dismissed");
     if (dismissed) return;
     const t = setTimeout(() => setShowPopup(true), 2000);
@@ -94,6 +106,25 @@ export default function LandingPage() {
     setShowPopup(false);
   };
 
+  // The app's Home can be the site search or Ask Swish, chosen at the top.
+  const [mode, setMode] = useHomeMode();
+  const { turns: askTurns } = useAskSwish();
+  // With the docked bar, Ask stays on Home until a question has been sent.
+  if (isNativeApp && mode === "ask" && (!HOME_DOCKED_BAR || askTurns.length > 0)) {
+    return (
+      <div
+        className={`${SITE_RAIL_OFFSET} sa-pro relative min-h-screen flex flex-col [--ch-bg:#f8fafc] dark:[--ch-bg:#0a0a0f]`}
+        style={{ "--ch-accent": accent } as React.CSSProperties}
+      >
+        {/* The Ask panel's own background, so the header and the switch run into it without a seam. */}
+        <SiteHeader hideSearch />
+        <HomeAsk mode={mode} onChange={setMode} />
+        {/* The same one bar as Home's, set to Ask, for the next question. */}
+        {HOME_DOCKED_BAR && <HomeDock conversation onAsk={() => {}} onSearch={() => setMode("search")} />}
+      </div>
+    );
+  }
+
   return (
     <div
       className={`${SITE_RAIL_OFFSET} sa-pro ch-story-page relative min-h-screen flex flex-col`}
@@ -102,7 +133,8 @@ export default function LandingPage() {
       {/* Layers: the scroll story paints behind everything (z-0), the page
           sits above it (z-1), and the story's basketballs are drawn over the
           top (z-2) — pointer-events-free except the page itself. */}
-      <ScrollStory />
+      {/* The balls land on the search bar; with the bar docked at the bottom there is nothing up top for them. */}
+      {!(isNativeApp && HOME_DOCKED_BAR) && <ScrollStory />}
       {/* The homepage's title used to come only from index.html, so once other
           pages started setting theirs via Helmet (e.g. /scores), navigating
           back here kept their title. Declaring it restores it in-app. */}
@@ -183,7 +215,20 @@ export default function LandingPage() {
       {/* Content first (Bleacher Report / StatMuse): today's bar with
           search and league shortcuts, then the games and the week's top
           performances. */}
-      <HomeTodayBar />
+      <HomeTodayBar
+        searchLeading={isNativeApp ? <HomeModeSwitch mode={mode} onChange={setMode} /> : undefined}
+        noSearch={isNativeApp && HOME_DOCKED_BAR}
+      />
+      {isNativeApp && HOME_DOCKED_BAR && <HomeDock onAsk={() => setMode("ask")} />}
+
+      {/* The app is the user's own: who they follow, their next game, their
+          leagues' tables and Feed come before everything else. */}
+      {isNativeApp && <>
+        <FollowingSection />
+        <UpNextCard />
+        <YourLeaguesSection />
+        <FeedHighlights />
+      </>}
 
       {/* data-story="scores": the scores and the performances — the hoop
           from the search bar hangs behind both as they scroll over it. */}
@@ -192,25 +237,28 @@ export default function LandingPage() {
           <ScoresBlock />
         </div>
 
-        <TrendingPerformanceSection />
+        <TrendingPerformanceSection preferred={isNativeApp ? followedLeagues : undefined} />
       </div>
 
-      <div data-story="leagues">
-        <ExploreSection />
-      </div>
+      {/* The app has league chips at the top and its own tabs; this is for the website. */}
+      {!isNativeApp && (
+        <div data-story="leagues">
+          <ExploreSection />
+        </div>
+      )}
 
       <div data-story="news">
         <LatestNewsSection />
       </div>
 
-      {/* Podcast, top players & socials */}
+      {/* Podcast, top players & socials; the app keeps the top players. */}
       <div data-story="media">
-      <PodcastSection />
+      {!isNativeApp && <PodcastSection />}
       <TopPlayersSection />
-      {/* Photographer of the Week, from the Media Spotlight schedule. Nothing scheduled, nothing shown. */}
+      {/* Photographer of the Week, from the Media Spotlight schedule; app and site alike. */}
       <PhotographerSpotlight />
-
-      {/* Stay Connected — Instagram feed */}
+      {/* Stay Connected — Instagram feed (website only) */}
+      {!isNativeApp && (
       <section className="py-12 md:py-16" aria-labelledby="social-heading">
         <div className="max-w-7xl mx-auto px-5 md:px-8">
           <SectionHeader
@@ -222,8 +270,12 @@ export default function LandingPage() {
           <InstagramFeedSection handle={PLATFORM_INSTAGRAM_HANDLE} title="" />
         </div>
       </section>
+      )}
       </div>
 
+      {/* What Swish is, what it sells, and the newsletter are for website
+          visitors; someone in the app already has it. */}
+      {!isNativeApp && <>
       <HistoryComingSoon />
 
       {/* Below the content: who Swish is and what it offers */}
@@ -471,6 +523,7 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+      </>}
 
       <HomeFooter />
       </div>

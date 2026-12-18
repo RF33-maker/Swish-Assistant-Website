@@ -1,7 +1,7 @@
 import { SizedImage } from "@/components/SizedImage";
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
-import { Home, Radio, Newspaper, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, Mail, Moon, Sun, Camera } from "lucide-react"
+import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, Mail, Moon, Sun, Camera, Inbox, SlidersHorizontal, MessageSquareWarning } from "lucide-react"
 import { SheetClose } from "@/components/ui/sheet"
 import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { ThemeToggle } from "@/components/ThemeToggle"
@@ -11,8 +11,11 @@ import { useAuth } from "@/hooks/use-auth"
 import { useScores } from "@/lib/scores"
 import { useNavLeagues } from "@/lib/navLeagues"
 import { claimEntry, useMyClaim, usePendingClaimCount } from "@/lib/playerClaims"
+import { useHeldCommentCount } from "@/lib/feedComments"
 import { compactLogoUrl } from "@/lib/compactLogo"
+import { isNativeApp } from "@/lib/nativeApp"
 import { LiveDot } from "@/components/ui/live-dot"
+import { useInbox } from "@/lib/inbox"
 
 /**
  * The site's navigation list, rendered in two places from one source:
@@ -80,6 +83,9 @@ export default function SiteNav({
   const { data: myClaim } = useMyClaim(user?.id)
   const profileEntry = claimEntry(myClaim)
   const { data: pendingClaims = 0 } = usePendingClaimCount(!!user && isAdmin)
+  const { data: heldComments = 0 } = useHeldCommentCount(!!user && isAdmin)
+  const { data: inbox } = useInbox()
+  const unread = inbox?.unread ?? 0
   const { open: openAskSwish, isOpen: askSwishOpen } = useAskSwish()
   const liveCount = scores?.live.length ?? 0
 
@@ -139,10 +145,13 @@ export default function SiteNav({
         "Scores",
         liveCount > 0 ? { extra: <LiveCount count={liveCount} />, dot: <LiveDot className="h-full w-full" /> } : {},
       ))}
+      {/* The app's tab bar gives its Players slot to Ask Swish, so Players moves here. */}
+      {isNativeApp && internalLink("/players", location.startsWith("/player"), row(<Users className="h-4 w-4" aria-hidden="true" />, "Players"))}
       {internalLink("/news", location.startsWith("/news"), row(<Newspaper className="h-4 w-4" aria-hidden="true" />, "News"))}
       {/* Opens the assistant over the current page; on the /ask page itself
-          the entry is the page, so it just reads as active. */}
-      {(() => {
+          the entry is the page, so it just reads as active. The app has Ask
+          on Home instead. */}
+      {!isNativeApp && (() => {
         const onAskPage = location.startsWith("/ask")
         const button = (
           <button
@@ -197,7 +206,29 @@ export default function SiteNav({
           {/* These were buttons in the league page's own header; that header
               is replaced by this shared one, so they live here now — and are
               reachable from every page, not just league pages. */}
+          {isNativeApp && internalLink("/preferences", location.startsWith("/preferences"), row(<SlidersHorizontal className="h-4 w-4" aria-hidden="true" />, "Your preferences"), "preferences")}
+          {internalLink("/inbox", location.startsWith("/inbox"), row(
+            <Inbox className="h-4 w-4" aria-hidden="true" />,
+            "Inbox",
+            unread > 0
+              ? {
+                  extra: (
+                    <span
+                      className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-orange-500 px-1.5 text-[11px] font-semibold leading-5 text-white"
+                      aria-label={`${unread} unread`}
+                    >
+                      {unread}
+                    </span>
+                  ),
+                  dot: <span className="h-full w-full rounded-full bg-orange-500" />,
+                }
+              : {},
+          ), "inbox")}
           {internalLink("/dashboard", location.startsWith("/dashboard"), row(<LayoutDashboard className="h-4 w-4" aria-hidden="true" />, "Dashboard"), "dashboard")}
+          {/* The app's only way to the account centre: email preference,
+              password, data export, delete account, sign out. Apple requires
+              in-app deletion for apps that make you create an account. */}
+          {isNativeApp && internalLink("/profile", location.startsWith("/profile") || location.startsWith("/settings"), row(<Settings className="h-4 w-4" aria-hidden="true" />, "Account"), "account")}
           {/* Claim → pending → owned: one entry that follows the player's claim. */}
           {internalLink(
             profileEntry.href,
@@ -205,8 +236,9 @@ export default function SiteNav({
             row(<BadgeCheck className="h-4 w-4" aria-hidden="true" />, profileEntry.label),
             "player-profile",
           )}
-          {internalLink("/coaches-hub", location.startsWith("/coaches-hub"), row(<ClipboardList className="h-4 w-4" aria-hidden="true" />, "Coaches Hub"), "coaches-hub")}
-          {internalLink("/league-management", location.startsWith("/league-management"), row(<Settings className="h-4 w-4" aria-hidden="true" />, "League Admin"), "league-admin")}
+          {/* Coach and league tools stay on the website for the first app release. */}
+          {!isNativeApp && internalLink("/coaches-hub", location.startsWith("/coaches-hub"), row(<ClipboardList className="h-4 w-4" aria-hidden="true" />, "Coaches Hub"), "coaches-hub")}
+          {!isNativeApp && internalLink("/league-management", location.startsWith("/league-management"), row(<Settings className="h-4 w-4" aria-hidden="true" />, "League Admin"), "league-admin")}
           {/* /social-tools is admin-only, so only admins get the shortcut;
               everyone else sees the locked card on the dashboard. */}
           {isAdmin && internalLink("/social-tools", location.startsWith("/social-tools"), row(<Share2 className="h-4 w-4" aria-hidden="true" />, "Swish Social"), "swish-social")}
@@ -227,6 +259,23 @@ export default function SiteNav({
                 }
               : {},
           ), "player-claims")}
+          {isAdmin && internalLink("/admin/feed-comments", location.startsWith("/admin/feed-comments"), row(
+            <MessageSquareWarning className="h-4 w-4" aria-hidden="true" />,
+            "Comments",
+            heldComments > 0
+              ? {
+                  extra: (
+                    <span
+                      className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-orange-500 px-1.5 text-[11px] font-semibold leading-5 text-white"
+                      aria-label={`${heldComments} waiting`}
+                    >
+                      {heldComments}
+                    </span>
+                  ),
+                  dot: <span className="h-full w-full rounded-full bg-orange-500" />,
+                }
+              : {},
+          ), "feed-comments")}
           {isAdmin && internalLink("/admin/coach-access", location.startsWith("/admin/coach-access"), row(<CreditCard className="h-4 w-4" aria-hidden="true" />, "Coach Access"), "coach-access")}
           {isAdmin && internalLink("/admin/game-times", location.startsWith("/admin/game-times"), row(<Clock3 className="h-4 w-4" aria-hidden="true" />, "Game Times"), "game-times")}
         </>
@@ -263,6 +312,7 @@ export default function SiteNav({
         </div>
       )}
 
+      {!isNativeApp && <>
       <SectionLabel rail={rail} expanded={expanded}>More from Swish</SectionLabel>
       {rail ? (
         <a
@@ -329,6 +379,7 @@ export default function SiteNav({
       >
         {rail ? row(<Mail className="h-4 w-4" aria-hidden="true" />, "Subscribe") : "Subscribe"}
       </a>
+      </>}
       </div>
     </nav>
   )

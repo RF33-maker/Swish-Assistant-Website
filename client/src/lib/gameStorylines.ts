@@ -12,7 +12,7 @@ import type { PlayerSeasonAverage } from "@/lib/playerRankings";
  */
 
 export type StorylineSide = "home" | "away" | "both";
-export type StorylineKind = "player" | "team" | "matchup" | "standings" | "form" | "h2h" | "recent" | "cup";
+export type StorylineKind = "player" | "team" | "matchup" | "standings" | "form" | "h2h" | "recent" | "cup" | "hot";
 
 export interface Storyline {
   id: string;
@@ -27,10 +27,24 @@ export interface Storyline {
   scope?: string;
   /** Why the numbers are thin, e.g. "Only 2 games played". Shown as a flag on the card. */
   limited?: string;
+  /** A small chart under the text: a results strip or game-by-game bars. */
+  visual?: StorylineVisual;
   /** The player to link to, for player storylines. */
   player?: { name: string; playerIds: string[] };
   priority: number;
 }
+
+/** Oldest first. `highlight` marks the games the storyline is about (the streak, the run). */
+export type StorylineVisual =
+  | { type: "results"; leagueId?: string; games: Array<{ won: boolean; score: string; opponent: string; highlight: boolean }> }
+  | {
+      type: "bars";
+      /** What the bars measure, as a caption. */
+      caption: string;
+      /** A dashed reference line: the 20-point bar, or the season average. */
+      line?: { value: number; label: string };
+      games: Array<{ value: number; label: string; date: string; highlight: boolean }>;
+    };
 
 export interface StorylineTeamRow {
   team_id: string;
@@ -56,6 +70,9 @@ interface Input {
   competitionName?: string | null;
   /** How many of the competition's teams have recorded stats. Low coverage is flagged. */
   coverage?: { withStats: number; total: number } | null;
+  /** Player ids of people who have since left one of these teams. They still
+   *  count in the league ranks, but get no storyline for a side they no longer play for. */
+  departed?: ReadonlySet<string>;
   max?: number;
 }
 
@@ -163,15 +180,8 @@ function rankOf(teams: TeamSeason[], id: string, value: (t: TeamSeason) => numbe
   return better + 1;
 }
 
-function streakOf(form: boolean[]): { won: boolean; count: number } | null {
-  if (!form.length) return null;
-  let count = 0;
-  while (count < form.length && form[count] === form[0]) count++;
-  return { won: form[0], count };
-}
-
 export function buildGameStorylines({
-  homeTeam, awayTeam, homeId, awayId, teamRows, players, competitionName, coverage, max = 6,
+  homeTeam, awayTeam, homeId, awayId, teamRows, players, competitionName, coverage, departed, max = 6,
 }: Input): Storyline[] {
   const stories: Storyline[] = [];
   const nameOf = { home: homeTeam, away: awayTeam } as const;
@@ -189,6 +199,7 @@ export function buildGameStorylines({
   const homeNorm = normalizeTeamName(homeTeam);
   const awayNorm = normalizeTeamName(awayTeam);
   const sideOfPlayer = (p: PlayerSeasonAverage): "home" | "away" | null => {
+    if (departed?.size && (p.player_ids ?? []).some((id) => departed.has(id))) return null;
     if (homeId && p.team_id === homeId) return "home";
     if (awayId && p.team_id === awayId) return "away";
     const n = normalizeTeamName(p.team_name || "");
@@ -352,41 +363,7 @@ export function buildGameStorylines({
     }
   }
 
-  // ── Form ───────────────────────────────────────────────────────────────
-  (["home", "away"] as const).forEach((side) => {
-    const id = ids[side];
-    const t = id ? seasons.get(id) : null;
-    if (!t) return;
-    const streak = streakOf(t.form);
-    if (t.wins >= 3 && t.losses === 0) {
-      stories.push({
-        id: `form-unbeaten-${side}`, kind: "form", side,
-        eyebrow: "Unbeaten",
-        headline: `${nameOf[side]} are still perfect`,
-        detail: `${t.wins}-0 in ${comp}. Can anyone stop them?`,
-        ...scopeFor(t.games),
-        priority: 82,
-      });
-    } else if (streak && streak.won && streak.count >= 3) {
-      stories.push({
-        id: `form-streak-${side}`, kind: "form", side,
-        eyebrow: `W${streak.count}`,
-        headline: `${nameOf[side]} have won ${streak.count} straight`,
-        detail: `Riding a ${streak.count}-game winning streak in ${comp}`,
-        ...scopeFor(t.games),
-        priority: 58 + streak.count * 3,
-      });
-    } else if (streak && !streak.won && streak.count >= 3) {
-      stories.push({
-        id: `form-skid-${side}`, kind: "form", side,
-        eyebrow: `L${streak.count}`,
-        headline: `${nameOf[side]} look to snap a ${streak.count}-game skid`,
-        detail: `Without a win in their last ${streak.count} in ${comp}`,
-        ...scopeFor(t.games),
-        priority: 42 + streak.count,
-      });
-    }
-  });
+  // Form and streaks come from formStorylines, which reads games in date order.
 
   // ── Last meeting ───────────────────────────────────────────────────────
   if (ids.home && ids.away) {

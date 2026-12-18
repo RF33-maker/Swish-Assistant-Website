@@ -121,7 +121,7 @@ export function scoutToPdf(s: ExportableScout): jsPDF {
   return pdf;
 }
 
-export async function downloadScout(s: ExportableScout): Promise<"shared" | "downloaded" | "cancelled" | "failed"> {
+export async function downloadScout(s: ExportableScout): Promise<"shared" | "downloaded" | "cancelled" | "needs-tap" | "failed"> {
   try {
     return await saveFile(scoutToPdf(s).output("blob"), scoutFileName(s));
   } catch (err) {

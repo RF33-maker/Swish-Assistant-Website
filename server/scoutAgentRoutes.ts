@@ -111,6 +111,24 @@ async function dispatch(body: Record<string, unknown>) {
   return { ok: true, status: 202, error: null };
 }
 
+/**
+ * The agent's fact pack on one opponent, with no model call. Asked for as the free look's
+ * kind (no team of ours), so no coach's notes are read and nothing is written. Used by the
+ * players' prep report (server/prep), which keeps only the numbers it shows.
+ */
+export async function fetchScoutFacts(leagueId: string, opponentName: string): Promise<any | null> {
+  const secret = await agentSecret();
+  if (!secret) throw new Error("Scouting agent is not configured");
+  const r = await fetch(FUNCTION_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-scout-secret": secret },
+    body: JSON.stringify({ action: "facts", tier: "preview", leagueId, opponentName }),
+  });
+  if (!r.ok) throw new Error(`scouting facts returned ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const json = await r.json();
+  return json?.facts ?? null;
+}
+
 const MAX_NOTES = 60;
 
 function currentEdits(row: any): PlanEdits | null {
@@ -309,7 +327,7 @@ export function registerScoutAgentRoutes(app: Express) {
       if (!leagueId || !opponent) return res.status(400).json({ error: "leagueId and opponent are required" });
       const access = await resolveAccess(req, leagueId, forTeam || null);
       if (!access.userId) return res.status(401).json({ error: "Sign in to build a scouting report" });
-      if (!access.full) return res.status(403).json({ error: "Full scouting reports are part of the coach plan" });
+      if (!access.full) return res.status(403).json({ error: "Full scouting reports are part of Swish+ Pro" });
 
       // Don't let repeated clicks burn model calls: a fresh or in-flight report is returned as is.
       const { exact } = await findReport(leagueId, opponent, forTeam || "", window, scopeKey(scope));
@@ -352,7 +370,7 @@ export function registerScoutAgentRoutes(app: Express) {
       const forTeam = String(req.query.forTeam || "");
       if (!leagueId || !opponent || !forTeam) return res.status(400).json({ error: "leagueId, opponent and forTeam are required" });
       const access = await resolveAccess(req, leagueId, forTeam);
-      if (!access.full) return res.status(403).json({ error: "Coach notes are part of the coach plan" });
+      if (!access.full) return res.status(403).json({ error: "Coach notes are part of Swish+ Pro" });
       const rows = await notesFor(forTeam, opponent);
       return res.json({ notes: rows.map(shapeNote), canEdit: true });
     } catch (err: any) {
@@ -372,7 +390,7 @@ export function registerScoutAgentRoutes(app: Express) {
       if (scope === "aspect" && !/^[A-Za-z0-9_-]{1,40}$/.test(aspect)) return res.status(400).json({ error: "aspect is required for an aspect note" });
       const access = await resolveAccess(req, leagueId, forTeam);
       if (!access.userId) return res.status(401).json({ error: "Sign in to add notes" });
-      if (!access.full) return res.status(403).json({ error: "Coach notes are part of the coach plan" });
+      if (!access.full) return res.status(403).json({ error: "Coach notes are part of Swish+ Pro" });
 
       const nameKey = scope === "team" ? "" : playerNameKey(String(playerName || ""));
       if (scope !== "team" && !nameKey) return res.status(400).json({ error: "playerName is required for a player note" });
@@ -422,7 +440,7 @@ export function registerScoutAgentRoutes(app: Express) {
       if (!leagueId || !opponent || !forTeam || !fields || typeof fields !== "object") return res.status(400).json({ error: "leagueId, opponent, forTeam and fields are required" });
       const access = await resolveAccess(req, leagueId, forTeam);
       if (!access.userId) return res.status(401).json({ error: "Sign in to edit the report" });
-      if (!access.full) return res.status(403).json({ error: "Editing is part of the coach plan" });
+      if (!access.full) return res.status(403).json({ error: "Editing is part of Swish+ Pro" });
 
       const { exact } = await findReport(leagueId, opponent, forTeam, window, scopeKey(scope));
       if (!exact || exact.status !== "ready" || !exact.generated_at) return res.status(409).json({ error: "There is no finished plan to edit yet" });

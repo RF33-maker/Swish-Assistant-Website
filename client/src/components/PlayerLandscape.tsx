@@ -1,6 +1,6 @@
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { ChevronRight, Loader2, Lock, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
+import { ChevronRight, Lock, Maximize2, Minimize2, ZoomIn, ZoomOut } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { extractTeamColors } from "@/lib/colorExtractor";
 import { cleanTeamLabel } from "@/lib/cardStyle";
@@ -10,6 +10,7 @@ import { PLAYER_LANDSCAPE_PRESETS } from "@/lib/playerLandscapePresets";
 import { AxisCaption, LandscapeGate } from "@/components/LandscapeParts";
 import { LABEL_HEIGHT, placeLabels } from "@/lib/playerLandscapeLabels";
 import type { PlayerLandscapeMetricKey, PlayerLandscapePlayer, PlayerLandscapeResponse } from "@/types/landscape";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /** The chart anyone can see; the rest come with a free account. */
 const FREE_PRESET = PLAYER_LANDSCAPE_PRESETS[0];
@@ -329,9 +330,7 @@ export function PlayerLandscape({ slug, brandColor, scopedLeagueIds, onPlayerSel
       </div>
 
       {loading ? (
-        <div className="flex h-64 items-center justify-center">
-          <Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" />
-        </div>
+        <SwishLoader label="Loading the landscape" className="min-h-[256px]" />
       ) : error ? (
         <p className="py-10 text-center text-sm text-[color:var(--ch-text-2)]">{error}</p>
       ) : (

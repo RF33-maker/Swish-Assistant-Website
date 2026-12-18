@@ -30,7 +30,10 @@ export interface PlusPrice {
 export interface MyPlan {
   signedIn: boolean;
   plus: boolean;
+  /** Swish+ Pro, whoever it is for. */
   coach: boolean;
+  /** "team": a coach's Coaches Hub. "player": prep reports for a claimed player profile. */
+  proFor: "team" | "player" | null;
   plusSource: "apple" | "stripe" | "coach_bundle" | "manual" | "role" | null;
   /** Swish+ given by hand (testers): counts before launch too. */
   granted?: boolean;

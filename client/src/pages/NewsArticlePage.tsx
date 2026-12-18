@@ -10,6 +10,8 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import ArticleView from "@/components/news/ArticleView";
 import { NewsCard, NEWS_COLUMNS } from "@/components/news/NewsCards";
 import { NEWS_QUERY_KEY, fetchArticleTags } from "@/lib/newsArticles";
+import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const ARTICLE_COLUMNS =
   "id, title, slug, summary, body, content, article_type, image_url, image_alt, image_credit, source_url, league, published_at, updated_at, is_published";
@@ -18,6 +20,8 @@ const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SITE_URL = "https://swishassistant.com";
+// In the app, news sits under the Feed tab; on the site it has its own page.
+const NEWS_HOME = isNativeApp ? "/feed?view=news" : "/news";
 const PUBLISHER_LOGO = `${SITE_URL}/icon-192.png`;
 
 function PageShell({ children }: { children: React.ReactNode }) {
@@ -27,7 +31,7 @@ function PageShell({ children }: { children: React.ReactNode }) {
       <main className="pb-16">
         <div className="max-w-3xl mx-auto px-4 md:px-6 pt-6 md:pt-8">
           <Link
-            href="/news"
+            href={NEWS_HOME}
             className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)] transition-colors"
             data-testid="link-home"
           >
@@ -49,7 +53,7 @@ function NotFound({ message }: { message: string }) {
           Article not found
         </h1>
         <p className="mt-2 text-sm text-[color:var(--ch-text-2)]">{message}</p>
-        <Link href="/news" className="ch-btn ch-btn-primary h-10 px-5 mt-6">Back to news</Link>
+        <Link href={NEWS_HOME} className="ch-btn ch-btn-primary h-10 px-5 mt-6">Back to news</Link>
       </div>
     </div>
   );
@@ -137,16 +141,7 @@ export default function NewsArticlePage() {
     return (
       <PageShell>
         <article className="max-w-3xl mx-auto px-4 md:px-6 pt-6">
-          <div className="ch-skel h-4 w-24 mb-4" />
-          <div className="ch-skel h-10 w-full mb-3" />
-          <div className="ch-skel h-10 w-3/4 mb-6" />
-          <div className="ch-skel h-72 w-full rounded-[14px] mb-8" />
-          <div className="space-y-3">
-            <div className="ch-skel h-4 w-full" />
-            <div className="ch-skel h-4 w-full" />
-            <div className="ch-skel h-4 w-5/6" />
-            <div className="ch-skel h-4 w-4/5" />
-          </div>
+          <SwishLoader size="lg" label="Loading article" className="min-h-[60vh]" />
         </article>
       </PageShell>
     );
@@ -223,7 +218,7 @@ export default function NewsArticlePage() {
         <ArticleView article={article} tags={tags} />
 
         <div className="mt-10">
-          <Link href="/news" className="ch-btn ch-btn-ghost h-10 px-4" data-testid="button-back">
+          <Link href={NEWS_HOME} className="ch-btn ch-btn-ghost h-10 px-4" data-testid="button-back">
             <ArrowLeft className="h-4 w-4" />
             Back to all news
           </Link>

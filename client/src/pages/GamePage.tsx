@@ -27,6 +27,8 @@ import { GameOverviewSections, TeamStatsComparison, GAME_TAB_LIST_CLASS, GAME_TA
 import { gameRecap } from "@shared/recaps";
 import { playerPath, teamPath } from "@shared/seo";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
+import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface GameSchedule {
   game_key: string;
@@ -315,8 +317,12 @@ export default function GamePage() {
   // Deep-link support for ?tab=boxscore|teamstats|shotchart|feed (e.g. the
   // Coaches Hub "last game" box score link) — anything else, including no
   // param, falls back to the normal default.
-  const requestedTab = searchParams.get("tab");
+  // Notification links (shared/notificationAlerts.ts alertPath) use the app's
+  // tab names: live is Play by Play here, shots is Shots. ?player= picks out
+  // that player's box score row.
+  const requestedTab = ({ live: "feed", shots: "shotchart" } as Record<string, string>)[searchParams.get("tab") || ""] ?? searchParams.get("tab");
   const initialTab = ["game", "boxscore", "onoff", "teamstats", "shotchart", "feed"].includes(requestedTab || "") ? requestedTab! : "game";
+  const highlightPlayerId = searchParams.get("player");
   
   const db = isTestMode ? supabase.schema("test") : supabase;
 
@@ -395,6 +401,16 @@ export default function GamePage() {
   });
 
   const leagueSlug = leagueData?.slug || publicBrandingData?.slug;
+
+  // The website's server sends /game/<key> on to the game inside its
+  // competition's page. The app routes on the phone and never asks the
+  // server, so it makes the same move here.
+  useEffect(() => {
+    if (isNativeApp && leagueSlug && gameKey && !isTestMode) {
+      // Keep ?tab= and ?player= so a tapped notification still opens the right tab.
+      navigate(`/competition/${leagueSlug}/game/${encodeURIComponent(gameKey)}${window.location.search}`, { replace: true });
+    }
+  }, [leagueSlug, gameKey, isTestMode, navigate]);
 
   const { data: playerStats, isLoading: statsLoading } = useQuery({
     queryKey: ['game-player-stats', gameKey, isTestMode],
@@ -930,12 +946,7 @@ export default function GamePage() {
     return (
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
         <SiteHeader />
-        <div className="max-w-6xl mx-auto px-4 py-6 space-y-4" aria-busy="true">
-          <div className="ch-skel h-9 w-28" />
-          <div className="ch-skel h-[240px] md:h-[300px] !rounded-[14px]" />
-          <div className="ch-skel h-11" />
-          <div className="ch-skel h-64 !rounded-[14px]" />
-        </div>
+        <SwishLoader size="lg" label="Loading game" className="min-h-[70vh]" />
       </div>
     );
   }
@@ -1370,14 +1381,12 @@ export default function GamePage() {
 
                 <TabsContent value="boxscore" className="mt-0 space-y-10">
                   {statsLoading ? (
-                    <div className="space-y-4">
-                      <div className="ch-skel h-48 !rounded-[14px]" />
-                      <div className="ch-skel h-48 !rounded-[14px]" />
-                    </div>
+                    <SwishLoader label="Loading box score" className="min-h-[280px]" />
                   ) : (
                     <>
                       <BoxScoreTable
                         players={homePlayerStats.map((p) => ({ ...p, href: playerHref(p) }))}
+                        highlightPlayerId={highlightPlayerId}
                         teamName={gameData.hometeam}
                         teamHref={teamPath(gameData.hometeam, leagueSlug)}
                         teamTotals={homeTeamStats ?? null}
@@ -1388,6 +1397,7 @@ export default function GamePage() {
                       />
                       <BoxScoreTable
                         players={awayPlayerStats.map((p) => ({ ...p, href: playerHref(p) }))}
+                        highlightPlayerId={highlightPlayerId}
                         teamName={gameData.awayteam}
                         teamHref={teamPath(gameData.awayteam, leagueSlug)}
                         teamTotals={awayTeamStats ?? null}

@@ -8,6 +8,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { DownloadDoneIcon, useFlash } from "@/components/ui/animated-state-icons";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { Link } from "wouter";
@@ -20,6 +21,7 @@ import {
   contrastRatio,
   ensureContrast,
 } from "@/lib/colorContrast";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export { normalizeHex, shadeHex, withAlpha, tintHex, contrastRatio, ensureContrast };
 
@@ -491,6 +493,7 @@ export default function ShareableCard({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  const [saved, flashSaved] = useFlash();
   const handleDownload = async () => {
     setWorking(true);
     try {
@@ -505,6 +508,7 @@ export default function ShareableCard({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       toast({ title: "Downloaded", description: `Saved ${fileName}` });
+      flashSaved();
     } catch (e) {
       console.error("[ShareableCard] download error", e);
       toast({
@@ -1114,10 +1118,7 @@ export default function ShareableCard({
               {/* Preview area — shows the actual PNG that will be downloaded */}
               <div className="overflow-y-auto bg-slate-100 flex-1 min-h-0 flex items-center justify-center" style={{ minHeight: 200 }}>
                 {previewLoading ? (
-                  <div className="flex flex-col items-center gap-3 py-16 text-slate-500">
-                    <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
-                    <span className="text-sm">Generating preview…</span>
-                  </div>
+                  <SwishLoader note="Generating preview…" className="py-16" />
                 ) : previewError ? (
                   <div className="flex flex-col items-center gap-3 py-16 text-slate-500">
                     <AlertTriangle className="h-8 w-8 text-amber-500" />
@@ -1183,7 +1184,7 @@ export default function ShareableCard({
                         {working ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
-                          <Download className="h-4 w-4" />
+                          <DownloadDoneIcon active={saved} size={16} weight={3.4} />
                         )}
                         {canNativeShare ? "Files" : "Download"}
                       </Button>

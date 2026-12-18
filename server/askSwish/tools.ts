@@ -37,7 +37,13 @@ export interface ToolDef {
   description: string;
   input_schema: Record<string, unknown>;
   schema: z.ZodTypeAny;
-  /** Only offered when the panel is mounted on these surfaces. */
+  /**
+   * Only offered when the panel is mounted on these surfaces. The play-by-play
+   * feed is free everywhere (get_play_by_play has a feed-only version for the
+   * site and app); scoring runs, clutch breakdowns and lineups are Coaches Hub
+   * only, and elsewhere the system prompt calls them Swish+'s advanced
+   * metrics breakdown.
+   */
   surfaces?: AskSurface[];
   run: (input: any, ctx: ToolContext) => Promise<string>;
 }
@@ -1069,7 +1075,7 @@ function lineupDuringRun(run: Run, stints: d.LineupStint[], teamId: string | nul
 
 export const getPlayByPlay: ToolDef = {
   name: "get_play_by_play",
-  description: "Coaches Hub: the play-by-play of a game. mode 'runs' finds unanswered scoring runs; 'scoring' lists every score; 'clutch' is the last five minutes of Q4/OT; 'player' is one player's actions; 'all' is the full feed for one period. Use the game in scope unless a game_key is given.",
+  description: "The play-by-play of a game. mode 'runs' finds unanswered scoring runs; 'scoring' lists every score; 'clutch' is the last five minutes of Q4/OT; 'player' is one player's actions; 'all' is the full feed for one period. Use the game in scope unless a game_key is given.",
   surfaces: ["coaches-hub"],
   input_schema: { type: "object", properties: { game_key: { type: "string" }, mode: { type: "string", enum: ["runs", "scoring", "clutch", "player", "all"] }, period: { type: "integer" }, player: { type: "string" }, last_n: { type: "integer" } }, required: ["mode"] },
   schema: z.object({ game_key: z.string().optional(), mode: z.enum(["runs", "scoring", "clutch", "player", "all"]), period: z.number().int().min(1).max(8).optional(), player: z.string().optional(), last_n: z.number().int().min(5).max(150).optional() }),
@@ -1102,9 +1108,25 @@ export const getPlayByPlay: ToolDef = {
   },
 };
 
+/**
+ * The same tool on the site and in the app, limited to the free feed itself:
+ * every score, one player's plays, or a period's plays. Scoring runs and the
+ * clutch breakdown are analysis worked out from the feed, so they stay with
+ * the Coaches Hub version (Swish+'s advanced metrics breakdown).
+ */
+const FEED_MODES = ["scoring", "player", "all"] as const;
+export const getPlayByPlayFeed: ToolDef = {
+  name: "get_play_by_play",
+  description: "The play-by-play feed of a game, as shown free on the game page. mode 'scoring' lists every score with the running score; 'player' is one player's plays (give player); 'all' is the full feed for one period (give period). Use the game in scope unless a game_key is given.",
+  surfaces: ["site", "page"],
+  input_schema: { type: "object", properties: { game_key: { type: "string" }, mode: { type: "string", enum: [...FEED_MODES] }, period: { type: "integer" }, player: { type: "string" }, last_n: { type: "integer" } }, required: ["mode"] },
+  schema: z.object({ game_key: z.string().optional(), mode: z.enum(FEED_MODES), period: z.number().int().min(1).max(8).optional(), player: z.string().optional(), last_n: z.number().int().min(5).max(150).optional() }),
+  run: (input, ctx) => getPlayByPlay.run(input, ctx),
+};
+
 export const getLineups: ToolDef = {
   name: "get_lineups",
-  description: "Coaches Hub: five-man lineups for a team by minutes with net rating, for one game or the whole competition.",
+  description: "Five-man lineups for a team by minutes with net rating, for one game or the whole competition.",
   surfaces: ["coaches-hub"],
   input_schema: { type: "object", properties: { team: { type: "string" }, game_key: { type: "string" }, league: { type: "string" }, limit: { type: "integer" } }, required: ["team"] },
   schema: z.object({ team: z.string().min(2), game_key: z.string().optional(), league: z.string().optional(), limit: z.number().int().min(1).max(20).optional() }),
@@ -1212,7 +1234,7 @@ function zoneBreakdown(ctx: ToolContext, title: string, subtitle: string, mine: 
 
 export const getShotZones: ToolDef = {
   name: "get_shot_zones",
-  description: "Shooting by court area from shot locations: at the rim (restricted area), paint outside it, mid-range, corner three, above-the-break three, all threes. Gives makes, attempts, FG%, share of shots and points per shot, against the league average. With player or team: that player's or team's breakdown. Without: a leaderboard for one area (rank_by pct, attempts per game, share of their shots, or makes per game) among players or teams, with an attempts qualifier. side=defence ranks teams by what opponents shoot against them. Use for 'at rim %', 'finishing', 'who shoots best from the corner', 'shot profile', 'where does X score'. Free throws are not included.",
+  description: "Shooting by court area from shot locations: at the rim (restricted area), paint outside it, mid-range, corner three, above-the-break three, all threes. Gives makes, attempts, FG%, share of shots and points per shot, against the league average. With player or team: that player's or team's breakdown. Without: a leaderboard for one area (rank_by pct, attempts per game, share of their shots, or makes per game) among players or teams, with an attempts qualifier. side=defence ranks teams by what opponents shoot against them. Use for 'at rim %', 'finishing', 'who shoots best from the corner', 'top mid-range shooters', 'shot profile', 'where does X score'. Covers the season named in league, or in scope (this season), by default; seasons \"all\" covers every season of the league with shot locations: group \"career\" (default) sums each player's or team's seasons, group \"season\" ranks the best single seasons. Free throws are not included.",
   input_schema: {
     type: "object",
     properties: {
@@ -1220,6 +1242,8 @@ export const getShotZones: ToolDef = {
       area: { type: "string", enum: AREA_KEYS }, scope: { type: "string", enum: ["players", "teams"] },
       rank_by: { type: "string", enum: ["pct", "attempts", "share", "made"] }, side: { type: "string", enum: ["offence", "defence"] },
       min_attempts_per_game: { type: "number" }, limit: { type: "integer" },
+      ...HISTORY_PROPS,
+      group: { type: "string", enum: ["career", "season"], description: "With seasons \"all\": career sums across seasons (default); season ranks single seasons." },
     },
   },
   schema: z.object({
@@ -1227,8 +1251,16 @@ export const getShotZones: ToolDef = {
     area: z.enum(AREA_KEYS as [ShotArea, ...ShotArea[]]).optional(), scope: z.enum(["players", "teams"]).optional(),
     rank_by: z.enum(["pct", "attempts", "share", "made"]).optional(), side: z.enum(["offence", "defence"]).optional(),
     min_attempts_per_game: z.number().min(0).optional(), limit: z.number().int().min(1).max(25).optional(),
+    ...HISTORY_SCHEMA, group: z.enum(["career", "season"]).optional(),
   }),
   async run(input, ctx) {
+    // No league named and no page to take one from: the user picks, not the model.
+    if (!input.league && !ctx.scope.leagueId && !input.player) {
+      const leagues = await d.currentShotLeagues();
+      return "No league was named and the page has no competition, so do not choose one. Write nothing yet: first call suggest_follow_ups with the user's question asked for three of these leagues. " +
+        "Then your whole answer is one short question asking which league they mean (this season unless they say otherwise), with no numbers and no explanation of why you are asking.\n" +
+        `Leagues with shot locations this season: ${leagues.map((c) => c.name).join("; ") || "none"}.`;
+    }
     // A named player outside the scoped competition: find where they play.
     let comp: d.Competition | null = null;
     try { comp = await resolveLeague(ctx, input.league); } catch (e) { if (!input.player) throw e; }
@@ -1250,32 +1282,50 @@ export const getShotZones: ToolDef = {
         comp = c;
       }
     }
-    const ids = await d.leagueFamily(comp!.league_id);
-    status(ctx, `Reading shot locations in ${comp!.name}…`);
-    const all = await d.shots(ids);
-    if (!all.length) return `${comp!.name} has no shot locations recorded (its games come from box scores without a shot chart).`;
+    const cov = input.seasons === "all" ? await coverage(ctx, comp!.league_id, "all", input.former_names) : null;
+    const ids = cov ? cov.ids : await d.leagueFamily(comp!.league_id);
+    const where = cov ? cov.title : comp!.name;
+    const head = cov
+      ? `All seasons with shot locations, ${cov.title}. ${cov.note}\n`
+      : `${comp!.name}, ${d.seasonLabel(comp!)} season only (seasons "all" covers every season).\n`;
+    status(ctx, cov ? `Reading shot locations from every season of ${cov.title.split(",")[0]}…` : `Reading shot locations in ${comp!.name}…`);
+    const all = cov ? await d.shotsAcross(ids) : await d.shots(ids);
+    if (!all.length) return `${head}No shot locations recorded here (these games come from box scores without a shot chart).`;
+    /** "2019-20 to 2025-26 (6 seasons with shot locations)" — which seasons the shots really came from. */
+    const shotSeasons = (rows: d.ShotRow[]) => {
+      if (!cov) return "";
+      const tags = Array.from(new Set(rows.map((r) => cov.tag(r.league_id)).filter(Boolean))).sort();
+      return tags.length ? `${tags.length} season${tags.length === 1 ? "" : "s"} with shot locations: ${tags[0]}${tags.length > 1 ? ` to ${tags[tags.length - 1]}` : ""}. ` : "";
+    };
 
     if (input.player) {
       const q = input.player.toLowerCase();
       const best = found.find((p) => p.full_name.toLowerCase() === q) ?? found[0];
-      const same = found.filter((p) => p.full_name.toLowerCase() === best.full_name.toLowerCase());
-      const pids = new Set(same.map((p) => p.id));
+      let pids = new Set(found.filter((p) => p.full_name.toLowerCase() === best.full_name.toLowerCase()).map((p) => p.id));
+      if (cov) {
+        // Every season's player row for this person: identical full name, or a linked identity.
+        const key = d.personKey(best.full_name);
+        const rows = await d.findPlayers(best.full_name, ids, 200);
+        const sameName = rows.filter((p) => (key ? d.personKey(p.full_name) === key : p.full_name === best.full_name)).map((p) => p.id);
+        pids = new Set(await d.identityMates([...Array.from(pids), ...sameName]));
+      }
       const mine = all.filter((r) => r.player_id && pids.has(r.player_id));
-      if (!mine.length) return `${best.full_name} has no located shots in ${comp!.name}.`;
+      if (!mine.length) return `${head}${best.full_name} has no located shots in ${where}.`;
       addNav(ctx, { label: best.full_name, href: playerPath({ full_name: best.full_name, id: best.id }) ?? "", kind: "player" });
-      return zoneBreakdown(ctx, `${best.full_name} — shot zones`, `${best.team_name ?? ""}${best.team_name ? " · " : ""}${comp!.name}`, mine, all);
+      return head + shotSeasons(mine) + zoneBreakdown(ctx, `${best.full_name} — shot zones`, cov ? where : `${best.team_name ?? ""}${best.team_name ? " · " : ""}${comp!.name}`, mine, all);
     }
 
-    const results = await d.finalResults(ids);
+    const results = cov ? await d.finalResultsAcross(ids) : await d.finalResults(ids);
     const teamOf = teamOfShot(results);
     const defence = input.side === "defence";
+    const teamMatch = (t: string) => d.isSameTeam(t, input.team!) || t.toLowerCase().includes(input.team!.toLowerCase());
 
     if (input.team && !input.area) {
-      const mine = all.filter((r) => { const t = teamOf(r, defence); return !!t && (d.isSameTeam(t, input.team!) || t.toLowerCase().includes(input.team!.toLowerCase())); });
-      if (!mine.length) return `No located shots for "${input.team}" in ${comp!.name}.`;
-      const name = teamOf(mine[0], defence)!;
+      const mine = all.filter((r) => { const t = teamOf(r, defence); return !!t && teamMatch(t); });
+      if (!mine.length) return `${head}No located shots for "${input.team}" in ${where}.`;
+      const name = teamOf(mine[mine.length - 1], defence)!;
       addNav(ctx, { label: name, href: teamPath(name, comp!.slug) ?? "", kind: "team" });
-      return zoneBreakdown(ctx, `${name} — ${defence ? "opponents' shots" : "shot zones"}`, comp!.name, mine, all);
+      return head + shotSeasons(mine) + zoneBreakdown(ctx, `${cov ? clubDisplayName(name) : name} — ${defence ? "opponents' shots" : "shot zones"}`, where, mine, all);
     }
 
     // Leaderboard for one area.
@@ -1283,40 +1333,66 @@ export const getShotZones: ToolDef = {
     const rankBy = input.rank_by ?? "pct";
     const scope = input.scope ?? (input.team || defence ? "teams" : "players");
     const limit = input.limit ?? 10;
-    const groups = new Map<string, { name: string; team: string; id: string | null; all: number; a: ShotTally }>();
-    const nameById = new Map<string, { name: string; team: string }>();
+    const group: "career" | "season" | null = cov ? (input.group ?? "career") : null;
+    type Entry = { name: string; team: string; id: string | null; all: number; a: ShotTally; leagues: Set<string>; teams: Map<string, number> };
+    const groups = new Map<string, Entry>();
+    /** player_id → who (that season's name and team) and which person they are across seasons. */
+    const who = new Map<string, { name: string; team: string; person: string; date: string }>();
+    /** person → the newest name and id, so a career row reads as the player is known now. */
+    const latestOf = new Map<string, { name: string; id: string; date: string }>();
     if (scope === "players") {
-      for (const g of await d.playerGames(ids, { team: input.team })) {
-        if (g.player_id && !nameById.has(g.player_id)) nameById.set(g.player_id, { name: g.player_name, team: g.team_name });
+      const games = cov ? await d.playerGamesAcross(ids, { team: input.team }) : await d.playerGames(ids, { team: input.team });
+      const person = cov ? d.personGrouper(games, await d.identityOf(games.map((g) => g.player_id ?? ""))) : (g: { player_id: string | null }) => g.player_id ?? "";
+      for (const g of games) {
+        if (!g.player_id) continue;
+        const date = g.game_date ?? "";
+        const prev = who.get(g.player_id);
+        const p = person(g);
+        if (!prev || date > prev.date) who.set(g.player_id, { name: g.player_name, team: g.team_name, person: p, date });
+        const l = latestOf.get(p);
+        if (!l || date > l.date) latestOf.set(p, { name: g.player_name, id: g.player_id, date });
       }
     }
     for (const r of all) {
-      let key: string | null, name: string, team: string;
+      let key: string, name: string, team: string, id: string | null = null;
       if (scope === "players") {
         if (!r.player_id) continue;
-        const who = nameById.get(r.player_id);
-        if (!who) continue; // outside the team filter, or no box score
-        key = r.player_id; name = who.name; team = who.team;
+        const w = who.get(r.player_id);
+        if (!w) continue; // outside the team filter, or no box score
+        const l = latestOf.get(w.person);
+        key = group === "season" ? `${w.person}#${r.league_id}` : w.person;
+        name = group === "career" ? l?.name ?? w.name : w.name;
+        id = group === "career" ? l?.id ?? r.player_id : r.player_id;
+        team = w.team;
       } else {
         const t = teamOf(r, defence);
         if (!t) continue;
-        if (input.team && !(d.isSameTeam(t, input.team) || t.toLowerCase().includes(input.team.toLowerCase()))) continue;
-        key = t; name = t; team = "";
+        if (input.team && !teamMatch(t)) continue;
+        key = group === "career" ? d.teamClubKey(t) : group === "season" ? `${t}#${r.league_id}` : t;
+        name = group === "career" ? clubDisplayName(t) : t; team = "";
       }
-      const e = groups.get(key) ?? { name, team, id: scope === "players" ? key : null, all: 0, a: newTally() };
-      e.all++; e.a.games.add(r.game_key);
+      const e = groups.get(key) ?? { name, team, id, all: 0, a: newTally(), leagues: new Set<string>(), teams: new Map<string, number>() };
+      e.all++; e.a.games.add(r.game_key); e.leagues.add(r.league_id);
+      if (team) e.teams.set(team, (e.teams.get(team) ?? 0) + 1);
       if (area.zones.includes(shotZone(r))) { e.a.att++; if (r.success) e.a.made++; }
       groups.set(key, e);
     }
     const list = Array.from(groups.values());
     const maxGames = Math.max(0, ...list.map((e) => e.a.games.size));
-    const minGames = scope === "teams" ? 1 : minGamesDefault(maxGames);
+    // Games qualifier: half the busiest player's games in the season (as on a season
+    // leaderboard); for careers, the same capped at 30 games.
+    const mostInSeason = new Map<string, number>();
+    for (const e of list) for (const l of Array.from(e.leagues)) mostInSeason.set(l, Math.max(mostInSeason.get(l) ?? 0, e.a.games.size));
+    const minGamesOf = (e: Entry) => scope === "teams" ? 1
+      : group === "career" ? Math.min(30, minGamesDefault(maxGames))
+      : group === "season" ? minGamesDefault(mostInSeason.get(Array.from(e.leagues)[0]) ?? e.a.games.size)
+      : minGamesDefault(maxGames);
     const minPerGame = input.min_attempts_per_game ?? (rankBy === "pct" ? area.minPerGame : 0);
     // A percentage on a dozen shots is noise: when ranking FG%, a shooter also
     // needs a quarter of the busiest shooter's attempts here (and at least 6).
     const maxAtt = Math.max(0, ...list.map((e) => e.a.att));
     const minAtt = rankBy === "pct" && input.min_attempts_per_game == null ? Math.max(6, Math.ceil(maxAtt * 0.25)) : 1;
-    const value = (e: typeof list[number]) => {
+    const value = (e: Entry) => {
       const g = Math.max(1, e.a.games.size);
       if (rankBy === "attempts") return e.a.att / g;
       if (rankBy === "made") return e.a.made / g;
@@ -1324,32 +1400,51 @@ export const getShotZones: ToolDef = {
       return pctOf(e.a.made, e.a.att);
     };
     const ranked = list
-      .filter((e) => e.a.games.size >= minGames && e.a.att / Math.max(1, e.a.games.size) >= minPerGame && e.a.att >= minAtt)
+      .filter((e) => e.a.games.size >= minGamesOf(e) && e.a.att / Math.max(1, e.a.games.size) >= minPerGame && e.a.att >= minAtt)
       .map((e) => ({ e, v: value(e) }))
       .filter((x) => x.v != null)
       .sort((a, b) => (defence && rankBy === "pct" ? a.v! - b.v! : b.v! - a.v!))
       .slice(0, limit);
     const lg = tallyZones(all).area(area.key);
-    const qual = `min ${minGames} games${minPerGame ? `, ${minPerGame} ${area.label.toLowerCase()} attempts/g` : ""}${minAtt > 1 ? `, ${minAtt} attempts in all` : ""}`;
-    if (!ranked.length) return `No qualifying ${scope} for ${area.label} (${qual}).`;
+    const gamesQual = scope === "teams" ? "" : group === "season" ? "min half the games of the busiest player that season" : `min ${minGamesOf(list[0] ?? ({} as Entry))} ${group === "career" ? "career " : ""}games`;
+    const qual = [gamesQual, minPerGame ? `${minPerGame} ${area.label.toLowerCase()} attempts/g` : "", minAtt > 1 ? `${minAtt} attempts in all` : ""].filter(Boolean).join(", ");
+    if (!ranked.length) return `${head}No qualifying ${scope} for ${area.label} (${qual}).`;
     const RANK_LABEL: Record<string, string> = { pct: "FG%", attempts: "attempts per game", made: "makes per game", share: "share of shots" };
     const what = RANK_LABEL[rankBy as string];
     const fmtV = (v: number) => (rankBy === "pct" || rankBy === "share" ? `${v.toFixed(1)}%` : d.fmt1(v));
+    const clubs = (e: Entry, n = 2) => {
+      // One name per club: "Glasgow Rocks" and "Radisson Red Glasgow Rocks" are the same side.
+      const byClub = new Map<string, { name: string; n: number }>();
+      for (const [t, n] of Array.from(e.teams.entries())) {
+        const k = d.teamClubKey(t);
+        const c = byClub.get(k) ?? { name: clubDisplayName(t), n: 0 };
+        c.n += n; byClub.set(k, c);
+      }
+      const uniq = Array.from(byClub.values()).sort((a, b) => b.n - a.n).map((c) => c.name);
+      return uniq.slice(0, n).join(", ") + (uniq.length > n ? ` +${uniq.length - n}` : "");
+    };
+    const seasonsOf = (e: Entry) => `${e.leagues.size} season${e.leagues.size === 1 ? "" : "s"}`;
+    const context = (e: Entry) => {
+      if (group === "career") return [scope === "players" ? clubs(e) : "", seasonsOf(e)].filter(Boolean).join(" · ");
+      if (group === "season") return [e.team ? clubDisplayName(e.team) : "", cov!.tag(Array.from(e.leagues)[0])].filter(Boolean).join(" · ");
+      return e.team;
+    };
+    const groupWhat = group === "career" ? ", all seasons together" : group === "season" ? ", best single seasons" : "";
     card(ctx, {
       kind: "leaderboard",
-      title: `${area.label} ${what}${defence ? " allowed" : ""} — ${input.team && scope === "players" ? input.team : comp!.name}`,
+      title: `${area.label} ${what}${defence ? " allowed" : ""}${groupWhat} — ${input.team && scope === "players" ? input.team : where}`,
       unit: rankBy === "pct" || rankBy === "share" ? "%" : "per game",
       rows: ranked.map((x, i) => ({
         rank: i + 1, name: x.e.name,
-        sub: `${x.e.team ? `${x.e.team} · ` : ""}${x.e.a.made}/${x.e.a.att} · ${x.e.a.games.size} GP`,
+        sub: `${context(x.e) ? `${context(x.e)} · ` : ""}${x.e.a.made}/${x.e.a.att} · ${x.e.a.games.size} GP`,
         value: fmtV(x.v!),
       })),
     });
     const top = ranked[0].e;
     if (scope === "players" && top.id) addNav(ctx, { label: top.name, href: playerPath({ full_name: top.name, id: top.id }) ?? "", kind: "player" });
     addNav(ctx, leagueNav(comp!));
-    return `${area.label} ${what}${defence ? " allowed (lowest first)" : ""}, ${scope}, ${comp!.name}, ${qual}. League average ${area.label.toLowerCase()} FG% ${pctTxt(pctOf(lg.made, lg.att))} (${lg.made}/${lg.att}). From shot locations; free throws not included.\n` +
-      ranked.map((x, i) => `${i + 1}. ${x.e.name}${x.e.team ? ` (${x.e.team})` : ""} ${fmtV(x.v!)} — ${x.e.a.made}/${x.e.a.att} in ${x.e.a.games.size} games, ${pctTxt(pctOf(x.e.a.att, x.e.all))} of ${defence ? "opponents'" : "their"} shots`).join("\n");
+    return `${head}${shotSeasons(all)}${area.label} ${what}${defence ? " allowed (lowest first)" : ""}${groupWhat}, ${scope}, ${qual}. League average ${area.label.toLowerCase()} FG% ${pctTxt(pctOf(lg.made, lg.att))} (${lg.made}/${lg.att})${cov ? " over these seasons" : ""}. From shot locations; free throws not included.\n` +
+      ranked.map((x, i) => `${i + 1}. ${x.e.name}${context(x.e) ? ` (${context(x.e)})` : ""} ${fmtV(x.v!)} — ${x.e.a.made}/${x.e.a.att} in ${x.e.a.games.size} games, ${pctTxt(pctOf(x.e.a.att, x.e.all))} of ${defence ? "opponents'" : "their"} shots`).join("\n");
   },
 };
 
@@ -1466,7 +1561,7 @@ export const compareSpellsTool: ToolDef = {
   },
 };
 
-export const ALL_TOOLS: ToolDef[] = [searchEntities, getStandings, getLeaders, getPlayer, getTeam, compare, compareSpellsTool, getScores, getGame, getOnOff, getShotZones, getGameRecords, getCompetitionHistory, getPlayerCareer, getPlayByPlay, getLineups, suggestFollowUps];
+export const ALL_TOOLS: ToolDef[] = [searchEntities, getStandings, getLeaders, getPlayer, getTeam, compare, compareSpellsTool, getScores, getGame, getOnOff, getShotZones, getGameRecords, getCompetitionHistory, getPlayerCareer, getPlayByPlay, getPlayByPlayFeed, getLineups, suggestFollowUps];
 
 export function toolsFor(surface: AskSurface): ToolDef[] {
   return ALL_TOOLS.filter((t) => !t.surfaces || t.surfaces.includes(surface));

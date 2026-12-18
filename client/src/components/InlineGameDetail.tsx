@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { ArrowLeft, Calendar, Clock, Trophy, Link as LinkIcon, Check } from "lucide-react";
+import { useLocation, useSearch } from "wouter";
+import { ArrowLeft, Calendar, Clock, Trophy } from "lucide-react";
+import { CopiedIcon } from "@/components/ui/animated-state-icons";
 import { supabase } from "@/lib/supabase";
 import { LiveFeedPanel, LiveFeedStrip } from "@/components/game/LiveFeed";
 import OnCourt, { type OnCourtBoxPlayer } from "@/components/game/OnCourt";
@@ -19,6 +21,13 @@ import type { OnOffStint } from "@/lib/gameOnOff";
 import { playerPath, teamPath } from "@shared/seo";
 import { gameRecap } from "@shared/recaps";
 import { normalizeEventPeriods, normalizeShotPeriods, periodBreakLabel, periodLabel } from "@/lib/periodLabel";
+import { isNativeApp } from "@/lib/nativeApp";
+import { playedInGame } from "@/lib/gamesPlayed";
+import AppGameView, { type AppGameTab } from "./game/app/AppGameView";
+import BrandedCourt from "./game/app/BrandedCourt";
+import PlayerQuickView, { type QuickViewPlayer } from "./game/app/PlayerQuickView";
+import AppPreGame from "./game/app/AppPreGame";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export interface GameInfo {
   date: string;
@@ -67,6 +76,12 @@ interface PlayerStat {
   sfoulspersonal?: number;
   splusminuspoints?: number | null;
   starter?: boolean | null;
+  /** The name in two parts, a position and the rebounds split, for the app's player quick view. */
+  first?: string | null;
+  last?: string | null;
+  position?: string | null;
+  oreb?: number | null;
+  dreb?: number | null;
 }
 
 interface TeamStatRow {
@@ -150,6 +165,10 @@ const toLeader = (p: PlayerStat): GameLeaderPlayer => ({
 
 const pickLink = (p: { href: string | null; onSelect: (() => void) | null }) => ({ href: p.href, onSelect: p.onSelect });
 
+// In the app, the tab last open on each game, so coming back from a player's
+// profile lands on the box score you left rather than the first tab.
+const lastAppTab = new Map<string, string>();
+
 function formatLiveClock(clock: string | null | undefined): string | null {
   if (!clock) return null;
   const [minutes, seconds] = clock.split(":");
@@ -191,12 +210,43 @@ export function InlineGameDetail({
   const [shotLoading, setShotLoading] = useState(false);
   // Lineup stints for the On/Off tab's net ratings, fetched when the tab opens.
   const [stints, setStints] = useState<OnOffStint[] | null>(null);
-  const [activeTab, setActiveTab] = useState("game");
+  // A link can name the tab and a player, e.g. a tapped notification:
+  // ?tab=live|game|boxscore&player=<players.id> (shared/notificationAlerts.ts alertPath).
+  // The website's tabs have no live feed, so there it opens Play by Play.
+  const linkParams = new URLSearchParams(useSearch());
+  const rawLinkTab = linkParams.get("tab");
+  const linkTab = rawLinkTab && !isNativeApp && rawLinkTab === "live" ? "feed" : rawLinkTab;
+  const linkPlayerId = linkParams.get("player");
+  const [activeTab, setActiveTab] = useState(() => linkTab || (isNativeApp && gameKey && lastAppTab.get(gameKey)) || "game");
   // Bumped to quietly reload the box score while the game is on.
   const [refreshTick, setRefreshTick] = useState(0);
   const loadedKeyRef = useRef<string | null>(null);
   const [copied, setCopied] = useState(false);
   const colors = useMatchupColors(gameInfo?.hometeam ?? "", gameInfo?.awayteam ?? "", leagueId);
+  // The app's player quick view: whose line is open, found again on each refresh.
+  const [quickKey, setQuickKey] = useState<{ id: string | null; name: string; side: "home" | "away" } | null>(null);
+  // A second notification for the game already open switches to its tab.
+  useEffect(() => {
+    if (linkTab) setActiveTab(linkTab);
+  }, [linkTab, linkPlayerId]);
+  const [, navigate] = useLocation();
+
+  // The app's banner names the competition. Some games don't carry the name,
+  // so look it up from the competition itself.
+  useEffect(() => {
+    if (!isNativeApp || !leagueId || competitionName) return;
+    let off = false;
+    supabase
+      .from("competitions")
+      .select("name")
+      .eq("league_id", leagueId)
+      .limit(1)
+      .then(({ data }) => {
+        const name = (data?.[0] as { name?: string | null } | undefined)?.name;
+        if (!off && name) setCompetitionName(name);
+      });
+    return () => { off = true; };
+  }, [leagueId, competitionName]);
 
   useEffect(() => {
     if (!gameKey) return;
@@ -207,7 +257,8 @@ export function InlineGameDetail({
     if (!isRefresh) {
       setLoading(true);
       setScheduledGame(null);
-      setActiveTab("game");
+      setActiveTab(linkTab || (isNativeApp && lastAppTab.get(gameKey)) || "game");
+      setQuickKey(null);
       setEventsLoaded(false);
       setLiveEvents([]);
       setLiveClock(null);
@@ -225,7 +276,8 @@ export function InlineGameDetail({
 
     (async () => {
       try {
-        const [{ data: detail }, { data: scheduled }] = await Promise.all([
+        // Everything that needs only the game key goes out at once: one wait, not four.
+        const [{ data: detail }, { data: scheduled }, { data: forfeitRows }, boxResult] = await Promise.all([
           supabase
             .from("v_game_detail")
             .select("*")
@@ -238,6 +290,18 @@ export function InlineGameDetail({
             .eq("game_key", gameKey)
             .limit(1)
             .maybeSingle(),
+          // A forfeit has a final score but no box score (v_game_detail has no source_type)
+          supabase
+            .from("team_stats")
+            .select("game_key")
+            .eq("game_key", gameKey)
+            .eq("source_type", "forfeit")
+            .limit(1),
+          supabase
+            .from("v_box_score")
+            .select("*")
+            .eq("game_key", gameKey)
+            .order("points", { ascending: false }),
         ]);
 
         if (!detail) {
@@ -346,20 +410,9 @@ export function InlineGameDetail({
         if (homeName) setHomeTeamStats(makeTeamRow("home", homeName));
         if (awayName) setAwayTeamStats(makeTeamRow("away", awayName));
 
-        // A forfeit has a final score but no box score (v_game_detail has no source_type)
-        const { data: forfeitRows } = await supabase
-          .from("team_stats")
-          .select("game_key")
-          .eq("game_key", gameKey)
-          .eq("source_type", "forfeit")
-          .limit(1);
         setForfeit((forfeitRows?.length ?? 0) > 0);
 
-        let { data: boxRows, error: boxErr } = await supabase
-          .from("v_box_score")
-          .select("*")
-          .eq("game_key", gameKey)
-          .order("points", { ascending: false });
+        let { data: boxRows, error: boxErr } = boxResult;
 
         if (boxErr) {
           const { data: fallback } = await supabase
@@ -411,6 +464,11 @@ export function InlineGameDetail({
             sfoulspersonal: r.fouls ?? r.sfoulspersonal ?? 0,
             splusminuspoints: r.plus_minus ?? r.splusminuspoints ?? null,
             starter: r.starter ?? null,
+            first: r.firstname ?? null,
+            last: r.familyname ?? null,
+            position: r.playingposition || r.position || null,
+            oreb: r.off_rebounds ?? r.sreboundsoffensive ?? null,
+            dreb: r.def_rebounds ?? r.sreboundsdefensive ?? null,
           });
 
           const norm = (s: string | null | undefined) => (s || "").trim().toLowerCase();
@@ -536,7 +594,8 @@ export function InlineGameDetail({
   }, [gameKey, eventsLoaded]);
 
   useEffect(() => {
-    if ((activeTab === "game" || activeTab === "feed" || activeTab === "shots") && !eventsLoaded) {
+    // The app's Stats tab draws the shot chart, so there it loads straight away.
+    if ((isNativeApp || activeTab === "game" || activeTab === "feed" || activeTab === "shots") && !eventsLoaded) {
       fetchEventsAndShots();
     }
   }, [activeTab, eventsLoaded, fetchEventsAndShots]);
@@ -676,17 +735,34 @@ export function InlineGameDetail({
   });
 
   if (loading) {
+    if (isNativeApp) {
+      return (
+        <AppGameView
+          loading
+          gameKey={gameKey}
+          leagueId={null}
+          leagueSlug={leagueSlug}
+          homeTeam=""
+          awayTeam=""
+          homeScore={null}
+          awayScore={null}
+          state="upcoming"
+          colors={colors}
+          tabs={[]}
+          tab="game"
+          onTab={() => {}}
+        />
+      );
+    }
     return (
-      <div className="space-y-4" aria-busy="true">
-        <div className="ch-skel h-9 w-24" />
-        <div className="ch-skel h-[240px] md:h-[300px] !rounded-[14px]" />
-        <div className="ch-skel h-11" />
-        <div className="ch-skel h-48 !rounded-[14px]" />
-      </div>
+      <SwishLoader size="lg" label="Loading game" className="min-h-[60vh]" />
     );
   }
 
   if (!gameInfo && scheduledGame) {
+    if (isNativeApp) {
+      return <AppPreGame gameKey={gameKey} game={scheduledGame} leagueSlug={leagueSlug} competitionName={scheduledGame.competitionname} />;
+    }
     return (
       <div className="space-y-3">
         <button onClick={onBack} className="ch-btn ch-btn-ghost h-9 px-3 text-sm">
@@ -715,6 +791,11 @@ export function InlineGameDetail({
   const linked = <T extends PlayerStat>(p: T) => {
     const href = playerPath({ slug: p.slug, full_name: fullName(p), id: p.playerId });
     const key = p.slug || p.playerId;
+    // In the app a name opens the quick view over the game instead.
+    if (isNativeApp) {
+      const side = homePlayerStats.includes(p) ? "home" as const : "away" as const;
+      return { ...p, href, onSelect: () => setQuickKey({ id: p.playerId ?? null, name: fullName(p), side }) };
+    }
     return { ...p, href, onSelect: onSelectPlayer && key ? () => onSelectPlayer(key) : null };
   };
   const quarterOf = (row: TeamStatRow | null, q: 1 | 2 | 3 | 4) => (row ? row[`p${q}_score`] || 0 : 0);
@@ -747,6 +828,7 @@ export function InlineGameDetail({
       leagueId={leagueId ?? undefined}
       headerColor={color}
       formatMinutes={parseMinutes}
+      highlightPlayerId={linkPlayerId}
     />
   );
 
@@ -761,6 +843,222 @@ export function InlineGameDetail({
     ["feed", "Play by Play"],
   ];
 
+  if (isNativeApp) {
+    // Before tip-off the app shows the preview: same banner, with a countdown and its own tabs.
+    if (!isGamePlayed && leagueId) {
+      return (
+        <AppPreGame
+          gameKey={gameKey}
+          game={{ league_id: leagueId, matchtime: date, hometeam, awayteam, competitionname: competitionName }}
+          leagueSlug={leagueSlug}
+          competitionName={competitionName}
+        />
+      );
+    }
+    const all = [...homePlayerStats, ...awayPlayerStats];
+    const quickStat = quickKey
+      ? all.find((p) => (quickKey.id ? p.playerId === quickKey.id : false)) ?? all.find((p) => fullName(p) === quickKey.name) ?? null
+      : null;
+    const quickSide = quickStat ? (homePlayerStats.includes(quickStat) ? "home" : "away") : quickKey?.side ?? "home";
+    const quickPlayer: QuickViewPlayer | null = quickStat ? {
+      playerId: quickStat.playerId ?? null,
+      name: fullName(quickStat),
+      first: quickStat.first,
+      last: quickStat.last,
+      team: quickStat.team || (quickSide === "home" ? hometeam : awayteam),
+      side: quickSide,
+      shirt: quickStat.jersey_number,
+      position: quickStat.position,
+      line: {
+        played: playedInGame(quickStat),
+        min: parseMinutes(quickStat.sminutes),
+        pts: quickStat.spoints || 0,
+        reb: quickStat.sreboundstotal || 0,
+        oreb: quickStat.oreb ?? null,
+        dreb: quickStat.dreb ?? null,
+        ast: quickStat.sassists || 0,
+        stl: quickStat.ssteals || 0,
+        blk: quickStat.sblocks || 0,
+        tov: quickStat.sturnovers || 0,
+        pf: quickStat.sfoulspersonal || 0,
+        fgm: quickStat.sfieldgoalsmade || 0,
+        fga: quickStat.sfieldgoalsattempted || 0,
+        tpm: quickStat.sthreepointersmade || 0,
+        tpa: quickStat.sthreepointersattempted || 0,
+        ftm: quickStat.sfreethrowsmade || 0,
+        fta: quickStat.sfreethrowsattempted || 0,
+        pm: quickStat.splusminuspoints ?? null,
+      },
+    } : null;
+    const profileHref = quickStat && (quickStat.slug || quickStat.playerId)
+      ? playerPath({ slug: quickStat.slug, full_name: fullName(quickStat), id: quickStat.playerId })
+      : null;
+    // Let the sheet slide away before the page changes under it.
+    const openProfile = profileHref ? () => { setQuickKey(null); window.setTimeout(() => navigate(profileHref), 260); } : null;
+
+    const appTabs: AppGameTab[] = !isGamePlayed
+      ? [{
+          id: "game",
+          label: "Stats",
+          content: <p className="py-10 text-center text-sm text-[color:var(--ch-text-2)]">Live stats and play-by-play data will appear when the game starts.</p>,
+        }]
+      : [
+          ...(feedItems.length > 0 ? [{
+            id: "live",
+            label: "Feed",
+            content: (
+              <LiveFeedPanel
+                flow
+                items={feedItems}
+                players={feedPlayers}
+                shots={feedShots}
+                homeTeam={hometeam}
+                awayTeam={awayteam}
+                homeColor={colors.homeFill}
+                awayColor={colors.awayFill}
+                isLive={isLive}
+                leagueId={leagueId}
+                className="-mt-3"
+              />
+            ),
+          }] : []),
+          {
+            id: "game",
+            label: "Stats",
+            content: (
+              <div className="space-y-8">
+                {isLive && (
+                  <OnCourt
+                    homeTeam={hometeam}
+                    awayTeam={awayteam}
+                    homeColor={colors.homeFill}
+                    awayColor={colors.awayFill}
+                    homePlayers={homePlayerStats.map(toOnCourt)}
+                    awayPlayers={awayPlayerStats.map(toOnCourt)}
+                    events={liveEvents}
+                    players={feedPlayers}
+                  />
+                )}
+                <GameOverviewSections
+                  homeTeam={hometeam}
+                  awayTeam={awayteam}
+                  leagueId={leagueId}
+                  home={homeTeamStats}
+                  away={awayTeamStats}
+                  homePlayers={homePlayerStats.map((p) => ({ ...toLeader(p), ...pickLink(linked(p)) }))}
+                  awayPlayers={awayPlayerStats.map((p) => ({ ...toLeader(p), ...pickLink(linked(p)) }))}
+                  events={eventsLoading ? null : liveEvents}
+                  colors={colors}
+                  recap={recap}
+                  forfeit={forfeit}
+                  afterScores={forfeit ? null : (
+                    <BrandedCourt
+                      shots={shotData}
+                      loading={shotLoading}
+                      homeTeam={hometeam}
+                      awayTeam={awayteam}
+                      leagueId={leagueId}
+                      homeFill={colors.homeFill}
+                      awayFill={colors.awayFill}
+                    />
+                  )}
+                />
+              </div>
+            ),
+          },
+          {
+            id: "boxscore",
+            label: "Box Score",
+            content: (
+              <div className="space-y-6">
+                <BoxScoreTable players={homePlayerStats} teamName={hometeam} score={homeScore} color={colors.homeFill} totals={homeTeamStats} />
+                <BoxScoreTable players={awayPlayerStats} teamName={awayteam} score={awayScore} color={colors.awayFill} totals={awayTeamStats} />
+                {capturedWithScorersTable && <ScorersTableNote />}
+              </div>
+            ),
+          },
+          {
+            id: "feed",
+            label: "Plays",
+            content: (
+              <PlayByPlay
+                events={liveEvents}
+                homeTeam={hometeam}
+                awayTeam={awayteam}
+                homeColor={colors.homeFill}
+                awayColor={colors.awayFill}
+                isLive={isLive}
+                loading={eventsLoading}
+                emptyMessage="Play-by-play data coming soon."
+                describeEvent={(event, previousScoredEvent) =>
+                  generatePlayCaption(event as any, previousScoredEvent as any) || event.description || `${event.action_type} ${event.sub_type || ""}`.trim()
+                }
+              />
+            ),
+          },
+          {
+            id: "shots",
+            label: "Shots",
+            content: (
+              <TeamSplitShotChart
+                shots={shotData}
+                loading={shotLoading}
+                emptyMessage="No shot data available for this game yet."
+                homeTeam={hometeam}
+                awayTeam={awayteam}
+                showPlayerFilter
+                showQuarterFilter
+                showResultFilter
+              />
+            ),
+          },
+          ...(showOnOff ? [{
+            id: "onoff",
+            label: "On/Off",
+            content: (
+              <GameOnOff
+                homeTeam={hometeam}
+                awayTeam={awayteam}
+                leagueId={leagueId}
+                homePlayers={homePlayerStats.map((p) => ({ ...linked(p), name: fullName(p) }))}
+                awayPlayers={awayPlayerStats.map((p) => ({ ...linked(p), name: fullName(p) }))}
+                stints={stints}
+                colors={colors}
+              />
+            ),
+          }] : []),
+        ];
+    const appTab = appTabs.some((t) => t.id === activeTab) ? activeTab : "game";
+
+    return (
+      <AppGameView
+        gameKey={gameKey}
+        leagueId={leagueId}
+        leagueSlug={leagueSlug}
+        competitionName={competitionName}
+        homeTeam={hometeam}
+        awayTeam={awayteam}
+        homeScore={isGamePlayed ? homeScore : null}
+        awayScore={isGamePlayed ? awayScore : null}
+        state={isLive ? "live" : isFinalStatus || hasStats ? "final" : "upcoming"}
+        liveLabel={liveLabel}
+        date={date}
+        colors={colors}
+        tabs={appTabs}
+        tab={appTab}
+        onTab={(t) => { if (gameKey) lastAppTab.set(gameKey, t); setActiveTab(t); }}
+      >
+        <PlayerQuickView
+          player={quickPlayer}
+          game={{ homeTeam: hometeam, awayTeam: awayteam, homeScore, awayScore, isLive, date, leagueId }}
+          fills={{ home: colors.homeFill, away: colors.awayFill }}
+          onClose={() => setQuickKey(null)}
+          onOpenProfile={openProfile}
+        />
+      </AppGameView>
+    );
+  }
+
   return (
     <div className="space-y-0 animate-fade-in-up">
       {/* Back + Copy link bar */}
@@ -770,7 +1068,7 @@ export function InlineGameDetail({
           Back
         </button>
         <button onClick={handleCopyLink} className="ch-btn ch-btn-ghost h-9 px-3 text-xs" title="Copy shareable link">
-          {copied ? <Check className="h-3.5 w-3.5 text-[color:var(--ch-win)]" /> : <LinkIcon className="h-3.5 w-3.5" />}
+          <CopiedIcon active={copied} size={14} weight={3.3} className={copied ? "text-[color:var(--ch-win)]" : undefined} />
           {copied ? "Copied!" : "Copy link"}
         </button>
       </div>

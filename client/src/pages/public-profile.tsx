@@ -17,6 +17,9 @@ import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { TeamLogo } from "@/components/TeamLogo";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { followHref, useFollows, type Follow, type FollowKind } from "@/lib/follows";
+import { SwishLoader } from "@/components/ui/swish-loader";
+import { isNativeShell } from "@/lib/plus";
+import { fixtureWhen, usePrep } from "@/lib/prep";
 
 // /p/:slug — a claimed player's shareable profile. Data comes from
 // get_public_profile, which applies the age tiers server-side: under-18 and
@@ -65,9 +68,7 @@ export default function PublicProfilePage() {
 
       <main className="max-w-3xl mx-auto px-4 md:px-6 pt-6 md:pt-9 pb-16">
         {profile === undefined ? (
-          <div className="flex justify-center py-24">
-            <Loader2 className="h-7 w-7 animate-spin text-[color:var(--ch-muted)]" />
-          </div>
+          <SwishLoader size="lg" label="Loading profile" className="min-h-[50vh]" />
         ) : profile === null ? (
           <div className="ch-rise py-10 text-center">
             <UserRound className="mx-auto h-10 w-10 text-[color:var(--ch-muted)]" />
@@ -187,8 +188,40 @@ function ProfileCard({ profile, isOwner }: { profile: PublicProfile; isOwner: bo
         </section>
       )}
 
+      {isOwner && <NextGamePrep />}
       {isOwner && <ProfilePreferences />}
     </article>
+  );
+}
+
+/**
+ * Only the owner sees this: their team's next game, linking to the Swish+ Pro
+ * prep report (/prep) when they have Pro, or to /plus/pro-player when they
+ * don't. Before Swish+ launches the offer shows to admins only, and the app
+ * never shows the offer (App Store rules), only the report to someone who has it.
+ */
+function NextGamePrep() {
+  const { isAdmin } = useAuth();
+  const prep = usePrep({ lite: true });
+  const d = prep.data;
+  const live = import.meta.env.VITE_SWISH_PLUS_LIVE === "true";
+  if (!d?.claim || !d.fixture) return null;
+  if (!d.pro && (isNativeShell() || (!live && !isAdmin))) return null;
+  const f = d.fixture;
+  return (
+    <section className="ch-rise" style={{ animationDelay: "80ms" }} data-testid="profile-next-game">
+      <h2 className="ch-section-title">Your next game</h2>
+      <Link href={d.pro ? "/prep" : "/plus/pro-player"} className="ch-tile ch-hover mt-3 flex items-center gap-3 px-4 py-3">
+        <TeamLogo teamName={f.opponent} leagueId={f.leagueId} size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold text-[color:var(--ch-text)] truncate">{f.home ? "v" : "at"} {clubDisplayName(f.opponent)}</span>
+          <span className="block text-[13px] text-[color:var(--ch-text-2)]">
+            {fixtureWhen(f.matchtime)} · {d.pro ? "Read the prep report" : "Swish+ Pro: a report on them before the game"}
+          </span>
+        </span>
+        <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--ch-text-2)]" />
+      </Link>
+    </section>
   );
 }
 
@@ -270,7 +303,7 @@ function ProfilePreferences() {
             </div>
 
             {isLoading ? (
-              <Loader2 className="mt-4 h-5 w-5 animate-spin text-[color:var(--ch-muted)]" />
+              <SwishLoader size="sm" label="Loading follows" className="mt-4 min-h-[96px]" />
             ) : (
               <ul className="mt-4 -mx-4 px-4 flex gap-4 overflow-x-auto snap-x pb-1 [scrollbar-width:none]">
                 {items.map((f) => (

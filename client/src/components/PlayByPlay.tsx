@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flowTint, usePacedReveal } from "@/hooks/usePacedReveal";
 import { clockSeconds } from "@/lib/playPacing";
+import { SwishLoader } from "@/components/ui/swish-loader";
 import { LiveDot } from "@/components/ui/live-dot";
 
 export interface PlayByPlayEvent {
@@ -300,9 +301,7 @@ export default function PlayByPlay<T extends PlayByPlayEvent>({
       )}
 
       {loading ? (
-        <div className="space-y-2 py-4">
-          {[0, 1, 2, 3, 4].map((i) => <div key={i} className="ch-skel h-9" />)}
-        </div>
+        <SwishLoader label="Loading play-by-play" className="min-h-[240px]" />
       ) : chronological.length === 0 ? (
         <p className="py-10 text-center text-sm text-[color:var(--ch-text-2)]">{emptyMessage}</p>
       ) : latestFirst.length === 0 ? (

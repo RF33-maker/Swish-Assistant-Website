@@ -33,6 +33,7 @@ import {
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { FlatStat, StatBar } from "@/components/FlatStat";
 import { parseMinutesPlayed, playedInGame } from "@/lib/gamesPlayed";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface InlineTeamProfileProps {
   teamName: string;
@@ -562,9 +563,7 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-8 h-8 animate-spin" style={{ color: readableBrand.accent }} />
-      </div>
+      <SwishLoader size="lg" label="Loading team" className="min-h-[50vh]" />
     );
   }
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Plus, Search, X } from "lucide-react";
+import { Check, Search, X } from "lucide-react";
+import { FollowIcon } from "@/components/ui/animated-state-icons";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
 import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar";
@@ -9,61 +10,21 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { findFollow, followHref, useFollows, useToggleFollow, type Follow, type NewFollow } from "@/lib/follows";
-import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow, type LeagueOption } from "@/lib/leagueKeys";
+import { withoutSeason, type LeagueCompRow, type LeagueOption } from "@/lib/leagueKeys";
+import { useLeagueDirectory, type LeagueDirectory } from "@/lib/leagueDirectory";
 import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { foldName } from "@shared/playerNameKey";
 import { playerPath } from "@shared/seo";
 import { namesMatch } from "@/lib/fuzzyMatch";
 import { isInitialOnlyName } from "@/lib/profileMatches";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /preferences — pick the leagues, teams and players you follow. They lead
  * the app's Home and Feed (and, later, decide your notifications). Youth
  * competitions aren't offered.
  */
-
-const day = 24 * 60 * 60 * 1000;
-
-/** Public competitions, brands, and which competitions are playing now (60 days back, 30 ahead). */
-function useLeagueDirectory() {
-  return useQuery({
-    queryKey: ["league-directory"],
-    staleTime: 10 * 60 * 1000,
-    queryFn: async () => {
-      const [{ data: comps }, { data: brands }] = await Promise.all([
-        supabase.from("competitions").select(COMP_COLUMNS).eq("is_public", true),
-        supabase.from("leagues").select(BRAND_COLUMNS),
-      ]);
-      const games: Array<{ league_id: string }> = [];
-      for (let page = 0; page < 5; page++) {
-        const { data } = await supabase
-          .from("game_schedule")
-          .select("league_id")
-          .gte("matchtime", new Date(Date.now() - 60 * day).toISOString())
-          .lte("matchtime", new Date(Date.now() + 30 * day).toISOString())
-          .order("game_key")
-          .range(page * 1000, page * 1000 + 999);
-        games.push(...(data ?? []));
-        if (!data || data.length < 1000) break;
-      }
-      const gamesByComp = new Map<string, number>();
-      for (const g of games) gamesByComp.set(g.league_id, (gamesByComp.get(g.league_id) ?? 0) + 1);
-
-      const all = (comps ?? []) as LeagueCompRow[];
-      const lk = leagueKeys(all, (brands ?? []) as LeagueBrandRow[]);
-      const active = all.filter((c) => gamesByComp.has(c.league_id) && !isYouthCompetition(c));
-      // Busiest leagues first.
-      const weight = new Map<string, number>();
-      for (const c of active) {
-        const k = lk.keyOf(c);
-        if (k) weight.set(k, (weight.get(k) ?? 0) + (gamesByComp.get(c.league_id) ?? 0));
-      }
-      const options = lk.options(active).sort((a, b) => (weight.get(b.key) ?? 0) - (weight.get(a.key) ?? 0));
-      return { lk, active, options, compById: lk.compById };
-    },
-  });
-}
 
 // ── Bits ──────────────────────────────────────────────────────────────────
 
@@ -95,7 +56,7 @@ function FollowPill({ on, onClick, busy }: { on: boolean; onClick: () => void; b
           : "border-[color:var(--ch-border-strong)] text-[color:var(--ch-text)]"
       }`}
     >
-      {on ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+      <FollowIcon active={on} size={14} weight={3.6} />
       {on ? "Following" : "Follow"}
     </button>
   );
@@ -271,7 +232,7 @@ function TeamRow({ team, follows }: { team: TeamChoice; follows: Follow[] }) {
   );
 }
 
-function TeamPicker({ follows, directory }: { follows: Follow[]; directory: NonNullable<ReturnType<typeof useLeagueDirectory>["data"]> }) {
+function TeamPicker({ follows, directory }: { follows: Follow[]; directory: LeagueDirectory }) {
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
   const leagueKeysFollowed = follows.filter((f) => f.kind === "league").map((f) => f.key);
@@ -376,7 +337,7 @@ const pageKey = (p: { slug: string | null; full_name: string; id: string }) => {
   return path ? decodeURIComponent(path.replace(/^\/player\//, "")) : p.id;
 };
 
-function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: NonNullable<ReturnType<typeof useLeagueDirectory>["data"]> }) {
+function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: LeagueDirectory }) {
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
   const toggle = useToggleFollow();
@@ -494,7 +455,7 @@ function PlayerPicker({ follows, directory }: { follows: Follow[]; directory: No
 // ── Page ──────────────────────────────────────────────────────────────────
 
 export default function PreferencesPage() {
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isAdmin, isLoading: authLoading } = useAuth();
   const { data: follows = [] } = useFollows();
   const { data: directory, isLoading } = useLeagueDirectory();
   const counts = useMemo(
@@ -512,7 +473,7 @@ export default function PreferencesPage() {
       <main className="max-w-2xl mx-auto px-4 pt-5 pb-16">
         <h1 className="ch-display uppercase font-bold tracking-tight leading-[0.95] text-[2rem] text-[color:var(--ch-text)]">Your preferences</h1>
         <p className="mt-1 text-sm text-[color:var(--ch-text-2)]">
-          Pick the leagues, teams and players you follow.
+          What you follow comes first on Home and in your Feed.
         </p>
 
         {!authLoading && !user ? (
@@ -524,16 +485,21 @@ export default function PreferencesPage() {
             </div>
           </div>
         ) : isLoading || !directory ? (
-          <p className="py-10 text-center text-sm text-[color:var(--ch-muted)]">Loading…</p>
+          <SwishLoader size="lg" label="Loading leagues and teams" className="min-h-[40vh]" />
         ) : (
           <>
-            <Section title="Leagues" hint={counts.leagues ? `${counts.leagues} picked.` : "Tap the leagues you follow."}>
-              <LeaguePicker options={directory.options} follows={follows} />
+            <Section title="Leagues" hint={counts.leagues ? `${counts.leagues} picked. Their games and stories lead your Feed.` : "Tap the leagues you follow."}>
+              <LeaguePicker options={directory.options} follows={isAdmin ? follows.filter((f) => !directory.youthOptions.some((o) => o.key === f.key)) : follows} />
             </Section>
-            <Section title="Teams" hint={counts.teams ? `Following ${counts.teams}.` : "Teams from your leagues, or search for any team."}>
+            {isAdmin && directory.youthOptions.length > 0 && (
+              <Section title="Youth leagues" hint="Admins only. Hidden from everyone else's picker.">
+                <LeaguePicker options={directory.youthOptions} follows={follows.filter((f) => directory.youthOptions.some((o) => o.key === f.key))} />
+              </Section>
+            )}
+            <Section title="Teams" hint={counts.teams ? `Following ${counts.teams}. Their scores and next games sit at the top of Home.` : "Teams from your leagues, or search for any team."}>
               <TeamPicker follows={follows} directory={directory} />
             </Section>
-            <Section title="Players" hint={counts.players ? `Following ${counts.players}.` : "Search for players to follow."}>
+            <Section title="Players" hint={counts.players ? `Following ${counts.players}. Their big games come first in your Feed.` : "Search for players to follow."}>
               <PlayerPicker follows={follows} directory={directory} />
             </Section>
           </>
