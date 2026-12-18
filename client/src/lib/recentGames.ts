@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { identityKey, sideName } from "@shared/teamIdentity";
+import { identityKey, sideName, teamClubKey } from "@shared/teamIdentity";
 import { RECENT_WINDOW_DAYS, type RecentGame } from "@/lib/recentStandouts";
 
 /**
@@ -70,12 +70,13 @@ export async function fetchRecentGames(opts: {
 
   const out: RecentGame[] = [];
   for (const { side, team, rows } of found) {
-    const wanted = identityKey(sideName(team, gameGender));
+    // The club side, not just the club: a men's game never borrows the women's players.
+    const wanted = teamClubKey(sideName(team, gameGender));
     for (const r of rows) {
       if (!r.player_id || !r.team_name) continue;
       const comp = compById.get(r.league_id);
       if (!comp) continue;
-      if (identityKey(sideName(r.team_name, comp.gender)) !== wanted) continue;
+      if (teamClubKey(sideName(r.team_name, comp.gender)) !== wanted) continue;
       const name = r.full_name || `${r.firstname ?? ""} ${r.familyname ?? ""}`.trim();
       if (!name) continue;
       out.push({
