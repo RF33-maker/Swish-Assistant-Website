@@ -1136,6 +1136,8 @@ html.native-app [data-testid="ask-swish-launcher"] {
 @media (min-width: 640px) { .fan-layout, .tc-sizes { --fan-card-w: 15rem; --fan-card-h: 22.75rem; } }
 @media (min-width: 768px) { .fan-layout, .tc-sizes { --fan-card-w: 16rem; --fan-card-h: 24.25rem; } }
 @media (min-width: 1024px) { .fan-layout, .tc-sizes { --fan-card-w: 17rem; --fan-card-h: 25.75rem; } }
+/* An expanded trading card (cards/ExpandableTradingCard) has the screen to itself. */
+body[data-card-expanded] .ask-swish-launcher { opacity: 0; pointer-events: none; }
 .fan-layout:focus-visible { box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.5); border-radius: 16px; }
 .fan-card {
   position: absolute;
