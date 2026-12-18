@@ -18,6 +18,7 @@ import { isSameTeam } from "@shared/teamIdentity";
 import { leagueReel, readGames, teamDive, type ReelEvent, type ReelMeta, type ReelTopic, type TeamGame } from "@shared/reelGames";
 import { registerScoutAgentRoutes } from "./scoutAgentRoutes";
 import { registerAskSwishRoutes } from "./askSwishRoutes";
+import { registerTeamWidgetRoutes } from "./teamWidget";
 import { registerPlaybookRoutes } from "./playbookRoutes";
 import { registerFeedCommentRoutes } from "./feedComments";
 import { registerMediaSpotlightRoutes } from "./mediaSpotlight";
@@ -478,6 +479,7 @@ async function fetchLatestPodcast(): Promise<PodcastResponse> {
 export async function registerRoutes(app: Express): Promise<Server> {
   registerScoutAgentRoutes(app);
   registerAskSwishRoutes(app);
+  registerTeamWidgetRoutes(app);
   registerPlaybookRoutes(app);
   registerFeedCommentRoutes(app);
   registerMediaSpotlightRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser });
