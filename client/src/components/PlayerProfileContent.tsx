@@ -49,6 +49,7 @@ import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { selectProfileMatches } from "@/lib/profileMatches";
 import PreferredNameControl from "@/components/PreferredNameControl";
 import TradingCard, { type TradingCardPerformance } from "@/components/cards/TradingCard";
+import ExpandableTradingCard from "@/components/cards/ExpandableTradingCard";
 import { requestTiltPermission } from "@/components/cards/TiltCard";
 import { computeSwishScoreFor } from "@/lib/performanceCardUtils";
 import { computePastSeasonAccolades, computePlayerAccolades } from "@/lib/accolades";
@@ -2582,7 +2583,11 @@ export function PlayerProfileContent({ playerSlug, brandColorOverride, onBack, l
                 {pinnedGames.map(({ stat, label, heading }) => (
                   <div key={stat.id} className="snap-start shrink-0" style={{ width: "var(--fan-card-w)" }}>
                     <h3 className="ch-section-title mb-4">{heading}</h3>
-                    <TradingCard perf={toCardPerformance(stat)} shareTitle={`${label} performance`} />
+                    <ExpandableTradingCard
+                      perf={toCardPerformance(stat)}
+                      shareTitle={`${label} performance`}
+                      gameHref={stat.game_key ? gamePath(leagueSlugs.get(stat.league_id || ""), stat.game_key) : null}
+                    />
                   </div>
                 ))}
               </div>
