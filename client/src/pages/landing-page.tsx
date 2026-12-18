@@ -59,7 +59,7 @@ function HostedLeaguesBand() {
                 key={i}
                 className="flex-shrink-0 h-14 md:h-16 w-24 md:w-28 rounded-xl bg-white ring-1 ring-black/5 flex items-center justify-center p-2.5"
               >
-                <img src={img} alt={`League ${(i % HOSTED_LEAGUE_LOGOS.length) + 1}`} className="max-h-full max-w-full object-contain" />
+                <img src={img} alt={`League ${(i % HOSTED_LEAGUE_LOGOS.length) + 1}`} loading="lazy" className="max-h-full max-w-full object-contain" />
               </div>
             ))}
           </div>

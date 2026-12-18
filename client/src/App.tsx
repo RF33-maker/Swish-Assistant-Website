@@ -118,18 +118,28 @@ function usePrefetchPublicPages() {
     if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? "")) return;
 
     let timer: number | undefined;
+    let stopped = false;
     const prefetch = () => {
-      for (const page of [LeaguePage, PlayerStatsPage, TeamProfile, GamePage, ScoresPage, NewsIndexPage]) {
-        page.preload().catch(() => {});
-      }
+      // One at a time, so they never crowd out the images and scores on screen.
+      void (async () => {
+        for (const page of [ScoresPage, GamePage, LeaguePage, PlayerStatsPage, TeamProfile, NewsIndexPage]) {
+          if (stopped) return;
+          await page.preload().catch(() => {});
+        }
+      })();
     };
+    // "load" fires before the page has fetched its scores and photos, so give
+    // those a few seconds' head start.
     const whenIdle = () => {
-      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prefetch, { timeout: 5000 });
-      else timer = window.setTimeout(prefetch, 2000);
+      timer = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prefetch, { timeout: 5000 });
+        else prefetch();
+      }, 4000);
     };
     if (document.readyState === "complete") whenIdle();
     else window.addEventListener("load", whenIdle, { once: true });
     return () => {
+      stopped = true;
       window.removeEventListener("load", whenIdle);
       if (timer) window.clearTimeout(timer);
     };

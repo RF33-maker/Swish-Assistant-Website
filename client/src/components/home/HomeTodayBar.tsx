@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useState, type ReactNode } from "react";
 import { takeSkipEntrance } from "@/components/home/HomeModeToggle";
 import { Link } from "wouter";
@@ -125,7 +126,7 @@ export default function HomeTodayBar({ searchLeading, noSearch = false }: { sear
               >
                 <span className="ch-dribble-target h-6 w-6 rounded-full bg-white ring-1 ring-black/5 overflow-hidden flex items-center justify-center shrink-0">
                   {l.logoUrl
-                    ? <img src={l.logoUrl} alt="" className="h-full w-full object-contain" />
+                    ? <SizedImage src={l.logoUrl} px={24} alt="" className="h-full w-full object-contain" />
                     : <Trophy className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />}
                 </span>
                 {l.label}

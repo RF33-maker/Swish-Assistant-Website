@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useEffect, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -167,7 +168,7 @@ function CompetitionMark({ competition }: { competition?: TrendingCompetition })
   return (
     <span className="h-6 w-6 shrink-0 rounded-md bg-white ring-1 ring-black/5 flex items-center justify-center overflow-hidden">
       {competition.logo_url ? (
-        <img src={competition.logo_url} alt="" className="h-5 w-5 object-contain" />
+        <SizedImage src={competition.logo_url} px={20} alt="" className="h-5 w-5 object-contain" />
       ) : (
         <Trophy className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />
       )}
