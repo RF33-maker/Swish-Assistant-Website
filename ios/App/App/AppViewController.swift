@@ -31,6 +31,7 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(PhotosPlugin())
         bridge?.registerPluginInstance(DevicePlugin())
         bridge?.registerPluginInstance(LiveActivityPlugin())
+        bridge?.registerPluginInstance(TeamWidgetPlugin())
     }
 
     // The window doesn't exist yet in capacitorDidLoad, so it gets last run's

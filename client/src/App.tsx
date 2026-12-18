@@ -21,6 +21,7 @@ import { AdminRoute, ProtectedRoute, TeamRoute } from "./lib/protected-route";
 import { CookieBanner } from "@/components/CookieBanner";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
+import { TeamWidgetSync } from "@/lib/teamWidget";
 import { lazyWithReload } from "@/lib/lazyWithReload";
 
 // The homepage (and the 404, which shares its header and search) ship in the
@@ -53,6 +54,7 @@ const SwishScorePage = lazyWithReload(() => import("@/pages/SwishScorePage"));
 const WidgetPage = lazyWithReload(() => import("@/pages/widgets/WidgetPage"));
 const EmbedGuide = lazyWithReload(() => import("@/pages/embed-guide"));
 const GamePage = lazyWithReload(() => import("@/pages/GamePage"));
+const AppGameRedirect = lazyWithReload(() => import("@/pages/AppGameRedirect"));
 const ScoresPage = lazyWithReload(() => import("@/pages/ScoresPage"));
 const PlaybookSharePage = lazyWithReload(() => import("@/pages/PlaybookSharePage"));
 const ResetPassword = lazyWithReload(() => import("./pages/reset-password"));
@@ -192,7 +194,8 @@ function Router() {
       <Route path="/scout" component={PlayerScoutPage} />
       <Route path="/inbox" component={InboxPage} />
       <Route path="/inbox/:id" component={InboxItemPage} />
-      <Route path="/game/:gameKey" component={GamePage} />
+      {/* The app has one game view (inside the competition page); /game/<key> only finds it. */}
+      <Route path="/game/:gameKey" component={isNativeApp ? AppGameRedirect : GamePage} />
       <Route path="/scores" component={ScoresPage} />
       <Route path="/ask" component={AskSwishPage} />
       <Route path="/stats" component={StatsPage} />
@@ -285,6 +288,8 @@ function App() {
                   {/* The app needs an account; the first sign-in gets a short tour of Home. */}
                   {isNativeApp && <AppAuthGate />}
                   {isNativeApp && <AppTour />}
+                  {/* The home-screen Team widget offers the teams you follow. */}
+                  {isNativeApp && <TeamWidgetSync />}
                   {intro && <AppIntro />}
                   <ConditionalAnalytics />
                   {/* The app sets essential storage only, so it has nothing to ask. */}

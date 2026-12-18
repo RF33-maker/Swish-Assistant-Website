@@ -24,6 +24,10 @@
 		C1A0E0020000000000000005 /* GameActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0020000000000000004 /* GameActivityWidget.swift */; };
 		C1A0E0020000000000000008 /* GameActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C1A0E0020000000000000007 /* GameActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C1A0E002000000000000000A /* LiveActivityPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0020000000000000009 /* LiveActivityPlugin.swift */; };
+		C1A0E0030000000000000002 /* TeamWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0030000000000000001 /* TeamWidgetPlugin.swift */; };
+		C1A0E0030000000000000004 /* TeamWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0030000000000000003 /* TeamWidget.swift */; };
+		C1A0E0030000000000000006 /* TeamWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0030000000000000005 /* TeamWidgetViews.swift */; };
+		C1A0E0040000000000000002 /* WidgetAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C1A0E0040000000000000001 /* WidgetAssets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +83,10 @@
 		C1A0E0020000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		C1A0E0020000000000000007 /* GameActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GameActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C1A0E0020000000000000009 /* LiveActivityPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityPlugin.swift; sourceTree = "<group>"; };
+		C1A0E0030000000000000001 /* TeamWidgetPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamWidgetPlugin.swift; sourceTree = "<group>"; };
+		C1A0E0030000000000000003 /* TeamWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamWidget.swift; sourceTree = "<group>"; };
+		C1A0E0030000000000000005 /* TeamWidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamWidgetViews.swift; sourceTree = "<group>"; };
+		C1A0E0040000000000000001 /* WidgetAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = WidgetAssets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -137,6 +145,7 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9582B6912FF000010072D4E8 /* AppViewController.swift */,
 				C1A0E0020000000000000009 /* LiveActivityPlugin.swift */,
+				C1A0E0030000000000000001 /* TeamWidgetPlugin.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
@@ -160,7 +169,10 @@
 			isa = PBXGroup;
 			children = (
 				C1A0E0020000000000000004 /* GameActivityWidget.swift */,
+				C1A0E0030000000000000003 /* TeamWidget.swift */,
+				C1A0E0030000000000000005 /* TeamWidgetViews.swift */,
 				C1A0E0020000000000000006 /* Info.plist */,
+				C1A0E0040000000000000001 /* WidgetAssets.xcassets */,
 			);
 			path = GameActivity;
 			sourceTree = "<group>";
@@ -307,6 +319,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C1A0E0040000000000000002 /* WidgetAssets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -344,6 +357,7 @@
 				9582B6902FF000010072D4E8 /* AppViewController.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				C1A0E002000000000000000A /* LiveActivityPlugin.swift in Sources */,
+				C1A0E0030000000000000002 /* TeamWidgetPlugin.swift in Sources */,
 				C1A0E0020000000000000002 /* GameActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -361,6 +375,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				C1A0E0020000000000000005 /* GameActivityWidget.swift in Sources */,
+				C1A0E0030000000000000004 /* TeamWidget.swift in Sources */,
+				C1A0E0030000000000000006 /* TeamWidgetViews.swift in Sources */,
 				C1A0E0020000000000000003 /* GameActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
