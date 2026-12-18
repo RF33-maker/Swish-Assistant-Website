@@ -28,6 +28,7 @@ import { gameRecap } from "@shared/recaps";
 import { playerPath, teamPath } from "@shared/seo";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface GameSchedule {
   game_key: string;
@@ -78,7 +79,6 @@ interface TeamStat {
   source_type?: string | null;
   name: string;
   side: string;
-  source_type?: string | null;
   score: number;
   tot_spoints: number;
   tot_sreboundstotal: number;
@@ -96,6 +96,11 @@ interface TeamStat {
   p2_score: number | null;
   p3_score: number | null;
   p4_score: number | null;
+  tot_spointsinthepaint?: number | null;
+  tot_spointssecondchance?: number | null;
+  tot_spointsfastbreak?: number | null;
+  tot_spointsfromturnovers?: number | null;
+  tot_sbenchpoints?: number | null;
 }
 
 interface GameResult {
@@ -941,12 +946,7 @@ export default function GamePage() {
     return (
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
         <SiteHeader />
-        <div className="max-w-6xl mx-auto px-4 py-6 space-y-4" aria-busy="true">
-          <div className="ch-skel h-9 w-28" />
-          <div className="ch-skel h-[240px] md:h-[300px] !rounded-[14px]" />
-          <div className="ch-skel h-11" />
-          <div className="ch-skel h-64 !rounded-[14px]" />
-        </div>
+        <SwishLoader size="lg" label="Loading game" className="min-h-[70vh]" />
       </div>
     );
   }
@@ -1381,10 +1381,7 @@ export default function GamePage() {
 
                 <TabsContent value="boxscore" className="mt-0 space-y-10">
                   {statsLoading ? (
-                    <div className="space-y-4">
-                      <div className="ch-skel h-48 !rounded-[14px]" />
-                      <div className="ch-skel h-48 !rounded-[14px]" />
-                    </div>
+                    <SwishLoader label="Loading box score" className="min-h-[280px]" />
                   ) : (
                     <>
                       <BoxScoreTable

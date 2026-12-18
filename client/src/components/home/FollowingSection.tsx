@@ -16,6 +16,7 @@ import { TeamLogo } from "@/components/TeamLogo";
 import SectionHeader from "@/components/home/SectionHeader";
 import FollowingStories from "@/components/home/FollowingStories";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's Home starts with the people who opened it: a row of faces, your
@@ -277,7 +278,7 @@ export default function FollowingSection() {
     // A solid background, so the rail slides over the scroll story's hanging
     // hoop (drawn behind the page) the way cards do, rather than showing it
     // through; the soft edge above lets it fade in behind.
-    <section className="relative bg-[color:var(--ch-bg)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:h-10 before:bg-gradient-to-b before:from-transparent before:to-[color:var(--ch-bg)] max-w-7xl mx-auto w-full px-5 md:px-8 pt-6 pb-2" aria-labelledby="following-heading">
+    <section className="home-following relative bg-[color:var(--ch-bg)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:h-10 before:bg-gradient-to-b before:from-transparent before:to-[color:var(--ch-bg)] max-w-7xl mx-auto w-full px-5 md:px-8 pt-6 pb-2" aria-labelledby="following-heading">
       <SectionHeader
         id="following-heading"
         title="Following"
@@ -296,6 +297,7 @@ export default function FollowingSection() {
         </div>
       ) : (
         <>
+          {isLoading && items.length === 0 && <SwishLoader size="sm" label="Loading who you follow" className="h-[104px] py-0" />}
           {items.length > 0 && (
             <div className="-mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x scroll-px-5">
               <div className="flex gap-2 w-max pb-1">

@@ -6,7 +6,7 @@ import AppProfileView, { AppPickerChip, AppPickerSheet, AppProfileFrame } from "
 import { clubDisplayName } from "@shared/teamIdentity";
 import { tidyTeamNames } from "@/lib/feed";
 import { supabase, getSupabaseForLeague, getDataLeagueId } from "@/lib/supabase";
-import { fetchLeagueChildren, stopLabel } from "@/lib/leagueChildren";
+import { fetchLeagueChildren, stopLabel, childGroupLabeller, childrenSplitByGender } from "@/lib/leagueChildren";
 import { normalizeInstagramHandle } from "@/lib/instagram";
 import { fetchLeagueData } from "@/lib/leagueData";
 import type { League } from "@shared/schema";
@@ -34,14 +34,6 @@ import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar";
 import { Link } from "wouter";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { EditableDescription } from "@/components/EditableDescription";
-import { 
-  LoadingSkeleton, 
-  PlayerRowSkeleton, 
-  StandingsRowSkeleton, 
-  LeaderCardSkeleton,
-  ProfileSkeleton,
-  CompactLoadingSkeleton
-} from "@/components/skeletons/LoadingSkeleton";
 import { PlayerComparison } from "@/components/PlayerComparison";
 import { TeamComparison } from "@/components/TeamComparison";
 import { TeamSpellsComparison } from "@/components/TeamSpellsComparison";
@@ -71,6 +63,7 @@ import { EXCLUDE_LIVE_GAMES, isGameInProgress } from "@/lib/gameResults";
 import { fetchLeaguePlayerStats } from "@/lib/leaguePlayerStats";
 import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 type CanonicalPlayerName = {
   name: string;
@@ -744,6 +737,8 @@ export default function LeaguePage() {
   const [isLoadingSchedule, setIsLoadingSchedule] = useState(false);
   const [teamStatsData, setTeamStatsData] = useState<any[]>([]);
   const [isLoadingTeamStats, setIsLoadingTeamStats] = useState(false);
+  // Tells "not asked for yet" from "asked, and there are none".
+  const [teamStatsLoaded, setTeamStatsLoaded] = useState(false);
   const [teamStatsCategory, setTeamStatsCategory] = useState<'Traditional' | 'Advanced' | 'Four Factors' | 'Scoring' | 'Misc'>('Traditional'); // Category dropdown
   const [teamStatsMode, setTeamStatsMode] = useState<'Per Game' | 'Totals' | 'Per 100 Possessions'>('Per Game'); // Mode dropdown
   const [leagueLeadersView, setLeagueLeadersView] = useState<'averages' | 'totals'>('averages'); // Toggle for league leaders
@@ -771,7 +766,7 @@ export default function LeaguePage() {
   const [statsSortDirection, setStatsSortDirection] = useState<'asc' | 'desc'>('desc'); // Sort direction
   const [teamStatsSortColumn, setTeamStatsSortColumn] = useState<string>('PTS'); // Column to sort by in Team Statistics
   const [teamStatsSortDirection, setTeamStatsSortDirection] = useState<'asc' | 'desc'>('desc'); // Sort direction for team stats
-  const [childCompetitions, setChildCompetitions] = useState<Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> & { age_group?: string | null; stop?: number | null; stop_name?: string | null; gender?: string | null }[]>([]);
+  const [childCompetitions, setChildCompetitions] = useState<(Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> & { age_group?: string | null; stop?: number | null; stop_name?: string | null; gender?: string | null })[]>([]);
   const [parentLeague, setParentLeague] = useState<Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> | null>(null); // Parent league for breadcrumb
   const [isDividerVisible, setIsDividerVisible] = useState(false); // Track if orange divider is in view
   const dividerRef = useRef<HTMLDivElement>(null); // Ref for the orange divider
@@ -930,12 +925,12 @@ export default function LeaguePage() {
   // Preferred sort order for gender labels so Men's always precedes Women's
   const GENDER_ORDER = ["Men's", "Women's", "Men", "Women", "Male", "Female", "Mixed"];
 
-  // Derive the display label for a child competition:
-  // 1. Use gender column if set, 2. fall back to age_group, 3. strip parent name from competition name
-  const getChildLabel = (c: typeof childCompetitions[0]) =>
-    (c as any).gender ||
-    c.age_group ||
-    (league?.name ? c.name.replace(league.name, '').trim() || c.name : c.name);
+  // Display label for a child competition: gender when the children differ by
+  // gender, otherwise the age group (see childGroupLabeller).
+  const getChildLabel = useMemo(
+    () => childGroupLabeller(childCompetitions, league?.name),
+    [childCompetitions, league?.name],
+  );
 
   const childLeagueMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -957,7 +952,7 @@ export default function LeaguePage() {
 
   // True when every child competition has a gender value set
   const isGenderLeague = useMemo(
-    () => childCompetitions.length > 0 && childCompetitions.every(c => !!(c as any).gender),
+    () => childrenSplitByGender(childCompetitions),
     [childCompetitions],
   );
 
@@ -1927,6 +1922,7 @@ export default function LeaguePage() {
       } catch (error) {
         console.error("Error processing team stats:", error);
       } finally {
+        setTeamStatsLoaded(true);
         setIsLoadingTeamStats(false);
       }
     };
@@ -2093,9 +2089,9 @@ export default function LeaguePage() {
 
           const childNameMap = new Map<string, string>();
           if (isParent) {
+            const labelFor = childGroupLabeller(fetchedChildCompetitions, data.name);
             fetchedChildCompetitions.forEach((c: any) => {
-              const label = c.gender || c.age_group || (data.name ? c.name.replace(data.name, '').trim() || c.name : c.name);
-              childNameMap.set(c.league_id, label);
+              childNameMap.set(c.league_id, labelFor(c));
             });
           }
 
@@ -3929,14 +3925,7 @@ export default function LeaguePage() {
       return (
         <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
           <SiteHeader />
-          <div className="max-w-7xl mx-auto px-4 md:px-6 pt-6 space-y-4" aria-busy="true" aria-label="Loading league">
-            <div className="ch-skel h-60 sm:h-72 md:h-[21rem] rounded-[14px]" />
-            <div className="ch-skel h-12" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="ch-skel h-80 md:col-span-2" />
-              <div className="ch-skel h-80" />
-            </div>
-          </div>
+          <SwishLoader size="lg" label="Loading league" className="min-h-[70vh]" />
         </div>
       );
     }
@@ -4583,10 +4572,7 @@ export default function LeaguePage() {
                 {isParentLeague && (
                   <>
                     {isLoadingStandings ? (
-                      <div className="text-center py-8">
-                        <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                        <p className="text-gray-600 dark:text-gray-400 mt-4">Loading standings...</p>
-                      </div>
+                      <SwishLoader label="Loading standings" className="min-h-[240px]" />
                     ) : (() => {
                       const renderParentStandingsTable = (rows: any[]) => (
                         <div className="mb-4">
@@ -4640,10 +4626,7 @@ export default function LeaguePage() {
 
                   if (isLoadingStandings) {
                     return (
-                      <div className="text-center py-8">
-                        <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                        <p className="text-gray-600 dark:text-gray-400 mt-4">Loading standings...</p>
-                      </div>
+                      <SwishLoader label="Loading standings" className="min-h-[240px]" />
                     );
                   }
 
@@ -4826,45 +4809,7 @@ export default function LeaguePage() {
                 </div>
                 
                 {isLoadingStats ? (
-                  <div className="overflow-x-auto">
-                    <table className="ch-table ch-table-flat w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-[color:var(--ch-border-strong)]">
-                          <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200 sticky left-0 bg-[color:var(--ch-bg)]">Player</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">GP</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">MIN</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FG%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FT%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">ORB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">DRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">AST</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">STL</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">BLK</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TO</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PF</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">+/-</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PTS</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">EFF</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Array.from({ length: 10 }).map((_, index) => (
-                          <PlayerRowSkeleton key={`skeleton-${index}`} />
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <SwishLoader label="Loading player stats" className="min-h-[320px]" />
                 ) : filteredPlayerAverages.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="ch-table ch-table-flat w-full text-xs md:text-sm">
@@ -5151,58 +5096,7 @@ export default function LeaguePage() {
                 </div>
 
                 {isLoadingTeamStats ? (
-                  <div className="overflow-x-auto">
-                    <table className="ch-table ch-table-flat w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-[color:var(--ch-border-strong)]">
-                          <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200 sticky left-0 bg-[color:var(--ch-bg)]">Team</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">GP</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FG%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FT%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">ORB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">DRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">AST</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">STL</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">BLK</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TO</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PF</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">+/-</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PTS</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PITP</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FB PTS</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2ND CH</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Array.from({ length: 8 }).map((_, index) => (
-                          <tr key={`skeleton-${index}`} className="border-b border-[color:var(--ch-border)]">
-                            <td className="py-3 px-2">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-gray-200 dark:bg-neutral-700 rounded-full animate-pulse"></div>
-                                <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-24 animate-pulse"></div>
-                              </div>
-                            </td>
-                            {Array.from({ length: 26 }).map((_, colIndex) => (
-                              <td key={`skeleton-col-${colIndex}`} className="py-3 px-2">
-                                <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-12 mx-auto animate-pulse"></div>
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <SwishLoader label="Loading team stats" className="min-h-[320px]" />
                 ) : sortedTeamStats.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="ch-table ch-table-flat w-full text-xs md:text-sm">
@@ -5449,32 +5343,16 @@ export default function LeaguePage() {
                 })()}
 
                 {isLoadingSchedule ? (
-                  <div className="space-y-3">
-                    {[...Array(5)].map((_, i) => (
-                      <div key={i} className="animate-pulse">
-                        <div className="flex items-center justify-between py-3">
-                          <div className="flex items-center gap-2 flex-1">
-                            <div className="w-6 h-6 bg-gray-200 dark:bg-neutral-700 rounded-full"></div>
-                            <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-24"></div>
-                          </div>
-                          <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-8 mx-2"></div>
-                          <div className="flex items-center gap-2 flex-1 justify-end">
-                            <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-24"></div>
-                            <div className="w-6 h-6 bg-gray-200 dark:bg-neutral-700 rounded-full"></div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <SwishLoader label="Loading schedule" className="min-h-[280px]" />
                 ) : schedule.length > 0 ? (
                   <>
                     {(() => {
                       const now = new Date();
                       const filtered = schedule.filter(game => {
                         if (filterAgeGroup !== 'all') {
-                          if (isParentLeague ? !selectedAgeGroupLeagueIds.includes(game.league_id) : game.age_group !== filterAgeGroup) return false;
+                          if (isParentLeague ? !selectedAgeGroupLeagueIds.includes(game.league_id ?? "") : game.age_group !== filterAgeGroup) return false;
                         }
-                        if (isParentLeague && selectedStop !== 'all' && !selectedAgeGroupLeagueIds.includes(game.league_id)) return false;
+                        if (isParentLeague && selectedStop !== 'all' && !selectedAgeGroupLeagueIds.includes(game.league_id ?? "")) return false;
                         if (filterRound !== 'all' && game.round !== filterRound) return false;
                         return true;
                       });
@@ -6096,11 +5974,7 @@ export default function LeaguePage() {
                     if (leadersSubject === 'player') {
                       if ((isLoadingLeaders || isLoadingStats)) {
                         return (
-                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-                            {Array.from({ length: 9 }).map((_, i) => (
-                              <LeaderCardSkeleton key={`inline-leader-skeleton-${i}`} />
-                            ))}
-                          </div>
+                          <SwishLoader label="Loading player leaders" className="min-h-[280px]" />
                         );
                       }
                       if (filteredByAgeGroupRound.length === 0) {
@@ -6308,11 +6182,7 @@ export default function LeaguePage() {
                     // ---------- TEAM LEADERS ----------
                     if (isLoadingTeamStats) {
                       return (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-                          {Array.from({ length: 9 }).map((_, i) => (
-                            <LeaderCardSkeleton key={`inline-team-leader-skeleton-${i}`} />
-                          ))}
-                        </div>
+                        <SwishLoader label="Loading team leaders" className="min-h-[280px]" />
                       );
                     }
 
@@ -6543,11 +6413,7 @@ export default function LeaguePage() {
                     });
 
                     const gridContent = isLoading ? (
-                      <div className="flex flex-col gap-6">
-                        {Array.from({ length: 3 }).map((_, i) => (
-                          <LeaderCardSkeleton key={`leader-skeleton-${i}`} />
-                        ))}
-                      </div>
+                      <SwishLoader label="Loading leaders" className="min-h-[280px]" />
                     ) : (
                       <div className="flex flex-col gap-6">
                         {quickCategories.map(({ title, list, avgLabel, totalLabel }) => {
@@ -6645,11 +6511,11 @@ export default function LeaguePage() {
                       ? teamStatsData.filter((t: any) => selectedAgeGroupLeagueIds.includes(t.league_id))
                       : teamStatsData;
                     return isLoadingTeamStats || filteredTeamStats.length === 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-                      {Array.from({ length: 3 }).map((_, i) => (
-                        <LeaderCardSkeleton key={`team-leader-skeleton-${i}`} />
-                      ))}
-                    </div>
+                    isLoadingTeamStats || !teamStatsLoaded ? (
+                      <SwishLoader label="Loading team leaders" className="min-h-[220px]" />
+                    ) : (
+                      <p className="py-6 text-sm text-[color:var(--ch-text-2)]">No team stats yet.</p>
+                    )
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-6">
                       {/* Top Scoring Teams */}
@@ -6760,26 +6626,7 @@ export default function LeaguePage() {
             <div>
               <h2 className="ch-section-title mb-4">League Standings</h2>
               {isLoadingStandings ? (
-                <div className="overflow-x-auto">
-                  <table className="ch-table ch-table-flat w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-[color:var(--ch-border-strong)]">
-                        <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">#</th>
-                        <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">Team</th>
-                        <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">Record</th>
-                        <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PCT</th>
-                        <th className="text-right py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PPG</th>
-                        <th className="text-right py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">OPPG</th>
-                        <th className="text-right py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">Diff</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Array.from({ length: 6 }).map((_, index) => (
-                        <StandingsRowSkeleton key={`standings-skeleton-${index}`} />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <SwishLoader label="Loading standings" className="min-h-[240px]" />
               ) : (() => {
                 const overviewStandings = (isParentLeague && filterAgeGroup !== 'all'
                   ? standings.filter((s: any) => s.ageGroup === filterAgeGroup)

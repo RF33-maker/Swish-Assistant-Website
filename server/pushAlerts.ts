@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { supabaseAdmin } from "./supabaseServiceClient";
+import { runLiveActivities } from "./liveActivities";
 import { apnsConfigured, sendPushes, type ApnsEnvironment } from "./apns";
 import {
   detectGameAlerts,
@@ -19,6 +20,17 @@ import {
   NOTIFICATION_ALERTS,
 } from "@shared/notificationAlerts";
 import { clubSlug } from "@shared/teamIdentity";
+import { isYouthCompetition } from "@shared/youth";
+import {
+  addDays,
+  isReminderTime,
+  planPickemReminders,
+  PICKEM_REMINDER_KEY,
+  tipOffInstant,
+  ukWeekStart,
+  type ReminderGame,
+  type ReminderPerson,
+} from "@shared/pickemReminder";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type LeagueCompRow } from "../client/src/lib/leagueKeys";
 
 /**
@@ -39,6 +51,9 @@ import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type Leag
  * 5. Delivery: server/apns.ts. Tokens Apple calls dead are deleted.
  *
  * The tables are in supabase/migrations/20261209_push_tokens.sql.
+ *
+ * The Monday Pick'em reminder is a separate runner (runPickemReminder, below)
+ * on its own cron. It shares the people, delivery and log.
  */
 
 const FRESH_MINUTES = 20;
@@ -69,6 +84,11 @@ export interface GameMoments {
   teamSlugs: { 1: Set<string>; 2: Set<string> };
   playerIds: Set<string>;
   alerts: DetectedAlert[];
+  /** Pictures for the alerts, as public URLs (null when there is none). */
+  images: {
+    teams: { 1: string | null; 2: string | null };
+    league: string | null;
+  };
 }
 
 export interface RunOptions {
@@ -85,7 +105,7 @@ export interface RunSummary {
   games: number;
   moments: number;
   people: number;
-  planned: Array<{ userId: string; eventKey: string; title: string; body: string; url: string; phones: number }>;
+  planned: Array<{ userId: string; eventKey: string; title: string; body: string; url: string; imageUrl?: string; phones: number }>;
   sent: number;
   failed: number;
   removedTokens: number;
@@ -94,6 +114,34 @@ export interface RunSummary {
 
 /** live_events.created_at has no zone; the worker writes UTC. */
 const asUtc = (t: string | null) => (t ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t.replace(" ", "T")}Z`) : null);
+
+const SITE_URL = (process.env.SITE_URL || "https://swishassistant.com").replace(/\/$/, "");
+
+/** A stored path or a full URL → a public URL. */
+const publicUrl = (bucket: string, path: string | null | undefined): string | null => {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path)) return path;
+  // A few logos are files on the website itself, e.g. "/logos/REBA-SL.png".
+  if (path.startsWith("/")) return `${SITE_URL}${path}`;
+  return supabaseAdmin.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+};
+
+/**
+ * A picture small enough for an alert. The phone's notification extension gets
+ * very little memory: a club logo stored at 8334 × 8334 kills it, and the alert
+ * then shows no picture at all. Stored logos are resized by the file store;
+ * pictures hosted elsewhere pass through.
+ */
+export function alertPicture(url: string | null): string | null {
+  if (!url) return null;
+  const stored = "/storage/v1/object/public/";
+  if (!url.includes(stored)) return url;
+  const small = new URL(url.replace(stored, "/storage/v1/render/image/public/"));
+  small.searchParams.set("width", "300");
+  small.searchParams.set("height", "300");
+  small.searchParams.set("resize", "contain");
+  return small.toString();
+}
 
 const personName = (r: any) =>
   String(r.full_name || [r.firstname, r.familyname].filter(Boolean).join(" ") || "").trim() || "A player";
@@ -168,7 +216,7 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
   const out: GameMoments[] = [];
   for (const s of schedule) {
     const [teams, players, events] = await Promise.all([
-      supabaseAdmin.from("team_stats").select("side, name, team_id, score").eq("game_key", s.game_key),
+      supabaseAdmin.from("team_stats").select("side, name, code, team_id, score").eq("game_key", s.game_key),
       supabaseAdmin
         .from("player_stats")
         .select("player_id, full_name, firstname, familyname, side, shirtnumber, spoints, sreboundstotal, sassists, ssteals, sblocks, sturnovers, sthreepointersmade, sfieldgoalsmade, sfieldgoalsattempted, sfreethrowsattempted")
@@ -187,8 +235,9 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
       gameKey: s.game_key,
       status: s.status ?? "",
       finalDetectedAt: s.final_detected_at,
-      home: { name: home?.name || s.hometeam || "Home", teamId: home?.team_id ?? s.home_team_id, score: home?.score ?? null },
-      away: { name: away?.name || s.awayteam || "Away", teamId: away?.team_id ?? s.away_team_id, score: away?.score ?? null },
+      home: { name: home?.name || s.hometeam || "Home", teamId: home?.team_id ?? s.home_team_id, score: home?.score ?? null, code: home?.code ?? null },
+      away: { name: away?.name || s.awayteam || "Away", teamId: away?.team_id ?? s.away_team_id, score: away?.score ?? null, code: away?.code ?? null },
+      competition: ((comps ?? []) as any[]).find((c) => c.league_id === s.league_id)?.name ?? null,
     };
     const lines: AlertPlayerLine[] = (players.data ?? [])
       .filter((p: any) => p.player_id)
@@ -231,6 +280,32 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
     const alerts = detectGameAlerts(game, rows, lines, standings).filter(fresh);
 
     const comp = (comps ?? []).find((c: any) => c.league_id === s.league_id) as LeagueCompRow | undefined;
+
+    // Pictures, only for games with something to say: team logos as stored
+    // (never recoloured), and the league's logo for a team without one.
+    const images: GameMoments["images"] = { teams: { 1: null, 2: null }, league: null };
+    if (alerts.length) {
+      const teamIds = Array.from(new Set([game.home.teamId, s.home_team_id, game.away.teamId, s.away_team_id].filter(Boolean))) as string[];
+      const logoRows = teamIds.length
+        ? await supabaseAdmin.from("teams").select("team_id, logo_url").in("team_id", teamIds)
+        : { data: [] as any[] };
+      const logoOf = (...ids: Array<string | null>) =>
+        publicUrl("team-logos", (logoRows.data ?? []).find((r: any) => ids.includes(r.team_id) && r.logo_url)?.logo_url);
+      images.teams[1] = logoOf(game.home.teamId, s.home_team_id);
+      images.teams[2] = logoOf(game.away.teamId, s.away_team_id);
+      // Each season has its own team rows and a new one often has no logo yet:
+      // use the club's logo from another of its rows, as the app does.
+      for (const n of [1, 2] as const) {
+        if (images.teams[n]) continue;
+        const names = Array.from(new Set([n === 1 ? game.home.name : game.away.name, n === 1 ? s.hometeam : s.awayteam].filter(Boolean))) as string[];
+        if (!names.length) continue;
+        const { data: same } = await supabaseAdmin.from("teams").select("logo_url").in("name", names).not("logo_url", "is", null).limit(1);
+        images.teams[n] = publicUrl("team-logos", same?.[0]?.logo_url);
+      }
+      const brand = comp?.competition_id ? (brands ?? []).find((b: any) => b.id === comp.competition_id) : undefined;
+      images.league = publicUrl("league-banners", (comp as any)?.logo_url || (brand as any)?.logo_url || null);
+    }
+
     out.push({
       game,
       competitionSlug: comp?.slug ?? null,
@@ -241,6 +316,7 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
       },
       playerIds: new Set(lines.map((l) => l.playerId)),
       alerts,
+      images,
     });
   }
   return out;
@@ -255,6 +331,8 @@ export interface Person {
   leagueKeys: Set<string>;
   teamKeys: Set<string>;
   playerIds: Set<string>;
+  /** League follow keys (user_follows kind 'league'), for the Pick'em reminder. */
+  leagueFollows: Set<string>;
   hasPlus: boolean;
 }
 
@@ -290,12 +368,14 @@ async function plusHolders(userIds: string[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (!userIds.length) return out;
   const live = process.env.VITE_SWISH_PLUS_LIVE === "true";
-  if (live) {
-    const rows = await inBatches<any>(userIds, (b) =>
-      supabaseAdmin.from("user_entitlements").select("user_id, expires_at").eq("entitlement", "plus").in("user_id", b),
-    );
-    const now = Date.now();
-    for (const r of rows) if (!r.expires_at || new Date(r.expires_at).getTime() > now) out.add(r.user_id);
+  // After launch any live Swish+ row counts; before it, only grants made by hand (testers).
+  const rows = await inBatches<any>(userIds, (b) =>
+    supabaseAdmin.from("user_entitlements").select("user_id, expires_at, source").eq("entitlement", "plus").in("user_id", b),
+  );
+  const now = Date.now();
+  for (const r of rows) {
+    if (!live && r.source !== "manual") continue;
+    if (!r.expires_at || new Date(r.expires_at).getTime() > now) out.add(r.user_id);
   }
   // Admins (and, after launch, coaches) have it through their role.
   const rest = userIds.filter((id) => !out.has(id));
@@ -309,14 +389,14 @@ async function plusHolders(userIds: string[]): Promise<Set<string>> {
   return out;
 }
 
-async function loadPeople(): Promise<Person[]> {
+async function loadPeople({ checkPlus = true }: { checkPlus?: boolean } = {}): Promise<Person[]> {
   const { data: tokens, error } = await supabaseAdmin.from("push_tokens").select("token, user_id, environment");
   if (error) throw error;
   if (!tokens?.length) return [];
   const userIds = Array.from(new Set(tokens.map((t: any) => t.user_id as string)));
   const [settings, follows] = await Promise.all([
     inBatches<any>(userIds, (b) => supabaseAdmin.from("notification_settings").select("user_id, enabled, following, leagues, league_keys").in("user_id", b)),
-    inBatches<any>(userIds, (b) => supabaseAdmin.from("user_follows").select("user_id, kind, key, player_ids").in("user_id", b).in("kind", ["team", "player"])),
+    inBatches<any>(userIds, (b) => supabaseAdmin.from("user_follows").select("user_id, kind, key, player_ids").in("user_id", b).in("kind", ["team", "player", "league"])),
   ]);
   const settingsBy = new Map(settings.map((r) => [r.user_id as string, r]));
   const followsBy = new Map<string, any[]>();
@@ -336,13 +416,29 @@ async function loadPeople(): Promise<Person[]> {
       leagueKeys: new Set<string>(s?.league_keys ?? []),
       teamKeys: new Set<string>(mine.filter((f) => f.kind === "team").map((f) => f.key as string)),
       playerIds: new Set<string>(mine.filter((f) => f.kind === "player").flatMap((f) => (f.player_ids ?? []) as string[])),
+      leagueFollows: new Set<string>(mine.filter((f) => f.kind === "league").map((f) => f.key as string)),
       hasPlus: false,
     };
   });
+  if (!checkPlus) return people;
   const wantsPlus = people.filter((p) => [...p.following, ...p.leagues].some(isPlusAlert)).map((p) => p.userId);
   const plus = await plusHolders(wantsPlus);
   for (const p of people) p.hasPlus = plus.has(p.userId);
   return people;
+}
+
+/**
+ * The picture on one person's alert. An alert about one side (a player's alert
+ * is about their team) shows that team's logo. One about the game itself, such
+ * as tip-off, shows the team this person follows, or the league's logo when
+ * they follow neither or both. Whichever is missing, the other stands in.
+ */
+export function imageFor(person: Pick<Person, "teamKeys">, game: Pick<GameMoments, "teamSlugs" | "images">, alert: Pick<DetectedAlert, "side">): string | null {
+  const followsTeam = (side: 1 | 2) => Array.from(game.teamSlugs[side]).some((k) => person.teamKeys.has(k));
+  const followed = followsTeam(1) === followsTeam(2) ? null : followsTeam(1) ? 1 : 2;
+  const side = alert.side ?? followed;
+  const { teams, league } = game.images;
+  return alertPicture(side ? teams[side] ?? league : league ?? teams[1]);
 }
 
 /** Does this person want this moment? Following and league scopes as docs/notifications.md sets out. */
@@ -401,6 +497,7 @@ export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> 
     body: p.alert.body,
     url: alertPath(p.alert.alertKey, p.game.game.gameKey, { competitionSlug: p.game.competitionSlug, playerId: p.alert.playerId }),
     threadId: `game-${p.game.game.gameKey}`,
+    imageUrl: imageFor(p.person, p.game, p.alert) ?? undefined,
   });
 
   if (opts.dryRun) {
@@ -425,15 +522,241 @@ export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> 
 
   const jobs = toSend.flatMap((p) => p.person.tokens.map((t) => ({ ...t, message: message(p) })));
   summary.planned = toSend.map((p) => ({ userId: p.person.userId, eventKey: p.alert.eventKey, ...message(p), phones: p.person.tokens.length }));
-  const results = await sendPushes(jobs);
+  // A moment that couldn't go out to any of a person's phones is unclaimed
+  // again, so the next minute's run tries it once more (it still drops it
+  // after 20 minutes, like any moment).
+  const release = async (picks: Pick[]) => {
+    for (const p of picks) {
+      await supabaseAdmin.from("push_alert_log").delete().eq("user_id", p.person.userId).eq("event_key", p.alert.eventKey);
+    }
+  };
+  let results: Awaited<ReturnType<typeof sendPushes>>;
+  try {
+    results = await sendPushes(jobs);
+  } catch (err) {
+    await release(toSend);
+    throw err;
+  }
+  const delivered = new Set(results.filter((r) => r.ok).map((r) => r.token));
+  await release(toSend.filter((p) => !p.person.tokens.some((t) => delivered.has(t.token))
+    && p.person.tokens.some((t) => !results.find((r) => r.token === t.token)?.unregistered)));
   summary.sent = results.filter((r) => r.ok).length;
   summary.failed = results.filter((r) => !r.ok).length;
+  summary.removedTokens = await removeDeadTokens(results);
+  return summary;
+}
+
+/** Deletes the tokens Apple called dead and logs other failures. Returns how many went. */
+export async function removeDeadTokens(results: Awaited<ReturnType<typeof sendPushes>>): Promise<number> {
   const dead = results.filter((r) => r.unregistered).map((r) => r.token);
-  if (dead.length) {
-    await supabaseAdmin.from("push_tokens").delete().in("token", dead);
-    summary.removedTokens = dead.length;
-  }
+  if (dead.length) await supabaseAdmin.from("push_tokens").delete().in("token", dead);
   for (const r of results.filter((x) => !x.ok && !x.unregistered)) console.error(`[PushAlerts] APNs ${r.status} ${r.reason ?? ""}`);
+  return dead.length;
+}
+
+// ---------------------------------------------------------------------------
+// Pick'em reminder: Mondays at 9am UK time, "This week's picks are open".
+// Who gets it and the wording: shared/pickemReminder.ts.
+
+/**
+ * Who the reminder may go to, from PICKEM_REMINDER in the server environment:
+ *   off       (the default) nobody: the cron runs and sends nothing
+ *   admins    accounts with the admin role, plus the user ids listed in
+ *             PICKEM_REMINDER_TESTERS (comma-separated)
+ *   everyone  everyone who qualifies
+ * /pickem is only in the iOS app build that hasn't shipped yet, so keep it
+ * off or on admins until a build with Pick'em is in the App Store.
+ */
+export type ReminderAudience = "off" | "admins" | "everyone";
+
+export function pickemReminderAudience(): ReminderAudience {
+  const v = (process.env.PICKEM_REMINDER || "").trim().toLowerCase();
+  return v === "admins" || v === "everyone" ? v : "off";
+}
+
+const reminderTesters = () =>
+  new Set((process.env.PICKEM_REMINDER_TESTERS || "").split(",").map((s) => s.trim()).filter(Boolean));
+
+export interface ReminderOptions {
+  /** Work everything out, send and log nothing. */
+  dryRun?: boolean;
+  /** Run whatever the time (the cron only sends at 09:xx London time on a Monday). */
+  force?: boolean;
+  /** Use this instead of PICKEM_REMINDER. */
+  audience?: ReminderAudience;
+  /**
+   * With dryRun: count the switch as on for rows saved before it existed, as
+   * they will be once migration 20261214_pickem_reminder_switch is applied.
+   */
+  assumeSwitchOn?: boolean;
+  now?: Date;
+}
+
+export interface ReminderSummary {
+  week: string;
+  audience: ReminderAudience;
+  games: number;
+  openGames: number;
+  people: number;
+  planned: Array<{ userId: string; title: string; body: string; url: string; imageUrl?: string; leagues: string[]; phones: number }>;
+  sent: number;
+  failed: number;
+  removedTokens: number;
+  skipped?: string;
+}
+
+interface WeekGames {
+  games: ReminderGame[];
+  logos: Map<string, string | null>;
+}
+
+/** This week's games (Monday to Sunday, UK) in public, adult competitions, by league follow key. */
+async function pickemWeekGames(week: string): Promise<WeekGames> {
+  const [{ data: comps, error: compErr }, { data: brands, error: brandErr }] = await Promise.all([
+    supabaseAdmin.from("competitions").select(`${COMP_COLUMNS}, is_public`),
+    supabaseAdmin.from("leagues").select(BRAND_COLUMNS),
+  ]);
+  if (compErr) throw compErr;
+  if (brandErr) throw brandErr;
+  const keys = leagueKeys((comps ?? []) as LeagueCompRow[], (brands ?? []) as LeagueBrandRow[]);
+  const options = new Map(keys.options((comps ?? []) as LeagueCompRow[]).map((o) => [o.key, o]));
+
+  // matchtime is the UK wall-clock time written as UTC, so the UK week is these bounds as written.
+  const { data: rows, error } = await supabaseAdmin
+    .from("game_schedule")
+    .select("game_key, league_id, matchtime, status")
+    .gte("matchtime", `${week}T00:00:00`)
+    .lt("matchtime", `${addDays(week, 7)}T00:00:00`)
+    .not("league_id", "is", null);
+  if (error) throw error;
+
+  const games: ReminderGame[] = [];
+  const logos = new Map<string, string | null>();
+  for (const r of (rows ?? []) as any[]) {
+    const comp = keys.compById.get(r.league_id) as (LeagueCompRow & { is_public?: boolean }) | undefined;
+    if (!comp || !comp.is_public || isYouthCompetition(comp) || !r.matchtime) continue;
+    const leagueKey = keys.keyOf(comp);
+    if (!leagueKey) continue;
+    const option = options.get(leagueKey);
+    if (!logos.has(leagueKey)) logos.set(leagueKey, publicUrl("league-banners", option?.logoUrl ?? null));
+    games.push({
+      gameKey: r.game_key,
+      leagueKey,
+      leagueLabel: option?.label ?? comp.name,
+      tipOff: tipOffInstant(r.matchtime),
+      status: r.status ?? null,
+    });
+  }
+  return { games, logos };
+}
+
+export async function runPickemReminder(opts: ReminderOptions = {}): Promise<ReminderSummary> {
+  const now = opts.now ?? new Date();
+  const week = ukWeekStart(now);
+  const audience = opts.audience ?? pickemReminderAudience();
+  const summary: ReminderSummary = { week, audience, games: 0, openGames: 0, people: 0, planned: [], sent: 0, failed: 0, removedTokens: 0 };
+  if (!opts.force && !isReminderTime(now)) return { ...summary, skipped: "Not 9am on a Monday in the UK." };
+  if (audience === "off") return { ...summary, skipped: "The Pick'em reminder is off (PICKEM_REMINDER)." };
+  if (!opts.dryRun && !apnsConfigured()) return { ...summary, skipped: "APNS_KEY isn't set." };
+
+  const { games, logos } = await pickemWeekGames(week);
+  summary.games = games.length;
+  const open = games.filter((g) => g.tipOff > now.getTime() && !["live", "final", "error"].includes((g.status || "").toLowerCase()));
+  summary.openGames = open.length;
+  if (!open.length) return { ...summary, skipped: "No open games this week." };
+
+  let people = await loadPeople({ checkPlus: false });
+  if (audience === "admins") {
+    const testers = reminderTesters();
+    const roles = await Promise.all(people.map((p) => (testers.has(p.userId) ? Promise.resolve("tester") : roleOf(p.userId))));
+    people = people.filter((_, i) => roles[i] === "admin" || roles[i] === "tester");
+  }
+  // Only people who follow a league with an open game need their picks read.
+  const openLeagues = new Set(open.map((g) => g.leagueKey));
+  people = people.filter((p) => p.enabled && Array.from(p.leagueFollows).some((k) => openLeagues.has(k)));
+  summary.people = people.length;
+  if (!people.length) return summary;
+
+  const ids = new Set(people.map((p) => p.userId));
+  const picks = await inBatches<any>(open.map((g) => g.gameKey), (b) =>
+    supabaseAdmin.from("pickem_picks").select("user_id, game_key").in("game_key", b),
+  );
+  const pickedBy = new Map<string, Set<string>>();
+  for (const r of picks) {
+    if (!ids.has(r.user_id)) continue;
+    const set = pickedBy.get(r.user_id) ?? new Set<string>();
+    set.add(r.game_key);
+    pickedBy.set(r.user_id, set);
+  }
+  const reminderPeople: ReminderPerson[] = people.map((p) => ({
+    userId: p.userId,
+    enabled: p.enabled,
+    following: opts.dryRun && opts.assumeSwitchOn ? Array.from(new Set([...p.following, PICKEM_REMINDER_KEY])) : p.following,
+    leagueFollows: p.leagueFollows,
+    picked: pickedBy.get(p.userId) ?? new Set<string>(),
+  }));
+  const plan = planPickemReminders(reminderPeople, games, now);
+  const personBy = new Map(people.map((p) => [p.userId, p]));
+  const eventKey = `${PICKEM_REMINDER_KEY}:${week}`;
+  const message = (r: (typeof plan)[number]) => ({
+    title: r.title,
+    body: r.body,
+    url: alertPath(PICKEM_REMINDER_KEY),
+    threadId: "pickem",
+    imageUrl: logos.get(r.leagues[0].key) ?? undefined,
+  });
+  const describe = (r: (typeof plan)[number]) => ({
+    userId: r.userId,
+    ...message(r),
+    leagues: r.leagues.map((l) => `${l.label}: ${l.toPick} of ${l.open} to pick`),
+    phones: personBy.get(r.userId)?.tokens.length ?? 0,
+  });
+
+  if (opts.dryRun) {
+    summary.planned = plan.map(describe);
+    return summary;
+  }
+  if (!plan.length) return summary;
+
+  // One per person per week: claim the week in push_alert_log first; only rows this run inserts go out.
+  const { data: claimed, error } = await supabaseAdmin
+    .from("push_alert_log")
+    .upsert(
+      plan.map((r) => ({ user_id: r.userId, event_key: eventKey, alert_key: PICKEM_REMINDER_KEY, game_key: `week:${week}` })),
+      { onConflict: "user_id,event_key", ignoreDuplicates: true },
+    )
+    .select("user_id");
+  if (error) throw error;
+  const fresh = new Set((claimed ?? []).map((r: any) => r.user_id as string));
+  const toSend = plan.filter((r) => fresh.has(r.userId));
+  summary.planned = toSend.map(describe);
+  if (!toSend.length) return summary;
+
+  const jobs = toSend.flatMap((r) => (personBy.get(r.userId)?.tokens ?? []).map((t) => ({ ...t, message: message(r) })));
+  // Unclaim anyone none of whose phones got it (and whose phones aren't all
+  // dead), so a rerun the same hour, by hand or a retried cron call, tries again.
+  const release = async (userIds: string[]) => {
+    for (const id of userIds) await supabaseAdmin.from("push_alert_log").delete().eq("user_id", id).eq("event_key", eventKey);
+  };
+  let results: Awaited<ReturnType<typeof sendPushes>>;
+  try {
+    results = await sendPushes(jobs);
+  } catch (err) {
+    await release(toSend.map((r) => r.userId));
+    throw err;
+  }
+  const delivered = new Set(results.filter((r) => r.ok).map((r) => r.token));
+  await release(
+    toSend
+      .filter((r) => {
+        const tokens = personBy.get(r.userId)?.tokens ?? [];
+        return !tokens.some((t) => delivered.has(t.token)) && tokens.some((t) => !results.find((x) => x.token === t.token)?.unregistered);
+      })
+      .map((r) => r.userId),
+  );
+  summary.sent = results.filter((r) => r.ok).length;
+  summary.failed = results.filter((r) => !r.ok).length;
+  summary.removedTokens = await removeDeadTokens(results);
   return summary;
 }
 
@@ -451,12 +774,49 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
     if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });
     if (!cronAuthorised(req)) return res.status(401).json({ error: "Unauthorised" });
     try {
-      const out = await runPushAlerts();
+      // Live Activities (lock-screen scores) run alongside, and one failing doesn't stop the other.
+      const [out, live] = await Promise.all([
+        runPushAlerts(),
+        runLiveActivities().catch((err) => {
+          console.error("[LiveActivities] run failed", err?.message);
+          return null;
+        }),
+      ]);
       if (out.sent || out.failed) console.log(`[PushAlerts] ${out.games} games, ${out.moments} moments, sent ${out.sent}, failed ${out.failed}, removed ${out.removedTokens}`);
-      res.json({ ...out, planned: out.planned.length });
+      if (live && (live.sent || live.failed)) console.log(`[LiveActivities] ${live.games} games, sent ${live.sent}, ended ${live.ended}, failed ${live.failed}`);
+      res.json({ ...out, planned: out.planned.length, liveActivities: live });
     } catch (err: any) {
       console.error("[PushAlerts] run failed", err?.message);
       res.status(500).json({ error: err?.message || "The alert run failed." });
+    }
+  });
+
+  // GET /api/cron/pickem-reminder — Mondays at 08:00 and 09:00 UTC (vercel.json);
+  // only the run at 09:xx London time sends, and each person gets one a week.
+  app.get("/api/cron/pickem-reminder", async (req: Request, res: Response) => {
+    if (!process.env.CRON_SECRET) return res.status(503).json({ error: "CRON_SECRET isn't set." });
+    if (!cronAuthorised(req)) return res.status(401).json({ error: "Unauthorised" });
+    try {
+      const out = await runPickemReminder();
+      if (out.sent || out.failed) console.log(`[PickemReminder] ${out.week}: ${out.openGames} open games, sent ${out.sent}, failed ${out.failed}, removed ${out.removedTokens}`);
+      res.json({ ...out, planned: out.planned.length });
+    } catch (err: any) {
+      console.error("[PickemReminder] run failed", err?.message);
+      res.status(500).json({ error: err?.message || "The reminder run failed." });
+    }
+  });
+
+  // GET /api/admin/push/pickem-reminder?audience=everyone — who would get this
+  // week's reminder right now and what it says. Sends and logs nothing.
+  app.get("/api/admin/push/pickem-reminder", async (req: Request, res: Response) => {
+    const userId = await requireAdmin(req, res);
+    if (!userId) return;
+    try {
+      const a = String(req.query.audience ?? "");
+      const audience = a === "admins" || a === "everyone" ? a : "everyone";
+      res.json(await runPickemReminder({ dryRun: true, force: true, audience }));
+    } catch (err: any) {
+      res.status(500).json({ error: err?.message || "The reminder preview failed." });
     }
   });
 
@@ -482,6 +842,7 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
         body: alert.body,
         url: alertPath(alert.alertKey, gameKey, { competitionSlug: moments.competitionSlug, playerId: alert.playerId }),
         threadId: `game-${gameKey}`,
+        imageUrl: imageFor({ teamKeys: new Set<string>() } as Person, moments, alert) ?? undefined,
       };
       const results = await sendPushes(tokens.map((t: any) => ({ token: t.token, environment: t.environment, message: msg })));
       res.json({ message: msg, results: results.map((r) => ({ ok: r.ok, status: r.status, reason: r.reason })) });

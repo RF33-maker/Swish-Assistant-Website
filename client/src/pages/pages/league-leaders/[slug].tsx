@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
-import { fetchLeagueChildren } from "@/lib/leagueChildren";
+import { fetchLeagueChildren, childGroupLabeller, childrenSplitByGender } from "@/lib/leagueChildren";
 import Header from "@/components/layout/header";
 import Footer from "@/components/layout/footer";
 import { ArrowLeft } from "lucide-react";
@@ -20,6 +20,7 @@ import {
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface ChildLeague {
   league_id: string;
@@ -118,13 +119,14 @@ export default function LeagueLeadersPage() {
   const isParentLeague = childLeagues.length > 0;
 
   const GENDER_ORDER = ["Men's", "Women's", "Men", "Women", "Male", "Female", "Mixed"];
-  const isGenderLeague = childLeagues.length > 0 && childLeagues.every(c => !!c.gender);
+  const isGenderLeague = childrenSplitByGender(childLeagues);
 
   const ageGroupOptions = useMemo(() => {
     if (!isParentLeague || !league) return [];
     const groupMap = new Map<string, string[]>();
+    const labelFor = childGroupLabeller(childLeagues, league.name);
     childLeagues.forEach(c => {
-      const ag = c.gender || c.age_group || (league.name ? c.name.replace(league.name, '').trim() || c.name : c.name);
+      const ag = labelFor(c);
       if (!groupMap.has(ag)) groupMap.set(ag, []);
       groupMap.get(ag)!.push(c.league_id);
     });
@@ -678,10 +680,7 @@ export default function LeagueLeadersPage() {
       <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-neutral-950">
         <Header />
         <main className="flex-grow flex items-center justify-center">
-          <div className="text-center space-y-4">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 mx-auto" style={{ borderColor: brandColor }}></div>
-            <p style={{ color: readableBrand.body }}>Loading league leaders...</p>
-          </div>
+          <SwishLoader size="lg" label="Loading league leaders" />
         </main>
         <Footer />
       </div>

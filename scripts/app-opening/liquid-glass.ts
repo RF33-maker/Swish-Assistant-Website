@@ -8,6 +8,9 @@
  * Changed for the app's opening (components/AppIntro.tsx): the logo is there
  * before the glass and shows around it, keeps its own colours and framing, and
  * the timeline is shorter and plays once. One WebGL2 pass, no dependencies.
+ *
+ * Not shipped: render.mjs draws it once into the videos the app plays, so the
+ * phone has nothing to work out while it starts.
  */
 
 /* ------------------------------------------------------------------ *
@@ -44,7 +47,7 @@ const START_SIZE = 0.16 // the droplet when it appears, relative to the tile
 const RESPONSE = 0.42 // the droplet's spring, seconds
 const GLIDE = 1.5 // the logo eases out of the magnification over this long
 const HOLD = 1.3 // when the glass starts to let go
-const END = HOLD + 0.55 // nothing left of the glass
+export const END = HOLD + 0.55 // nothing left of the glass
 
 /* ------------------------------------------------------------------ *
  * Logo → texture + signed distance field
@@ -438,7 +441,7 @@ void main() {
 type Frame = ReturnType<typeof frameAt>
 
 function createRenderer(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext("webgl2", { antialias: false, premultipliedAlpha: false, powerPreference: "high-performance" })
+  const gl = canvas.getContext("webgl2", { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true })
   if (!gl) return null
   const compile = (type: number, src: string) => {
     const sh = gl.createShader(type)!
@@ -564,7 +567,7 @@ function frameAt(T: number, P: Look, bg: number[]) {
   const grow = spring(T + 0.01, RESPONSE)
   const morph = spring(T - SPREADS, 0.4)
   const drop = 1 - smooth(0.05, 1, morph)
-  const appear = smooth(0, 0.12, T)
+  const appear = smooth(0, 0.2, T)
   const drift = P.drift * spring(T - 0.3, 2.2)
   // A quarter of the zoom goes with the landing droplet; the rest glides, so the
   // logo lingers big against the rim, where the glass bends it most. It is back
@@ -626,79 +629,14 @@ function frameAt(T: number, P: Look, bg: number[]) {
 }
 
 /* ------------------------------------------------------------------ *
- * Playing it
+ * Drawing it
  * ------------------------------------------------------------------ */
-interface GlassOptions {
-  /** The logo on screen. Already loaded, square, same origin */
-  image: HTMLImageElement
-  /** Its size on screen, px. It sits at the centre of `container` */
-  size: number
-  /** What the logo sits on, as a computed CSS colour; the canvas paints it */
-  background: string
-  /** 1 = real time, 4 = quarter speed */
-  slow?: number
-  /** The glass has gone and the canvas with it: only the logo is left */
-  onDone: () => void
-}
-
-/**
- * Plays the glass once on a canvas filling `container`. Returns a function that
- * stops it, or null when this device can't draw it (nothing has been shown).
- */
-export function playLiquidGlass(
-  container: HTMLElement,
-  { image, size, background, slow = 1, onDone }: GlassOptions,
-): (() => void) | null {
-  const canvas = document.createElement("canvas")
-  canvas.setAttribute("aria-hidden", "true")
-  canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block"
-
-  const bg = (background.match(/[\d.]+/g) ?? ["255", "255", "255"]).slice(0, 3).map((c) => Number(c) / 255)
+/** A square canvas `px` wide showing the logo, `tiles` glass tiles across. `draw(0)` is the bare logo. */
+export function glassOver(canvas: HTMLCanvasElement, image: HTMLImageElement, px: number, tiles: number, bg: number[]) {
+  canvas.width = canvas.height = px
+  const renderer = createRenderer(canvas)
+  if (!renderer) throw new Error("No WebGL2")
+  renderer.setLogo(readLogo(image))
   const look = luminance(bg) > 0.5 ? LIGHT : DARK
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  let renderer: ReturnType<typeof createRenderer> = null
-  const draw = (time: number) => renderer?.render(frameAt(time, look, bg), canvas.width, canvas.height, size * TILE * dpr)
-
-  try {
-    renderer = createRenderer(canvas)
-    if (!renderer) return null
-    canvas.width = Math.round(container.clientWidth * dpr)
-    canvas.height = Math.round(container.clientHeight * dpr)
-    renderer.setLogo(readLogo(image))
-    // The first frame is the bare logo, so the canvas can cover the real one unseen.
-    draw(0)
-  } catch (err) {
-    console.error(err)
-    renderer?.dispose()
-    return null
-  }
-  container.appendChild(canvas)
-
-  let time = 0
-  let last = 0
-  let raf = 0
-  const stop = () => {
-    cancelAnimationFrame(raf)
-    canvas.removeEventListener("webglcontextlost", done)
-    canvas.remove()
-    renderer?.dispose()
-    renderer = null
-  }
-  function done() {
-    if (!renderer) return
-    stop()
-    onDone()
-  }
-  // A slow frame (the page is loading behind this) holds the motion back rather
-  // than skipping it.
-  const tick = (now: number) => {
-    if (last) time += Math.min(0.05, (now - last) / 1000) / slow
-    last = now
-    if (time >= END) return done()
-    draw(time)
-    raf = requestAnimationFrame(tick)
-  }
-  canvas.addEventListener("webglcontextlost", done)
-  raf = requestAnimationFrame(tick)
-  return stop
+  return (time: number) => renderer.render(frameAt(time, look, bg), px, px, px / tiles)
 }

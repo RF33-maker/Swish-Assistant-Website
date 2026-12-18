@@ -1,9 +1,10 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { Search, Sparkles } from "lucide-react";
 import { AskSwishPanel } from "@/components/ask-swish/lazyPanel";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { HomeGreeting } from "@/components/home/HomeTodayBar";
+import { HOME_DOCKED_BAR } from "@/components/home/HomeDock";
 
 export type HomeMode = "search" | "ask";
 
@@ -50,16 +51,20 @@ let lastPick: { mode: HomeMode; at: number } | null = null;
  *
  * On Search, the thumb nudges towards Ask every few seconds and the sparkle
  * jumps when it's bumped, asking to be tried. Picking Ask wakes it: the thumb
- * slides over, orange aurora light spreads through the switch and a glow
- * floods the bar, and the aurora keeps drifting while Ask is on. Styles are
+ * slides over and a glow floods the bar, and the switch stays orange while
+ * Ask is on. Styles are
  * the .home-switch rules in index.css.
  */
-export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
+/** `inset`: no track of its own, sitting straight in the bar (Home's docked bar).
+ *  `plain`: switches at once, without Home's whole-screen transition. */
+export function HomeModeSwitch({ mode, onChange, inset = false, plain = false }: { mode: HomeMode; onChange: (m: HomeMode) => void; inset?: boolean; plain?: boolean }) {
   const [arrived] = useState(() => !!lastPick && lastPick.mode === mode && Date.now() - lastPick.at < 1500);
   // Switching swaps the whole screen under the finger, and iOS can deliver a
   // second click to whatever now sits there (the Up next card). Swallow clicks
   // for a moment after the switch so the tap only changes mode.
   const pick = (m: HomeMode) => {
+    // Plain (the docked bar) hears every tap: tapping Ask again opens it.
+    if (plain) return onChange(m);
     if (m === mode) return;
     const swallow = (e: Event) => {
       e.preventDefault();
@@ -91,13 +96,8 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
       role="tablist"
       aria-label="Search or ask"
       style={{ viewTransitionName: "home-switch" }}
-      className={`home-switch ${ask ? "is-ask" : "is-search"}${arrived ? " is-arriving" : ""} relative shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full`}
+      className={`home-switch ${ask ? "is-ask" : "is-search"}${arrived ? " is-arriving" : ""}${inset ? " is-inset" : ""} relative shrink-0 inline-flex items-center gap-0.5 p-0.5 rounded-full`}
     >
-      {ask && (
-        <span className="home-aurora" aria-hidden="true">
-          <i /><i /><i /><i />
-        </span>
-      )}
       {ask && arrived && <span className="home-wake" aria-hidden="true" />}
       <span className="home-switch-thumb" aria-hidden="true" />
       <button type="button" role="tab" aria-selected={!ask} aria-label="Search" onClick={() => pick("search")} className="home-switch-btn" data-testid="home-mode-search">
@@ -130,6 +130,16 @@ export function HomeModeSwitch({ mode, onChange }: { mode: HomeMode; onChange: (
  */
 export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: HomeMode) => void }) {
   useAskScope(null, "page");
+  // Home may have been scrolled down when the question went; the Ask screen
+  // fills the screen from the top, so start there (no gap above the tabs).
+  // The conversation fills the screen and the page under it stays still, so
+  // nothing (Home's own room for the bar, a scrolled page) shows below it.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const root = document.documentElement;
+    root.classList.add("home-ask-open");
+    return () => root.classList.remove("home-ask-open");
+  }, []);
   return (
     <main className="ask-page-main">
       {/* No keyboard on arrival, so the questions to try stay in view. */}
@@ -139,7 +149,19 @@ export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: Home
           size="page"
           autoFocus={false}
           barBeam
-          barLeading={<HomeModeSwitch mode={mode} onChange={onChange} />}
+          barElsewhere={HOME_DOCKED_BAR}
+          onPullDown={HOME_DOCKED_BAR ? () => onChange("search") : undefined}
+          barLeading={HOME_DOCKED_BAR ? (
+            // One bar on Home now: this takes you back to it, the conversation kept.
+            <button
+              type="button"
+              onClick={() => onChange("search")}
+              aria-label="Back to Home"
+              className="h-10 w-10 shrink-0 self-center rounded-full grid place-items-center bg-orange-500 text-white shadow-[0_1px_4px_rgba(234,88,12,0.4)]"
+            >
+              <Search className="h-[18px] w-[18px]" strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          ) : <HomeModeSwitch mode={mode} onChange={onChange} />}
           welcomeHeader={<div className="home-still"><HomeGreeting /></div>}
         />
       </Suspense>

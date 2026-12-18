@@ -1,6 +1,7 @@
 import { Link } from "wouter";
 import type { AskCard, CompareCard, GameCard, ScoresCard, TableCard } from "@shared/askSwish";
 import { gamePath } from "@shared/seo";
+import { LiveDot } from "@/components/ui/live-dot";
 import LeaderboardTable from "@/components/league-chatbot/LeaderboardTable";
 import StandingsTable from "@/components/league-chatbot/StandingsTable";
 import PlayerStatCard from "@/components/league-chatbot/PlayerStatCard";
@@ -13,41 +14,48 @@ import PlayerStatCard from "@/components/league-chatbot/PlayerStatCard";
 const shell = "rounded-xl border border-gray-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 overflow-hidden";
 const head = "px-3.5 py-2.5 border-b border-gray-200 dark:border-neutral-700";
 
+/** A number, score, percentage or signed swing: kept on one line. */
+const isNumber = (cell: unknown) => typeof cell === "number" || /^[-+−–]?[\d.,:%\s/–-]+$/.test(String(cell ?? ""));
+
 function Table({ data, brandColor }: { data: TableCard; brandColor: string }) {
+  const n = data.columns.length || data.rows[0]?.length || 0;
+  const tight = n >= 5;
+  // Edges keep the card's padding; columns between stay close.
+  const pad = (i: number) => `${i === 0 ? "pl-3" : tight ? "pl-1.5" : "pl-2.5"} ${i === n - 1 ? "pr-3" : "pr-0"}`;
   return (
     <div className={shell}>
       <div className={head}>
         <h4 className="text-sm font-semibold text-slate-800 dark:text-white">{data.title}</h4>
         {data.subtitle && <p className="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">{data.subtitle}</p>}
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          {data.columns.some(Boolean) && (
-            <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-neutral-500">
-                {data.columns.map((c, i) => (
-                  <th key={i} className={`px-3 py-1.5 font-medium ${i === 0 ? "text-left" : "text-right"}`}>{c}</th>
-                ))}
-              </tr>
-            </thead>
-          )}
-          <tbody>
-            {data.rows.map((row, r) => (
-              <tr key={r} className="border-t border-gray-100 dark:border-neutral-800">
-                {row.map((cell, c) => (
-                  <td
-                    key={c}
-                    className={`px-3 py-1.5 whitespace-nowrap ${c === 0 ? "text-left text-slate-800 dark:text-white font-medium" : "text-right tabular-nums text-slate-600 dark:text-neutral-300"} ${c === data.highlightCol ? "font-bold" : ""}`}
-                    style={c === data.highlightCol && r === 0 ? { color: brandColor } : undefined}
-                  >
-                    {cell ?? "–"}
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* Fits the width, never scrolls sideways: names and text wrap, numbers
+          stay whole, and the type and padding tighten as columns are added. */}
+      <table className={`w-full ${tight ? "text-[12px]" : "text-[13px]"}`}>
+        {data.columns.some(Boolean) && (
+          <thead>
+            <tr className="text-[10px] uppercase tracking-wide leading-tight text-slate-400 dark:text-neutral-500">
+              {data.columns.map((c, i) => (
+                <th key={i} className={`${pad(i)} py-1.5 font-medium align-bottom ${i === 0 ? "text-left" : "text-right"}`}>{c}</th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {data.rows.map((row, r) => (
+            <tr key={r} className="border-t border-gray-100 dark:border-neutral-800">
+              {row.map((cell, c) => (
+                <td
+                  key={c}
+                  className={`${pad(c)} py-1.5 leading-snug ${isNumber(cell) ? "whitespace-nowrap tabular-nums" : "break-words"} ${c === 0 ? "text-left text-slate-800 dark:text-white font-medium" : "text-right text-slate-600 dark:text-neutral-300"} ${c === data.highlightCol ? "font-bold" : ""}`}
+                  style={c === data.highlightCol && r === 0 ? { color: brandColor } : undefined}
+                >
+                  {cell ?? "–"}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -105,7 +113,7 @@ function Scores({ data }: { data: ScoresCard }) {
                   )}
                 </div>
                 <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400 dark:text-neutral-500">
-                  {g.state === "live" && <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 font-semibold"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />Live</span>}
+                  {g.state === "live" && <span className="inline-flex items-center gap-1 text-red-600 dark:text-red-400 font-semibold"><LiveDot />Live</span>}
                   {g.state === "final" && <span>Final</span>}
                   {g.leagueName && <span className="truncate">{g.leagueName}</span>}
                 </div>

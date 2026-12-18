@@ -37,6 +37,8 @@ import {
   type PhotoFraming,
 } from "@/lib/generateWeeklyCards";
 import { renderPlayerOfTheWeek } from "@/lib/generatePlayerOfTheWeekCard";
+import { PHOTO_LOOKS, renderPotwStack, STACK_READINGS, type PhotoLook, type StackReading } from "@/lib/generatePotwStackCard";
+import { DEFAULT_ACCENT } from "@/lib/generatePerformanceStyles";
 import { renderTeamOfTheWeek, teamPanelIndexAt } from "@/lib/generateTeamOfTheWeekCard";
 import CardStylePicker, { useCardStyle } from "@/components/social/CardStylePicker";
 import { usesLeagueColour } from "@/lib/cardStyle";
@@ -70,6 +72,13 @@ function toHex(rgb?: { r: number; g: number; b: number } | null): string {
 const SLUG_KEY = "weekly-awards-slug";
 const HEADS_KEY = "weekly-awards-heads";
 const ALIGN_KEY = "weekly-awards-align";
+const TEMPLATE_KEY = "weekly-awards-player-template";
+const READING_KEY = "weekly-awards-stack-reading";
+const ACCENT_KEY = "weekly-awards-stack-accent";
+const RING_KEY = "weekly-awards-stack-ring";
+const PHOTO_LOOK_KEY = "weekly-awards-stack-photo-look";
+
+type PlayerTemplate = "photo" | "stacked";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -122,6 +131,23 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
   // The look shared with the leaders cards, and (Team of the Week) each player's club crest.
   const [style, setStyle] = useCardStyle();
   const [clubLogos, setClubLogos] = useState<Record<string, string | null>>({});
+  // Player of the Week only: the full-photo card, or the stacked look (the figure, a ladder, a ring).
+  const [template, setTemplate] = useState<PlayerTemplate>(() => (readJson<string>(TEMPLATE_KEY, "photo") === "stacked" ? "stacked" : "photo"));
+  const [reading, setReading] = useState<StackReading>(() => {
+    const stored = readJson<string>(READING_KEY, "box");
+    return STACK_READINGS.some((r) => r.id === stored) ? (stored as StackReading) : "box";
+  });
+  const [accent, setAccent] = useState<string>(() => readJson<string>(ACCENT_KEY, DEFAULT_ACCENT));
+  // The hand-drawn ring around the ladder's top row, on by default.
+  const [ring, setRing] = useState<boolean>(() => readJson<boolean>(RING_KEY, true) !== false);
+  // Behind a player with no cut-out: the blurred shot, or the dark ground with the accent as smoke.
+  const [photoLook, setPhotoLook] = useState<PhotoLook>(() => {
+    const stored = readJson<string>(PHOTO_LOOK_KEY, "blur");
+    return PHOTO_LOOKS.some((l) => l.id === stored) ? (stored as PhotoLook) : "blur";
+  });
+  const stacked = template === "stacked";
+  // Players drawn from their game photo although they have a cut-out (often their profile headshot).
+  const [gamePhotoFor, setGamePhotoFor] = useState<Record<string, boolean>>({});
 
   const [leagueLogoUrl, setLeagueLogoUrl] = useState<string | null>(null);
   const [logoColorHex, setLogoColorHex] = useState<string | null>(null);
@@ -184,7 +210,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
       .eq("is_public", true)
       .not("slug", "is", null)
       .order("created_at", { ascending: false })
-      .limit(120)
+      .limit(1000)
       .then(({ data: rows }) => {
         if (!cancelled && rows) setCompetitions((rows as CompetitionOption[]).filter((c) => c.slug && c.name));
       });
@@ -219,6 +245,14 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
     [data, selected],
   );
   const potw = data?.awards[0] || null;
+  // The stacked card draws the cut-out when there is one, unless the game photo was chosen instead.
+  const potwUsesCutout = !!potw?.cutoutUrl && !(potw.photoUrl && gamePhotoFor[potw.player_id]);
+  const chooseImage = (useGamePhoto: boolean) => {
+    if (!potw) return;
+    setGamePhotoFor((prev) => ({ ...prev, [potw.player_id]: useGamePhoto }));
+    // Framing set for the cut-out wouldn't suit the photo, or the other way round.
+    setFraming((prev) => ({ ...prev, [potw.player_id]: undefined }));
+  };
 
   // A photo added here or in another studio: redraw with it, keeping the week, the picks and the subtitle.
   usePlayerPhotoChange((change) => {
@@ -230,6 +264,8 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
     setData((prev) => prev && { ...prev, awards: prev.awards.map((a) => (ids.has(a.player_id) ? { ...a, photoUrl: change.url } : a)) });
     // Framing set for the old photo wouldn't suit the new one.
     setFraming((prev) => Object.fromEntries(Object.entries(prev).filter(([id]) => !ids.has(id))));
+    // A photo picked or added for the winner is meant to be seen, so the stacked card leaves the cut-out for it.
+    if (potw && ids.has(potw.player_id)) setGamePhotoFor((prev) => ({ ...prev, [potw.player_id]: true }));
   });
 
   // The player whose photo the framing sliders currently adjust.
@@ -314,7 +350,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
   const [rendering, setRendering] = useState(false);
   const [hasCard, setHasCard] = useState(false);
   const cardCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const styleSuffix = style !== "league" ? `-${style}` : "";
+  const styleSuffix = stacked ? `-stacked-${reading}` : style !== "league" ? `-${style}` : "";
   const cardFileName = `${kind === "team" ? "team" : "player"}-of-the-week-${slug}-${weekStart || "latest"}${styleSuffix}.png`;
   const renderToken = useRef(0);
 
@@ -333,6 +369,8 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
       kind === "team"
         ? renderTeamOfTheWeek(chosen, brand, {
             style,
+            template,
+            accent,
             weekLabel: weekStart ? fmtWeek(weekStart) : "",
             teamLogoUrls: clubLogos,
             framing,
@@ -344,14 +382,29 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
             if (token === renderToken.current) setUnaligned(result.unaligned);
             return result.canvas;
           })
-        : renderPlayerOfTheWeek(potw!, brand, {
-            style,
-            weekLabel: weekStart ? fmtWeek(weekStart) : "",
-            teamLogoUrl,
-            framing: framing[potw!.player_id],
-            tint,
-            showGameScore,
-          });
+        : stacked
+          ? renderPotwStack(
+              (data?.awards || []).map((a, i) => (i === 0 && !potwUsesCutout ? { ...a, cutoutUrl: null } : a)),
+              brand,
+              {
+              reading,
+              accent,
+              weekLabel: weekStart ? fmtWeek(weekStart) : "",
+              teamLogoUrl,
+              framing: framing[potw!.player_id],
+              showGameScore,
+                ring,
+                photoLook,
+              },
+            )
+          : renderPlayerOfTheWeek(potw!, brand, {
+              style,
+              weekLabel: weekStart ? fmtWeek(weekStart) : "",
+              teamLogoUrl,
+              framing: framing[potw!.player_id],
+              tint,
+              showGameScore,
+            });
     void draw
       .then((canvas) => {
         if (token !== renderToken.current) return;
@@ -368,7 +421,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
       })
       .catch((err) => token === renderToken.current && setError(err?.message || "Could not draw the card"))
       .finally(() => token === renderToken.current && setRendering(false));
-  }, [kind, chosen, potw, brand, teamLogoUrl, framing, tint, showGameScore, headMap, align, cardFileName, style, clubLogos, weekStart]);
+  }, [kind, chosen, potw, data, brand, teamLogoUrl, framing, tint, showGameScore, headMap, align, cardFileName, style, clubLogos, weekStart, stacked, template, reading, accent, ring, photoLook, potwUsesCutout]);
 
   const toggle = (id: string) =>
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= 5 ? cur : [...cur, id]));
@@ -449,15 +502,166 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
           <input value={subtitle} onChange={(e) => setSubtitle(e.target.value)} className={FIELD} />
         </Field>
 
-        <CardStylePicker value={style} onChange={setStyle} primaryHex={primaryHex} />
+        {(
+          <Field
+            label="Template"
+            hint={
+              kind === "team"
+                ? template === "stacked"
+                  ? "The five photos as one band on the stacked look's dark ground, poster numerals and grain."
+                  : "The five photos as one band in the shared Swish Social look."
+                : template === "stacked"
+                  ? "The player's cut-out right of centre, a ladder of numbers down the left, the winning row ringed."
+                  : "The full photo across the card, the stat line over its lower half."
+            }
+          >
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Template">
+              {(
+                [
+                  ["photo", "Photo"],
+                  ["stacked", "Stacked"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={template === id}
+                  data-active={template === id}
+                  onClick={() => {
+                    setTemplate(id);
+                    writeJson(TEMPLATE_KEY, id);
+                  }}
+                  className="ch-chip px-3 py-2 text-sm"
+                  data-testid={`template-${id}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
 
-        {usesLeagueColour(style) && (
-          <ColourField
-            value={primaryHex}
-            custom={!!colorOverride}
-            onChange={updateColour}
-            onReset={() => { setColorOverride(null); try { localStorage.removeItem(`weekly-awards-colour:${slug}`); } catch { /* ignore */ } }}
+        {stacked && kind === "player" && (
+          <Field label="Ladder" hint={`${STACK_READINGS.find((r) => r.id === reading)?.hint}.`}>
+            <Select
+              value={reading}
+              onValueChange={(v) => {
+                setReading(v as StackReading);
+                writeJson(READING_KEY, v);
+              }}
+            >
+              <SelectTrigger className={FIELD} data-testid="select-stack-reading">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className={SELECT_MENU}>
+                {STACK_READINGS.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>{r.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+
+        {stacked && kind === "player" && (
+          <Toggle
+            checked={ring}
+            onChange={(on) => {
+              setRing(on);
+              writeJson(RING_KEY, on);
+            }}
+            label="Ring the top row"
+            hint="The hand-drawn ring around the ladder's first row. Untick it for a plainer card."
+            testId="toggle-stack-ring"
           />
+        )}
+
+        {stacked && kind === "player" && potw?.cutoutUrl && (
+          <Field
+            label="Player image"
+            hint={
+              !potw.photoUrl
+                ? "Only a cut-out is on file. Add a game photo below to use that instead."
+                : potwUsesCutout
+                  ? "The cut-out stands in front of the card; the game photo fills the side instead."
+                  : "The game photo fills the side of the card. Pick or add another photo below."
+            }
+          >
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Player image">
+              {(
+                [
+                  [false, "Cut-out"],
+                  [true, "Game photo"],
+                ] as const
+              ).map(([gamePhoto, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={potwUsesCutout !== gamePhoto}
+                  data-active={potwUsesCutout !== gamePhoto}
+                  disabled={gamePhoto && !potw.photoUrl}
+                  onClick={() => chooseImage(gamePhoto)}
+                  className="ch-chip px-3 py-2 text-sm disabled:opacity-50"
+                  data-testid={`player-image-${gamePhoto ? "photo" : "cutout"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        {stacked && kind === "player" && potw && !potwUsesCutout && (
+          <Field label="Photo backdrop" hint={`${PHOTO_LOOKS.find((l) => l.id === photoLook)?.hint}.`}>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Photo backdrop">
+              {PHOTO_LOOKS.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={photoLook === l.id}
+                  data-active={photoLook === l.id}
+                  onClick={() => {
+                    setPhotoLook(l.id);
+                    writeJson(PHOTO_LOOK_KEY, l.id);
+                  }}
+                  className="ch-chip px-3 py-2 text-sm"
+                  data-testid={`photo-look-${l.id}`}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        {stacked ? (
+          <ColourField
+            value={accent}
+            custom={accent.toLowerCase() !== DEFAULT_ACCENT}
+            onChange={(hex) => {
+              setAccent(hex);
+              writeJson(ACCENT_KEY, hex);
+            }}
+            onReset={() => {
+              setAccent(DEFAULT_ACCENT);
+              writeJson(ACCENT_KEY, DEFAULT_ACCENT);
+            }}
+          />
+        ) : (
+          <>
+            <CardStylePicker value={style} onChange={setStyle} primaryHex={primaryHex} />
+
+            {usesLeagueColour(style) && (
+              <ColourField
+                value={primaryHex}
+                custom={!!colorOverride}
+                onChange={updateColour}
+                onReset={() => { setColorOverride(null); try { localStorage.removeItem(`weekly-awards-colour:${slug}`); } catch { /* ignore */ } }}
+              />
+            )}
+          </>
         )}
 
         <Toggle
@@ -631,7 +835,17 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
                 </div>
               )}
 
-              {!target.photoUrl ? (
+              {stacked && kind === "player" && (
+                <p className={HINT}>
+                  {potwUsesCutout
+                    ? "The stacked card is using the player's cut-out. Switch Player image to Game photo to use a photo instead."
+                    : target.cutoutUrl
+                      ? "The stacked card is using the game photo. Switch Player image back to Cut-out for the figure."
+                      : "No cut-out for this player, so the game photo stands in. Add a background-removed photo above to get the figure."}
+                </p>
+              )}
+
+              {!(target.photoUrl || (stacked && kind === "player" && potwUsesCutout)) ? (
                 <p className={HINT}>Add a photo for {target.full_name} above and the framing controls appear here.</p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-3">
@@ -668,7 +882,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
                 </div>
               )}
 
-              {kind === "player" && target.photoUrl && (
+              {kind === "player" && !stacked && target.photoUrl && (
                 <RangeField
                   label="Colour tint"
                   display={`${tint}%`}

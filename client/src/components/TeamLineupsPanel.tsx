@@ -12,6 +12,8 @@ import { renderLineupSimpleCard } from "@/lib/generateLineupSimpleCard";
 import { shareImageFile, supportsFileSharing } from "@/lib/shareImage";
 import type { LineupMetric, LineupUnit, LineupsResponse } from "@/types/lineups";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
+import { SwishLoader } from "@/components/ui/swish-loader";
+import { LineupExplorer } from "@/components/LineupExplorer";
 
 const HEADS_KEY = "weekly-awards-heads";
 
@@ -220,9 +222,7 @@ export function TeamLineupsPanel({ slug, teamName, accentColor, teamRgb }: Props
   let body: JSX.Element;
   if (isLoading) {
     body = (
-      <div className="flex h-40 items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin" style={{ color: accentColor }} />
-      </div>
+      <SwishLoader label="Loading lineups" className="min-h-[160px]" />
     );
   } else if (isError || !data) {
     body = (
@@ -312,7 +312,7 @@ export function TeamLineupsPanel({ slug, teamName, accentColor, teamRgb }: Props
             <div ref={previewRef} className="w-full" style={{ aspectRatio: "1080 / 1350" }} />
             {rendering && !hasCard && (
               <div className="absolute inset-0 flex items-center justify-center">
-                <Loader2 className="h-5 w-5 animate-spin text-slate-500" />
+                <SwishLoader label="Drawing the card" />
               </div>
             )}
           </div>
@@ -357,6 +357,7 @@ export function TeamLineupsPanel({ slug, teamName, accentColor, teamRgb }: Props
           Net rating is points scored minus allowed per 100 possessions. Units with only a few minutes together can swing a lot, so check the minutes.
         </p>
       )}
+      <LineupExplorer slug={slug} teamName={teamName} accentColor={accentColor} />
     </div>
   );
 }

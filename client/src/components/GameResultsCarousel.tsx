@@ -7,9 +7,11 @@ import { periodBreakLabel, periodLabel } from "@/lib/periodLabel";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { tidyTeamNames } from "@/lib/feed";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /** "Barnet Bulldogs", "London Lions II": the club name, without the age group the feed adds. */
 const stripName = (name: string) => tidyTeamNames(clubDisplayName(name));
+import { LiveDot } from "@/components/ui/live-dot";
 
 interface GameItem {
   game_key: string;
@@ -441,11 +443,7 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
   if (loading) {
     return (
       <div className="w-full border-b border-gray-200 dark:border-white/10 bg-white dark:bg-transparent">
-        <div className="flex items-center gap-0 animate-pulse px-1 py-1.5">
-          {[1,2,3,4,5].map(i => (
-            <div key={i} className="bg-gray-100 dark:bg-white/10 rounded h-[56px] w-[150px] flex-shrink-0 mx-0.5"></div>
-          ))}
-        </div>
+        <SwishLoader size="sm" label="Loading games" className="h-[68px] py-0" />
       </div>
     );
   }
@@ -522,7 +520,7 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
                         {game.status === 'LIVE' ? (
                           <div className="flex flex-col items-center">
                             <span className="text-[9px] font-bold text-red-500 dark:text-red-400 uppercase leading-tight flex items-center gap-0.5">
-                              <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse"></span>
+                              <LiveDot />
                               LIVE
                             </span>
                             {(game.current_break || periodLabel(game.current_period, game.current_period_type)) && (
@@ -665,17 +663,7 @@ function ScoresList({
       </div>
 
       {loading ? (
-        <div className="divide-y divide-[color:var(--ch-border)]">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="py-3 flex items-center gap-3">
-              <div className="ch-skel h-8 w-12" />
-              <div className="flex-1 space-y-2">
-                <div className="ch-skel h-3.5 w-2/3" />
-                <div className="ch-skel h-3.5 w-1/2" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <SwishLoader label="Loading games" className="min-h-[220px]" />
       ) : (
         <div className="space-y-4">
           {groups.map((group) => (

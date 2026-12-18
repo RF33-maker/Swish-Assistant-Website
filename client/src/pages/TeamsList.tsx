@@ -6,6 +6,7 @@ import { ChevronRight, Search, Shield, Trophy, X } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { teamPath } from "@shared/seo";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
 const ALL = "all";
@@ -292,9 +293,7 @@ export default function TeamsList() {
         </div>
 
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4" aria-busy="true" aria-label="Loading teams">
-            {Array.from({ length: 12 }, (_, i) => <div key={i} className="ch-skel h-[84px] rounded-[14px]" />)}
-          </div>
+          <SwishLoader size="lg" label="Loading teams" className="min-h-[40vh]" />
         ) : isError ? (
           <div className="py-10 text-center">
             <p className="font-medium text-[color:var(--ch-text)] text-lg">We couldn't load the teams</p>

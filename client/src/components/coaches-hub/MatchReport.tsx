@@ -16,6 +16,7 @@ import {
   type PlayerLine,
   type TeamGameRow,
 } from '@/lib/gameReport';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface Props {
   gameKey: string;
@@ -211,9 +212,7 @@ export default function MatchReport({ gameKey, leagueId, teamName, brandColor, o
         <button onClick={onBack} className="ch-btn ch-btn-ghost h-8 px-2.5 text-[12.5px]">
           <ArrowLeft className="w-4 h-4" /> Back
         </button>
-        <div className="py-8 text-center text-sm text-gray-500 dark:text-neutral-400">
-          Building match report…
-        </div>
+        <SwishLoader size="lg" note="Building match report…" className="min-h-[40vh]" />
       </div>
     );
   }

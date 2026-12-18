@@ -21,6 +21,7 @@ import {
   contrastRatio,
   ensureContrast,
 } from "@/lib/colorContrast";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export { normalizeHex, shadeHex, withAlpha, tintHex, contrastRatio, ensureContrast };
 
@@ -279,6 +280,9 @@ export default function ShareableCard({
   const generatePngBlob = async (): Promise<Blob | null> => {
     if (generateCardBlob) return generateCardBlob();
     if (!captureRef.current) return null;
+    // html2canvas is only needed here, so it loads on the first capture (while
+    // the images below are fetched) instead of with every page that has a card.
+    const html2canvasLoading = import("html2canvas");
 
     // ── 1. Collect every image URL we know about ──────────────────────────
     // Include both DOM-scanned <img> tags AND images referenced in props,
@@ -391,7 +395,7 @@ export default function ShareableCard({
       }
     }
 
-    const { default: html2canvas } = await import("html2canvas");
+    const { default: html2canvas } = await html2canvasLoading;
     const canvas = await html2canvas(captureEl, {
       backgroundColor: isCompactCapture ? null : "#ffffff",
       scale: isCompactCapture ? 3 : 2,
@@ -1114,10 +1118,7 @@ export default function ShareableCard({
               {/* Preview area — shows the actual PNG that will be downloaded */}
               <div className="overflow-y-auto bg-slate-100 flex-1 min-h-0 flex items-center justify-center" style={{ minHeight: 200 }}>
                 {previewLoading ? (
-                  <div className="flex flex-col items-center gap-3 py-16 text-slate-500">
-                    <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
-                    <span className="text-sm">Generating preview…</span>
-                  </div>
+                  <SwishLoader note="Generating preview…" className="py-16" />
                 ) : previewError ? (
                   <div className="flex flex-col items-center gap-3 py-16 text-slate-500">
                     <AlertTriangle className="h-8 w-8 text-amber-500" />

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import ShareableCard from "@/components/ShareableCard";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 // ---------------------------------------------------------------------------
 // Data: one row of player_on_off_season (filled by refresh_player_on_off)
@@ -43,6 +44,8 @@ const MIN_OFF_POSS = 50;
 
 interface PlayerPerformanceSplitsProps {
   playerId: string;
+  /** All of the player's ids (one per competition); defaults to playerId. */
+  playerIds?: string[];
   leagueId?: string;
   leagueIds?: string[];
   teamId?: string;
@@ -297,6 +300,7 @@ function SplitTable({
 
 export function PlayerPerformanceSplits({
   playerId,
+  playerIds,
   leagueId,
   leagueIds,
   teamId,
@@ -312,22 +316,26 @@ export function PlayerPerformanceSplits({
 
   // leagueIds (multi) takes precedence over the legacy leagueId. Empty means no filter.
   const effectiveLeagueIds: string[] = leagueIds ?? (leagueId ? [leagueId] : []);
+  const ids = playerIds && playerIds.length > 0 ? Array.from(new Set(playerIds)).sort() : [playerId];
 
   // Every competition the player has on/off for, newest season first.
   const { data: rows, isLoading, isError } = useQuery<CompetitionRow[]>({
-    queryKey: ["player-on-off-seasons", playerId, effectiveLeagueIds.join(","), teamId],
+    queryKey: ["player-on-off-seasons", ids.join(","), effectiveLeagueIds.join(","), teamId],
     queryFn: async () => {
       let query = supabase
         .from("player_on_off_season")
         .select("*")
-        .eq("player_id", playerId)
+        .in("player_id", ids)
         .order("on_poss_for", { ascending: false });
       if (effectiveLeagueIds.length === 1) query = query.eq("league_id", effectiveLeagueIds[0]);
       else if (effectiveLeagueIds.length > 1) query = query.in("league_id", effectiveLeagueIds);
       if (teamId) query = query.eq("team_id", teamId);
       const { data, error } = await query;
       if (error) throw error;
-      const found = (data ?? []) as OnOffRow[];
+      // One row per competition: a player split across two ids in the same
+      // competition keeps the bigger sample (rows come largest first).
+      const seen = new Set<string>();
+      const found = ((data ?? []) as OnOffRow[]).filter((r) => !seen.has(r.league_id) && !!seen.add(r.league_id));
       if (!found.length) return [];
       const { data: comps } = await supabase
         .from("competitions")
@@ -380,12 +388,7 @@ export function PlayerPerformanceSplits({
 
   if (isLoading) {
     return shell(
-      <div className="animate-pulse space-y-2">
-        <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="ch-tile h-16" />)}
-        </div>
-        {[...Array(6)].map((_, i) => <div key={i} className="h-8 rounded bg-[color:var(--ch-surface-3)]" />)}
-      </div>,
+      <SwishLoader label="Loading on/off data" className="min-h-[240px]" />,
     );
   }
   if (isError) return shell(<p className="text-sm text-[color:var(--ch-text-2)]">On/off data is unavailable right now.</p>);

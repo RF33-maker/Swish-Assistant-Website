@@ -8,6 +8,8 @@ import BCBLogo from "@/assets/BCB Logo.jpg";
 import LeagueDefaultImage from "@/assets/league-default.jpg";
 import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
+import AllTimeLeaders from "@/components/league/AllTimeLeaders";
 
 interface League {
   id: string;
@@ -198,11 +200,7 @@ export default function CompetitionPage() {
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
         <SiteHeader />
         <main className="max-w-5xl mx-auto px-4 md:px-6 py-6 space-y-5">
-          <div className="ch-skel h-60 md:h-72 rounded-[14px]" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="ch-skel h-40 rounded-[14px]" />
-            <div className="ch-skel h-40 rounded-[14px]" />
-          </div>
+          <SwishLoader size="lg" label="Loading competition" className="min-h-[60vh]" />
         </main>
       </div>
     );
@@ -363,6 +361,10 @@ export default function CompetitionPage() {
           <div className="mt-6 py-12 text-center text-sm text-[color:var(--ch-text-2)]">
             No competitions available yet.
           </div>
+        )}
+
+        {seasons.length > 0 && (
+          <AllTimeLeaders brandId={league.id} gender={availableGenders.length > 0 ? selectedGender : ""} />
         )}
       </main>
     </div>

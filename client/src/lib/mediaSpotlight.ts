@@ -12,7 +12,11 @@ export type PhotoPermission = "showcase_only" | "use_with_credit" | "ask_first" 
 export type PhotographerStatus = "unclaimed" | "claimed" | "hidden";
 export type ContactPreference = "instagram" | "x" | "website" | "email";
 export type PhotoTagType = "player" | "team" | "league" | "event";
-export type PhotoSize = "thumb" | "medium" | "large";
+export type PhotoSize = "thumb" | "small" | "medium" | "large";
+/** What a creator makes. Everyone here started as a photographer; the profile now covers the rest of the media crew too. */
+export type Craft = "photo" | "video" | "design" | "social" | "writing" | "commentary";
+/** What a creator is open to, shown to other creators so they know what to ask. */
+export type OpenTo = "collabs" | "second_shooter" | "club_work" | "paid_work" | "mentoring";
 
 export interface Socials {
   instagram?: string;
@@ -35,6 +39,10 @@ export interface Photographer {
   credit_line: string | null;
   default_permission: PhotoPermission;
   teams: string[];
+  crafts: Craft[];
+  open_to: OpenTo[];
+  /** Whether the games they've said they'll be at show on their public profile (other creators always see them). */
+  attendance_public: boolean;
   is_featured: boolean;
   featured_order: number | null;
   status: PhotographerStatus;
@@ -82,7 +90,7 @@ export interface Spotlight {
 }
 
 export const PHOTOGRAPHER_COLUMNS =
-  "id, user_id, slug, display_name, handle, bio, location, avatar_path, socials, contact_preference, credit_line, default_permission, teams, is_featured, featured_order, status, created_at, updated_at";
+  "id, user_id, slug, display_name, handle, bio, location, avatar_path, socials, contact_preference, credit_line, default_permission, teams, crafts, open_to, attendance_public, is_featured, featured_order, status, created_at, updated_at";
 export const PHOTO_COLUMNS =
   "id, photographer_id, storage_path, web_path, variant_ext, width, height, file_size, mime_type, dominant_color, caption, event_name, taken_at, permission, is_public, is_showcase, showcase_order, consent_at, created_at";
 
@@ -118,6 +126,33 @@ export const TAG_TYPES: Record<PhotoTagType, string> = {
   event: "Event",
 };
 
+export const CRAFTS: Record<Craft, { label: string; title: string }> = {
+  photo: { label: "Photography", title: "Photographer" },
+  video: { label: "Video", title: "Videographer" },
+  design: { label: "Graphic design", title: "Designer" },
+  social: { label: "Social media", title: "Social media" },
+  writing: { label: "Writing", title: "Writer" },
+  commentary: { label: "Commentary and broadcast", title: "Broadcaster" },
+};
+export const CRAFT_ORDER: Craft[] = ["photo", "video", "design", "social", "writing", "commentary"];
+
+export const OPEN_TO: Record<OpenTo, string> = {
+  collabs: "Collabs",
+  second_shooter: "Second shooting",
+  club_work: "Club work",
+  paid_work: "Paid work",
+  mentoring: "Mentoring",
+};
+export const OPEN_TO_ORDER: OpenTo[] = ["collabs", "second_shooter", "club_work", "paid_work", "mentoring"];
+
+/** "Photographer", "Photographer and videographer", or "Creator" for three or more (or none set). */
+export function craftTitle(crafts: Craft[] | null | undefined): string {
+  const list = CRAFT_ORDER.filter((c) => crafts?.includes(c));
+  if (list.length === 1) return CRAFTS[list[0]].title;
+  if (list.length === 2) return `${CRAFTS[list[0]].title} and ${CRAFTS[list[1]].title.toLowerCase()}`;
+  return "Creator";
+}
+
 export const MEDIA_QUERY_KEY = ["media"] as const;
 
 const WEB_BUCKET = "photo-web";
@@ -131,9 +166,42 @@ export function photoUrl(photo: Pick<Photo, "web_path" | "variant_ext">, size: P
   return webUrl(`${photo.web_path}/${size}.${photo.variant_ext}`);
 }
 
-/** srcset across the three variants, for responsive <img>s. */
-export function photoSrcSet(photo: Pick<Photo, "web_path" | "variant_ext">): string {
-  return `${photoUrl(photo, "thumb")} 400w, ${photoUrl(photo, "medium")} 1200w, ${photoUrl(photo, "large")} 2000w`;
+/**
+ * How big each web copy of a photo is. The thumb fills a grid tile on a
+ * high-density phone; the small fills one on a high-density laptop (without
+ * it those screens fall through to the medium, four times the download); the
+ * medium fills a feed post or a laptop screen; the large fills a 4K monitor
+ * edge to edge. A photo is never enlarged, so a copy is at most the size of
+ * the original.
+ */
+export const VARIANT_RULES: Record<PhotoSize, { maxWidth?: number; maxLongEdge?: number; quality: number }> = {
+  thumb: { maxWidth: 640, quality: 0.9 },
+  small: { maxWidth: 1024, quality: 0.92 },
+  medium: { maxLongEdge: 2048, quality: 0.93 },
+  large: { maxLongEdge: 3840, quality: 0.95 },
+};
+
+/** Every copy, smallest first. */
+export const PHOTO_SIZES: PhotoSize[] = ["thumb", "small", "medium", "large"];
+
+/** The pixel width of one copy of a photo that is `width` x `height` at full size. */
+export function variantWidth(width: number, height: number, size: PhotoSize): number {
+  const rule = VARIANT_RULES[size];
+  const scale = Math.min(1, rule.maxWidth ? rule.maxWidth / width : 1, rule.maxLongEdge ? rule.maxLongEdge / Math.max(width, height) : 1);
+  return Math.max(1, Math.round(width * scale));
+}
+
+/** srcset across a photo's copies, for responsive <img>s. Pass `sizes` to leave some out (the lightbox has no use for the small ones). */
+export function photoSrcSet(photo: Pick<Photo, "web_path" | "variant_ext"> & Partial<Pick<Photo, "width" | "height">>, sizes: PhotoSize[] = PHOTO_SIZES): string {
+  // Without the photo's own size, assume one big enough for every copy to be at its full width.
+  const w = photo.width || 6000;
+  const h = photo.height || 4000;
+  const seen = new Set<number>();
+  return sizes
+    .map((size) => ({ size, width: variantWidth(w, h, size) }))
+    .filter(({ width }) => (seen.has(width) ? false : (seen.add(width), true)))
+    .map(({ size, width }) => `${photoUrl(photo, size)} ${width}w`)
+    .join(", ");
 }
 
 export function avatarUrl(p: Pick<Photographer, "avatar_path">): string | null {
@@ -373,7 +441,7 @@ export function useCurrentSpotlight() {
 }
 
 /** Calls the Media Spotlight server endpoints with the signed-in user's token (if any). */
-export async function mediaApi<T>(path: string, init: { method?: "GET" | "POST" | "PATCH"; body?: unknown } = {}): Promise<T> {
+export async function mediaApi<T>(path: string, init: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {}): Promise<T> {
   const { data: { session } } = await supabase.auth.getSession();
   const res = await fetch(path, {
     method: init.method ?? (init.body ? "POST" : "GET"),

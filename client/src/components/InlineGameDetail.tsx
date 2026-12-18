@@ -27,6 +27,7 @@ import AppGameView, { type AppGameTab } from "./game/app/AppGameView";
 import BrandedCourt from "./game/app/BrandedCourt";
 import PlayerQuickView, { type QuickViewPlayer } from "./game/app/PlayerQuickView";
 import AppPreGame from "./game/app/AppPreGame";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 export interface GameInfo {
   date: string;
@@ -101,6 +102,11 @@ interface TeamStatRow {
   tot_ssteals: number;
   tot_sblocks: number;
   tot_sturnovers: number;
+  tot_spointsinthepaint: number | null;
+  tot_spointssecondchance: number | null;
+  tot_spointsfastbreak: number | null;
+  tot_spointsfromturnovers: number | null;
+  tot_sbenchpoints: number | null;
 }
 
 interface LiveEvent {
@@ -394,6 +400,11 @@ export function InlineGameDetail({
           tot_ssteals: d[`${prefix}_stl`] ?? 0,
           tot_sblocks: d[`${prefix}_blk`] ?? 0,
           tot_sturnovers: d[`${prefix}_tov`] ?? 0,
+          tot_spointsinthepaint: d[`${prefix}_pitp`] ?? null,
+          tot_spointssecondchance: d[`${prefix}_second_chance_pts`] ?? null,
+          tot_spointsfastbreak: d[`${prefix}_fastbreak_pts`] ?? null,
+          tot_spointsfromturnovers: d[`${prefix}_pts_off_tov`] ?? null,
+          tot_sbenchpoints: d[`${prefix}_bench_pts`] ?? null,
         });
 
         if (homeName) setHomeTeamStats(makeTeamRow("home", homeName));
@@ -744,12 +755,7 @@ export function InlineGameDetail({
       );
     }
     return (
-      <div className="space-y-4" aria-busy="true">
-        <div className="ch-skel h-9 w-24" />
-        <div className="ch-skel h-[240px] md:h-[300px] !rounded-[14px]" />
-        <div className="ch-skel h-11" />
-        <div className="ch-skel h-48 !rounded-[14px]" />
-      </div>
+      <SwishLoader size="lg" label="Loading game" className="min-h-[60vh]" />
     );
   }
 

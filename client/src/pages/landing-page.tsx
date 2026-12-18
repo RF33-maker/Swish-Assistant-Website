@@ -8,18 +8,15 @@ import SLB from "@/assets/Super-League-Basketball-Logo.png"
 import NBLBE from "@/assets/NBLBE.jpg"
 import { Button } from "@/components/ui/button"
 import { X, UserPlus, Mail, Check } from "lucide-react"
-import LatestScoresSection from "@/components/home/LatestScoresSection"
 import LatestNewsSection from "@/components/home/LatestNewsSection"
 import ScoresBlock from "@/components/home/ScoresBlock"
 import TrendingPerformanceSection from "@/components/home/TrendingPerformanceSection"
 import PodcastSection from "@/components/home/PodcastSection"
 import TopPlayersSection from "@/components/home/TopPlayersSection"
 import HomeTodayBar from "@/components/home/HomeTodayBar"
-import PlatformStatsStrip from "@/components/home/PlatformStatsStrip"
 import ScrollStory from "@/components/home/story/ScrollStory"
 import ExploreSection from "@/components/home/ExploreSection"
 import HistoryComingSoon from "@/components/home/HistoryComingSoon"
-import AudienceSection from "@/components/home/AudienceSection"
 import HomeFooter from "@/components/home/HomeFooter"
 import FollowingSection from "@/components/home/FollowingSection"
 import UpNextCard from "@/components/home/UpNextCard"
@@ -27,6 +24,8 @@ import YourLeaguesSection from "@/components/home/YourLeaguesSection"
 import FeedHighlights from "@/components/home/FeedHighlights"
 import PhotographerSpotlight from "@/components/home/PhotographerSpotlight"
 import { HomeAsk, HomeModeSwitch, useHomeMode } from "@/components/home/HomeModeToggle"
+import HomeDock, { HOME_DOCKED_BAR } from "@/components/home/HomeDock"
+import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { useFollows } from "@/lib/follows"
 import SectionHeader from "@/components/home/SectionHeader"
 import { InstagramFeedSection } from "@/components/InstagramFeedSection"
@@ -60,7 +59,7 @@ function HostedLeaguesBand() {
                 key={i}
                 className="flex-shrink-0 h-14 md:h-16 w-24 md:w-28 rounded-xl bg-white ring-1 ring-black/5 flex items-center justify-center p-2.5"
               >
-                <img src={img} alt={`League ${(i % HOSTED_LEAGUE_LOGOS.length) + 1}`} className="max-h-full max-w-full object-contain" />
+                <img src={img} alt={`League ${(i % HOSTED_LEAGUE_LOGOS.length) + 1}`} loading="lazy" className="max-h-full max-w-full object-contain" />
               </div>
             ))}
           </div>
@@ -109,7 +108,9 @@ export default function LandingPage() {
 
   // The app's Home can be the site search or Ask Swish, chosen at the top.
   const [mode, setMode] = useHomeMode();
-  if (isNativeApp && mode === "ask") {
+  const { turns: askTurns } = useAskSwish();
+  // With the docked bar, Ask stays on Home until a question has been sent.
+  if (isNativeApp && mode === "ask" && (!HOME_DOCKED_BAR || askTurns.length > 0)) {
     return (
       <div
         className={`${SITE_RAIL_OFFSET} sa-pro relative min-h-screen flex flex-col [--ch-bg:#f8fafc] dark:[--ch-bg:#0a0a0f]`}
@@ -118,6 +119,8 @@ export default function LandingPage() {
         {/* The Ask panel's own background, so the header and the switch run into it without a seam. */}
         <SiteHeader hideSearch />
         <HomeAsk mode={mode} onChange={setMode} />
+        {/* The same one bar as Home's, set to Ask, for the next question. */}
+        {HOME_DOCKED_BAR && <HomeDock conversation onAsk={() => {}} onSearch={() => setMode("search")} />}
       </div>
     );
   }
@@ -130,7 +133,8 @@ export default function LandingPage() {
       {/* Layers: the scroll story paints behind everything (z-0), the page
           sits above it (z-1), and the story's basketballs are drawn over the
           top (z-2) — pointer-events-free except the page itself. */}
-      <ScrollStory />
+      {/* The balls land on the search bar; with the bar docked at the bottom there is nothing up top for them. */}
+      {!(isNativeApp && HOME_DOCKED_BAR) && <ScrollStory />}
       {/* The homepage's title used to come only from index.html, so once other
           pages started setting theirs via Helmet (e.g. /scores), navigating
           back here kept their title. Declaring it restores it in-app. */}
@@ -208,14 +212,14 @@ export default function LandingPage() {
           logo instead; other pages keep the header search. */}
       <SiteHeader hideSearch />
 
-      {/* Live scores ticker — website only: the app's Home is the user's own
-          teams and leagues, and every league's scores live on the Scores tab. */}
-      {!isNativeApp && <LatestScoresSection />}
-
       {/* Content first (Bleacher Report / StatMuse): today's bar with
           search and league shortcuts, then the games and the week's top
           performances. */}
-      <HomeTodayBar searchLeading={isNativeApp ? <HomeModeSwitch mode={mode} onChange={setMode} /> : undefined} />
+      <HomeTodayBar
+        searchLeading={isNativeApp ? <HomeModeSwitch mode={mode} onChange={setMode} /> : undefined}
+        noSearch={isNativeApp && HOME_DOCKED_BAR}
+      />
+      {isNativeApp && HOME_DOCKED_BAR && <HomeDock onAsk={() => setMode("ask")} />}
 
       {/* The app is the user's own: who they follow, their next game, their
           leagues' tables and Feed come before everything else. */}
@@ -277,10 +281,9 @@ export default function LandingPage() {
       {/* Below the content: who Swish is and what it offers */}
       <div data-story="brand">
         <HostedLeaguesBand />
-        <div className="max-w-7xl mx-auto px-5 md:px-8 pt-12 md:pt-16">
-          <PlatformStatsStrip />
-        </div>
-        <AudienceSection />
+        {/* The platform numbers (PlatformStatsStrip) and "Why Swish"
+            (AudienceSection) are off the homepage for now; both components
+            are kept so they can come back here. */}
       </div>
 
       {/* Newsletter Signup Section */}

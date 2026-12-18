@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { TeamLogo } from "@/components/TeamLogo";
+import StorylineChart from "@/components/game/StorylineChart";
 import { HalfCourt, CW, CH, MADE_STROKE, projectShot, type ShotData } from "@/components/ShotChart";
 import { PhotoOverlayPlayerPerformanceCardV1 } from "@/components/social/PhotoOverlayPlayerPerformanceCardV1";
 import { playerPhotoUrl } from "@/lib/playerPhotos";
@@ -640,8 +641,23 @@ function PreviewVisual({ v }: { v: Extract<FeedVisual, { type: "preview" }> }) {
   const hasDuel = !!v.home.star && !!v.away.star;
   return (
     <div ref={ref}>
-      <Slides>{[<TapeSlide key="t" v={v} />, hasDuel ? <DuelSlide key="d" v={v} photos={photos} /> : null]}</Slides>
+      <Slides>{[
+        v.story ? <StorySlide key="s" story={v.story} /> : null,
+        <TapeSlide key="t" v={v} />,
+        hasDuel ? <DuelSlide key="d" v={v} photos={photos} /> : null,
+      ]}</Slides>
     </div>
+  );
+}
+
+/** The preview's lead storyline with its chart: a team's run or a player's. */
+function StorySlide({ story }: { story: NonNullable<Extract<FeedVisual, { type: "preview" }>["story"]> }) {
+  return (
+    <Panel className="h-full">
+      <Kicker>{story.eyebrow}</Kicker>
+      <div className="mt-1.5 text-[15px] font-semibold leading-snug text-[color:var(--ch-text)]">{story.headline}</div>
+      <StorylineChart visual={story.visual} size="lg" />
+    </Panel>
   );
 }
 

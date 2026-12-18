@@ -24,6 +24,7 @@ import { playerPath, teamPath } from "@shared/seo";
 import { clubSlug } from "@shared/teamIdentity";
 import { foldName } from "@shared/playerNameKey";
 import type { LineupMetric } from "@/types/lineups";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * /stats — the app's Stats tab, laid out like the NBA's stats pages: Players,
@@ -254,14 +255,6 @@ function Pager({ page, pages, rows, onPage, note }: { page: number; pages: numbe
 const thBase = "border-b border-[color:var(--ch-border-strong)] py-2 text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap";
 const stickyCell = "sticky left-0 z-[1] bg-[color:var(--ch-bg)] border-r border-[color:var(--ch-border-strong)]";
 
-function SkeletonRows() {
-  return (
-    <div className="flex flex-col gap-2 pt-2">
-      {Array.from({ length: 8 }, (_, i) => <div key={i} className="ch-skel h-11 rounded-lg" />)}
-    </div>
-  );
-}
-
 function Empty({ title, detail }: { title: string; detail?: string }) {
   return (
     <div className="flex flex-col items-center gap-1 py-14 text-center">
@@ -430,7 +423,7 @@ export default function StatsPage() {
         )}
 
         {!league && !catalogueLoading && !catalogueError && prefsReady && <Empty title="No stats yet" />}
-        {(catalogueLoading || (!league && !prefsReady)) && <SkeletonRows />}
+        {(catalogueLoading || (!league && !prefsReady)) && <SwishLoader size="lg" label="Loading stats" className="min-h-[40dvh]" />}
 
         {competition && view === "players" && (
           <PlayersTable
@@ -655,7 +648,7 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
     return () => { live = false; window.clearTimeout(timer); };
   }, [shownTeams, leagueKey]);
 
-  if (isLoading) return <SkeletonRows />;
+  if (isLoading) return <SwishLoader size="lg" label="Loading stats" className="min-h-[40dvh]" />;
   if (isError) return <Empty title="Stats couldn't load" detail="Check your connection and try again." />;
 
   const qualifierNote = !showAll && (
@@ -830,7 +823,7 @@ function TeamsTable({ competition, mode, sortCol, ascending, isMyTeam, go }: {
   const { data: lines, isLoading, isError } = useTeamLines(competition);
   const rows = useMemo(() => sortLines(lines ?? [], sortCol, mode, ascending), [lines, sortCol, mode, ascending]);
 
-  if (isLoading) return <SkeletonRows />;
+  if (isLoading) return <SwishLoader size="lg" label="Loading stats" className="min-h-[40dvh]" />;
   if (isError) return <Empty title="Stats couldn't load" detail="Check your connection and try again." />;
   if (rows.length === 0) return <Empty title="No team stats yet" />;
 
@@ -912,7 +905,7 @@ function LineupsTable({ competition, team, metric, isMyTeam, go }: {
       </div>
 
       {isLoading ? (
-        <SkeletonRows />
+        <SwishLoader size="lg" label="Loading stats" className="min-h-[40dvh]" />
       ) : isError ? (
         <Empty title="Lineups couldn't load" detail="Check your connection and try again." />
       ) : !data || data.units.length === 0 ? (

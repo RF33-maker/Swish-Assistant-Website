@@ -159,6 +159,8 @@ export interface DetectedAlert {
 }
 
 const UPSET_MIN_PLAYED = 3;
+/** Places apart in the table, e.g. 7th leading 2nd. Closer than this isn't an upset. */
+const UPSET_MIN_PLACES = 5;
 const COMEBACK_DOWN = 15;
 const COMEBACK_WITHIN = 3;
 const CLOSE_SECONDS = 180;
@@ -187,7 +189,7 @@ const ordinal = (n: number) => {
 };
 
 /** 272 → "4:32"; under a minute keeps tenths: 4.3 → "4.3s". */
-function clockText(seconds: number): string {
+export function clockText(seconds: number): string {
   if (seconds < 60) return `${Math.max(0, Math.floor(seconds * 10) / 10)}s`;
   const s = Math.floor(seconds);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -254,6 +256,7 @@ export const ALERT_EMOJI: Record<string, string> = {
   rebounds_15: "🤯",
   assists_10: "🤯",
   threes_6: "🤯",
+  pickem_reminder: "🗓️",
 };
 
 const sideOf = (p: AlertPlayerLine): 1 | 2 | null => (p.side === "1" ? 1 : p.side === "2" ? 2 : null);
@@ -441,14 +444,14 @@ export function detectGameAlerts(
       });
     }
 
-    // Upset on: the lower-placed side leading in the 4th.
+    // Upset on: a side well below the other in the table leading in the 4th.
     if (!upsetSent && standings && e.period === 4 && !isOvertime(e) && h !== a) {
       const { home, away } = standings;
-      if (home.played >= UPSET_MIN_PLAYED && away.played >= UPSET_MIN_PLAYED && home.position !== away.position) {
+      if (home.played >= UPSET_MIN_PLAYED && away.played >= UPSET_MIN_PLAYED) {
         const leader: 1 | 2 = h > a ? 1 : 2;
         const leaderPos = leader === 1 ? home.position : away.position;
         const otherPos = leader === 1 ? away.position : home.position;
-        if (leaderPos > otherPos) {
+        if (leaderPos - otherPos >= UPSET_MIN_PLACES) {
           upsetSent = true;
           add({
             alertKey: "upset",

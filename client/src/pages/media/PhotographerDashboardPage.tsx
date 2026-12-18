@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import TeamPicker from "@/components/creators/TeamPicker";
+import { CRAFT_OPTIONS, OPEN_TO_OPTIONS, PillPicker } from "@/components/creators/CreatorBits";
 import { Link, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Helmet } from "react-helmet-async";
@@ -20,7 +22,6 @@ import {
   fetchTags,
   formatBytes,
   photoUrl,
-  splitTeams,
   useMyPhotographer,
   type ContactPreference,
   type Photo,
@@ -30,6 +31,7 @@ import {
   type Photographer,
 } from "@/lib/mediaSpotlight";
 import { acceptsFile, deletePhoto, originalDownloadUrl, prepareImage, uploadAvatar, uploadPhoto } from "@/lib/photoUpload";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const INPUT = "ch-input h-10 w-full px-3 text-[14px]";
 const LABEL = "mb-1 block text-[12px] font-semibold uppercase tracking-wide text-[color:var(--ch-text-2)]";
@@ -45,7 +47,9 @@ function ProfileForm({ photographer, onSaved }: { photographer: Photographer; on
     handle: cleanHandle(photographer.handle),
     bio: photographer.bio ?? "",
     location: photographer.location ?? "",
-    teams: photographer.teams.join(", "),
+    crafts: photographer.crafts ?? [],
+    open_to: photographer.open_to ?? [],
+    attendance_public: !!photographer.attendance_public,
     instagram: photographer.socials?.instagram ?? "",
     x: photographer.socials?.x ?? "",
     website: photographer.socials?.website ?? "",
@@ -69,7 +73,9 @@ function ProfileForm({ photographer, onSaved }: { photographer: Photographer; on
         handle: cleanHandle(draft.handle) || null,
         bio: draft.bio.trim() || null,
         location: draft.location.trim() || null,
-        teams: splitTeams(draft.teams),
+        crafts: draft.crafts,
+        open_to: draft.open_to,
+        attendance_public: draft.attendance_public,
         socials: {
           instagram: cleanHandle(draft.instagram) || undefined,
           x: cleanHandle(draft.x) || undefined,
@@ -139,11 +145,37 @@ function ProfileForm({ photographer, onSaved }: { photographer: Photographer; on
           <label htmlFor="pf-location" className={LABEL}>Location</label>
           <input id="pf-location" value={draft.location} onChange={set("location")} className={INPUT} placeholder="e.g. Manchester" />
         </div>
-        <div>
-          <label htmlFor="pf-teams" className={LABEL}>Teams and leagues you cover</label>
-          <input id="pf-teams" value={draft.teams} onChange={set("teams")} className={INPUT} placeholder="Comma separated" />
-        </div>
       </div>
+
+      <fieldset>
+        <legend className={LABEL}>What you make</legend>
+        <PillPicker label="What you make" options={CRAFT_OPTIONS} value={draft.crafts} onChange={(crafts) => setDraft((d) => ({ ...d, crafts }))} />
+      </fieldset>
+
+      <fieldset>
+        <legend className={LABEL}>Open to</legend>
+        <PillPicker label="Open to" options={OPEN_TO_OPTIONS} value={draft.open_to} onChange={(open_to) => setDraft((d) => ({ ...d, open_to }))} />
+        <p className="mt-1.5 text-[12px] text-[color:var(--ch-muted)]">Shown to other creators, so they know what to ask you about.</p>
+      </fieldset>
+
+      <div>
+        <div className={LABEL}>Teams you work with</div>
+        <TeamPicker photographerId={photographer.id} />
+        <p className="mt-1.5 text-[12px] text-[color:var(--ch-muted)]">Saved as you go. Their fixtures appear under Games in the creator space, where you say which ones you'll be at.</p>
+      </div>
+
+      <label className="flex items-start gap-3 text-[14px] text-[color:var(--ch-text)]">
+        <input
+          type="checkbox"
+          checked={draft.attendance_public}
+          onChange={(e) => setDraft((d) => ({ ...d, attendance_public: e.target.checked }))}
+          className="mt-0.5 h-4 w-4 accent-[color:var(--ch-accent)]"
+        />
+        <span>
+          Show the games I'll be at on my public profile
+          <span className="block text-[12px] text-[color:var(--ch-muted)]">Off, only other creators see them. On, players and fans can see which games you're shooting.</span>
+        </span>
+      </label>
 
       <fieldset>
         <legend className={LABEL}>Socials and contact</legend>
@@ -524,7 +556,7 @@ export default function PhotographerDashboardPage() {
   const shell = (children: React.ReactNode) => (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <Helmet>
-        <title>Photographer dashboard | Swish Assistant</title>
+        <title>Creator dashboard | Swish Assistant</title>
         <meta name="robots" content="noindex" />
       </Helmet>
       <SiteHeader />
@@ -532,20 +564,20 @@ export default function PhotographerDashboardPage() {
     </div>
   );
 
-  if (loading) return shell(<div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>);
+  if (loading) return shell(<SwishLoader size="lg" label="Loading your photos" className="min-h-[50vh]" />);
 
   if (!photographer) {
     return shell(
       <div className="ch-rise max-w-xl">
         <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">Media Spotlight</div>
-        <h1 className="ch-display mt-1.5 text-[2.25rem] font-bold uppercase leading-[0.95] tracking-tight text-[color:var(--ch-text)]">No photographer profile yet</h1>
+        <h1 className="ch-display mt-1.5 text-[2.25rem] font-bold uppercase leading-[0.95] tracking-tight text-[color:var(--ch-text)]">No creator profile yet</h1>
         <p className="mt-3 text-[15px] text-[color:var(--ch-text-2)]">
           {adminTarget
             ? "That photographer doesn't exist."
-            : "Profiles are set up by Swish and claimed through an invite link. If you shoot the game, get in touch and we'll create yours."}
+            : "Profiles are set up by Swish. If you shoot, film or design around the game, tell us who you are and we'll create yours."}
         </p>
         <Link href={adminTarget ? "/admin/media" : "/media#get-involved"} className="ch-btn ch-btn-primary mt-5 h-10 px-4">
-          {adminTarget ? "Back to Media admin" : "Get in touch"}
+          {adminTarget ? "Back to Media admin" : "Ask to join"}
         </Link>
       </div>,
     );
@@ -567,17 +599,22 @@ export default function PhotographerDashboardPage() {
           <div className="flex items-center gap-4">
             <PhotographerAvatar photographer={photographer} size={56} />
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">{adminTarget ? "Editing as admin" : "Your photographer profile"}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[color:var(--ch-accent)]">{adminTarget ? "Editing as admin" : "Your creator profile"}</div>
               <h1 className="ch-display mt-1 text-[2rem] font-bold uppercase leading-[0.95] tracking-tight text-[color:var(--ch-text)] md:text-[2.75rem]">{photographer.display_name}</h1>
             </div>
           </div>
-          <Link href={`/media/photographers/${photographer.slug}`} className="ch-btn ch-btn-ghost h-10 gap-1.5 px-4">
-            Public profile <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {!adminTarget && photographer.status === "claimed" && (
+              <Link href="/media/creators" className="ch-btn ch-btn-primary h-10 px-4" data-testid="dashboard-creator-space">Creator space</Link>
+            )}
+            <Link href={`/media/photographers/${photographer.slug}`} className="ch-btn ch-btn-ghost h-10 gap-1.5 px-4">
+              Public profile <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
         {welcome && (
           <div className="mt-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-[14px] text-emerald-800 dark:text-emerald-300">
-            Your profile is yours. Add a few photos to start, then check the details on the Profile tab.
+            Your profile is yours, and Swish+ is now on your account, free. Add a few photos to start, then pick your teams on the Profile tab.
           </div>
         )}
       </header>
@@ -601,7 +638,7 @@ export default function PhotographerDashboardPage() {
         {tab === "profile" && <ProfileForm key={photographer.updated_at} photographer={photographer} onSaved={refresh} />}
         {tab === "photos" &&
           (photosQuery.isLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>
+            <SwishLoader label="Loading your photos" className="min-h-[160px]" />
           ) : !photosQuery.data?.photos.length ? (
             <div className="py-12 text-center text-[15px] text-[color:var(--ch-text-2)]">
               No photos yet.{" "}

@@ -10,6 +10,7 @@ import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
 import { areSamePlayer } from "@/hooks/useGlobalSearch";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
 const MIN_QUERY = 2;
@@ -263,9 +264,7 @@ export default function PlayersListPage() {
               <p className="text-sm text-[color:var(--ch-muted)]">Keep typing — at least {MIN_QUERY} letters.</p>
             )
           ) : isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4" aria-busy="true">
-              {Array.from({ length: 6 }, (_, i) => <div key={i} className="ch-skel h-[84px] rounded-[14px]" />)}
-            </div>
+            <SwishLoader label="Searching players" className="min-h-[240px]" />
           ) : isError ? (
             <div className="py-8 text-center text-sm text-[color:var(--ch-text-2)]">
               Search isn't available right now. Please try again in a moment.

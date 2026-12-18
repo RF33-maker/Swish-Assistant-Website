@@ -10,6 +10,7 @@ import { generateTrendingCardBlob } from "@/lib/generateTrendingCard";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { tidyTeamNames } from "@/lib/feed";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface PerfRow {
   league_id: string;
@@ -312,25 +313,7 @@ export default function LeagueTrendingPerformances({ leagueSlug, brandColor, lim
 
   if (isLoading) {
     return (
-      <div className="w-full">
-        <div className="h-5 w-48 bg-slate-200 dark:bg-neutral-800 rounded animate-pulse mb-3" />
-        <div className="flex flex-col gap-2">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="flex items-center gap-3 ch-tile px-3 py-2.5 animate-pulse">
-              <div className="h-9 w-9 rounded-full bg-slate-200 dark:bg-neutral-800 shrink-0" />
-              <div className="flex-1 space-y-1.5">
-                <div className="h-3 w-32 bg-slate-200 dark:bg-neutral-800 rounded" />
-                <div className="h-2.5 w-20 bg-slate-200 dark:bg-neutral-800 rounded" />
-              </div>
-              <div className="flex gap-4 shrink-0">
-                {[0, 1, 2, 3, 4, 5, 6].map((j) => (
-                  <div key={j} className="h-8 w-8 bg-slate-200 dark:bg-neutral-800 rounded" />
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <SwishLoader label="Loading performances" className="min-h-[260px]" />
     );
   }
 

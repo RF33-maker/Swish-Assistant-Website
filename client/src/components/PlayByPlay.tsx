@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flowTint, usePacedReveal } from "@/hooks/usePacedReveal";
 import { clockSeconds } from "@/lib/playPacing";
+import { SwishLoader } from "@/components/ui/swish-loader";
+import { LiveDot } from "@/components/ui/live-dot";
 
 export interface PlayByPlayEvent {
   id: number | string;
@@ -235,10 +237,7 @@ export default function PlayByPlay<T extends PlayByPlayEvent>({
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--ch-border-strong)] pb-3">
         <h3 className="ch-section-title flex items-center gap-2">
           {isLive && (
-            <span className="relative flex h-2 w-2" aria-hidden="true">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-500 opacity-75 motion-reduce:animate-none" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-            </span>
+            <LiveDot className="h-2 w-2" />
           )}
           Play by play
         </h3>
@@ -302,9 +301,7 @@ export default function PlayByPlay<T extends PlayByPlayEvent>({
       )}
 
       {loading ? (
-        <div className="space-y-2 py-4">
-          {[0, 1, 2, 3, 4].map((i) => <div key={i} className="ch-skel h-9" />)}
-        </div>
+        <SwishLoader label="Loading play-by-play" className="min-h-[240px]" />
       ) : chronological.length === 0 ? (
         <p className="py-10 text-center text-sm text-[color:var(--ch-text-2)]">{emptyMessage}</p>
       ) : latestFirst.length === 0 ? (

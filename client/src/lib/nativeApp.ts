@@ -1,17 +1,21 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { Directory, Filesystem } from "@capacitor/filesystem";
-import { Keyboard } from "@capacitor/keyboard";
+import { Keyboard, KeyboardStyle } from "@capacitor/keyboard";
 import { Share } from "@capacitor/share";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { toast } from "@/hooks/use-toast";
 import { saveFile, type SaveResult } from "@/lib/saveFile";
 
-export const SITE_ORIGIN = "https://swishassistant.com";
+// The live site, which the app's /api calls go to. VITE_NATIVE_SITE_ORIGIN
+// points a simulator build at a local server instead, to try server changes
+// before they're deployed (e.g. http://127.0.0.1:5050). Never set it for a release.
+export const SITE_ORIGIN = import.meta.env.VITE_NATIVE_SITE_ORIGIN || "https://swishassistant.com";
 
 export const isNativeApp = Capacitor.isNativePlatform();
 
 // The app's own plugin, in ios/App/App/AppViewController.swift.
 const Photos = registerPlugin<{ saveImage(options: { data: string }): Promise<void> }>("Photos");
+const Device = registerPlugin<{ setAppearance(options: { dark: boolean }): Promise<void> }>("Device");
 
 type WindowWithCapacitor = Window & { CapacitorWebFetch?: typeof fetch };
 
@@ -110,6 +114,19 @@ function syncStatusBar() {
   const root = document.documentElement;
   const dark = root.classList.contains("dark") || root.classList.contains("story-open") || root.classList.contains("status-bar-light");
   void StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
+  syncAppearance(root.classList.contains("dark"));
+}
+
+// The app's theme is its own (ThemeProvider), not the phone's. The native
+// screen behind the page shows while the keyboard opens and the page shrinks,
+// so it, and the keyboard, must follow the app: otherwise a phone in dark
+// mode puts a black band and a dark keyboard under a light app.
+let appearance: boolean | undefined;
+function syncAppearance(dark: boolean) {
+  if (dark === appearance) return;
+  appearance = dark;
+  void Device.setAppearance({ dark }).catch(() => {});
+  void Keyboard.setStyle({ style: dark ? KeyboardStyle.Dark : KeyboardStyle.Light }).catch(() => {});
 }
 
 export function installNativeApp() {
@@ -159,7 +176,13 @@ export function installNativeApp() {
   );
 
   void Keyboard.setAccessoryBarVisible({ isVisible: false });
-  void Keyboard.addListener("keyboardWillShow", () => root.classList.add("keyboard-open"));
+  void Keyboard.addListener("keyboardWillShow", (info) => {
+    // For Home's docked bar: the full screen height (taken before the page
+    // shrinks) and the keyboard's, so it can ride up with the keyboard.
+    if (!root.classList.contains("keyboard-open")) root.style.setProperty("--kb-screen-h", `${window.innerHeight}px`);
+    root.style.setProperty("--kb-h", `${info.keyboardHeight}px`);
+    root.classList.add("keyboard-open");
+  });
   void Keyboard.addListener("keyboardWillHide", () => root.classList.remove("keyboard-open"));
 
   syncStatusBar();

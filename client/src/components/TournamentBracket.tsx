@@ -2,6 +2,7 @@ import { useState } from "react";
 import { TeamLogo } from "./TeamLogo";
 import { supabase } from "@/lib/supabase";
 import { useQuery } from "@tanstack/react-query";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface TournamentBracketProps {
   leagueId: string;
@@ -218,10 +219,7 @@ export function TournamentBracket({ leagueId, onGameClick }: TournamentBracketPr
 
   if (isLoading) {
     return (
-      <div className="text-center py-12">
-        <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-        <p className="text-gray-600 mt-4">Loading bracket...</p>
-      </div>
+      <SwishLoader label="Loading bracket" className="min-h-[240px]" />
     );
   }
 

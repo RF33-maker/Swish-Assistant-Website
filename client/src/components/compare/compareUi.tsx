@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { CopiedIcon } from "@/components/ui/animated-state-icons";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The pieces the league page's player and team comparisons are both built from,
@@ -218,7 +219,7 @@ export function Suggestions({
 }) {
   return (
     <div className="border-t border-[color:var(--ch-border-strong)] pt-4 md:pt-6" data-testid="compare-suggestions">
-      <p className="text-center text-sm text-[color:var(--ch-text-2)]">{loading ? "Loading…" : intro}</p>
+      {loading ? <SwishLoader label="Loading suggestions" /> : <p className="text-center text-sm text-[color:var(--ch-text-2)]">{intro}</p>}
       {suggestions.length > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {suggestions.map((s, idx) => (
@@ -458,10 +459,7 @@ export function CompareRows({
 
 export function CompareLoading() {
   return (
-    <div className="py-10 text-center">
-      <div className="inline-block h-7 w-7 animate-spin rounded-full border-[3px] border-[color:var(--ch-border-strong)] border-t-[color:var(--ch-text)]" />
-      <p className="mt-2 text-sm text-[color:var(--ch-text-2)]">Loading comparison…</p>
-    </div>
+    <SwishLoader label="Loading comparison" className="min-h-[220px]" />
   );
 }
 

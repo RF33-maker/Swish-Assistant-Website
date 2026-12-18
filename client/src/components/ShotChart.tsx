@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { Target } from "lucide-react";
 import { analyseDistribution } from "@/lib/shotDistribution";
 
@@ -32,6 +32,12 @@ interface ShotChartFilters {
 interface ShotChartProps {
   shots: ShotData[];
   filters?: ShotChartFilters;
+  /**
+   * Called with the shots left after the chart's own filters, and a short
+   * label for them ("Mid-Range · Makes Only"; empty when nothing is filtered),
+   * so a share image can show what the visitor is looking at.
+   */
+  onFilteredChange?: (shots: ShotData[], label: string) => void;
   title?: string;
   loading?: boolean;
   emptyMessage?: string;
@@ -47,6 +53,7 @@ import {
   CW, CH, CENTER_X, BASKET_CY, RIM_R, BB_HALF, BB_Y, RA_R, PAINT_W, PAINT_TOP, PAINT_BOT, PAINT_L,
   FT_RADIUS, TP_R, CORNER_LINE_X_L, CORNER_LINE_X_R, CORNER_END_Y, projectShot, shotZone,
 } from "@shared/shotZones";
+import { SwishLoader } from "@/components/ui/swish-loader";
 export { CW, CH, projectShot, shotZone };
 
 // Court geometry lives in shared/shotZones.ts, so Ask Swish zones shots the same way.
@@ -241,6 +248,7 @@ export default function ShotChart({
   pulseRecent = false,
   shareMode = false,
   flat = true,
+  onFilteredChange,
 }: ShotChartProps) {
   const {
     showPlayerFilter = false,
@@ -292,6 +300,9 @@ export default function ShotChart({
     return Array.from(set).sort();
   }, [shots]);
 
+  // Zones are fixed per shot: work them out once, not on every filter change.
+  const zoneOf = useMemo(() => new Map(shots.map((s) => [s, projectShot(s).zone] as const)), [shots]);
+
   const filteredShots = useMemo(() => {
     return shots.filter((shot) => {
       if (playerFilter !== "all" && shot.player_id !== playerFilter) return false;
@@ -303,11 +314,26 @@ export default function ShotChart({
       if (subTypeFilter !== "all" && shot.sub_type !== subTypeFilter) return false;
       if (zoneFilter !== "all") {
         const allowed = ZONE_FILTER_MAP[zoneFilter];
-        if (allowed && !allowed.includes(projectShot(shot).zone)) return false;
+        if (allowed && !allowed.includes(zoneOf.get(shot) ?? projectShot(shot).zone)) return false;
       }
       return true;
     });
-  }, [shots, playerFilter, quarterFilter, teamFilter, resultFilter, shotTypeFilter, subTypeFilter, zoneFilter]);
+  }, [shots, zoneOf, playerFilter, quarterFilter, teamFilter, resultFilter, shotTypeFilter, subTypeFilter, zoneFilter]);
+
+  // Tell the page what is showing (for its share image). A ref keeps an inline
+  // callback from re-running this on every render.
+  const onFilteredChangeRef = useRef(onFilteredChange);
+  onFilteredChangeRef.current = onFilteredChange;
+  useEffect(() => {
+    if (!onFilteredChangeRef.current) return;
+    const parts: string[] = [];
+    if (zoneFilter !== "all") parts.push(ZONE_FILTER_OPTIONS.find((z) => z.value === zoneFilter)?.label ?? zoneFilter);
+    if (shotTypeFilter !== "all") parts.push(shotTypeFilter === "3pt" ? "3PT" : "2PT");
+    if (subTypeFilter !== "all") parts.push(formatSubType(subTypeFilter));
+    if (quarterFilter !== "all") parts.push(Number(quarterFilter) > 4 ? `OT${Number(quarterFilter) - 4}` : `Q${quarterFilter}`);
+    if (resultFilter !== "all") parts.push(resultFilter === "makes" ? "Makes Only" : "Misses Only");
+    onFilteredChangeRef.current(filteredShots, parts.join(" · "));
+  }, [filteredShots, zoneFilter, shotTypeFilter, subTypeFilter, quarterFilter, resultFilter]);
 
   const activeFilterCount = [
     playerFilter,
@@ -404,10 +430,7 @@ export default function ShotChart({
 
   if (loading) {
     return (
-      <div className="p-8 text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500 mx-auto"></div>
-        <p className="mt-4 text-slate-600 dark:text-slate-400">Loading shot data...</p>
-      </div>
+      <SwishLoader label="Loading shots" className="min-h-[260px]" />
     );
   }
 
@@ -537,12 +560,13 @@ export default function ShotChart({
       {hasFilters && (
         <div className={flat ? undefined : "bg-gray-50 dark:bg-neutral-800 rounded-lg p-3 md:p-4 border border-gray-200 dark:border-neutral-700"}>
           <div className="flex flex-col md:flex-row gap-3 md:gap-4 items-start md:items-center justify-between">
-            <div className="flex flex-wrap gap-2 md:gap-3 w-full md:w-auto">
+            <div className="shot-filter-row flex flex-wrap gap-2 md:gap-3 w-full md:w-auto">
               {showPlayerFilter && players.length > 0 && (
                 <select
                   value={playerFilter}
+                  data-active={playerFilter !== "all" || undefined}
                   onChange={(e) => setPlayerFilter(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">All Players</option>
                   {players.map((p) => (
@@ -554,8 +578,9 @@ export default function ShotChart({
               {showQuarterFilter && (
                 <select
                   value={quarterFilter}
+                  data-active={quarterFilter !== "all" || undefined}
                   onChange={(e) => setQuarterFilter(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">All Quarters</option>
                   <option value="1">Q1</option>
@@ -571,8 +596,9 @@ export default function ShotChart({
               {showTeamFilter && (
                 <select
                   value={teamFilter}
+                  data-active={teamFilter !== "all" || undefined}
                   onChange={(e) => setTeamFilter(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">Both Teams</option>
                   <option value="1">{teamNames?.home || "Home"}</option>
@@ -583,8 +609,9 @@ export default function ShotChart({
               {showShotTypeFilter && (
                 <select
                   value={shotTypeFilter}
+                  data-active={shotTypeFilter !== "all" || undefined}
                   onChange={(e) => setShotTypeFilter(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter shot-filter-type px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">All Shot Types</option>
                   <option value="2pt">2PT</option>
@@ -595,8 +622,9 @@ export default function ShotChart({
               {showZoneFilter && (
                 <select
                   value={zoneFilter}
+                  data-active={zoneFilter !== "all" || undefined}
                   onChange={(e) => setZoneFilter(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter shot-filter-zone px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">All Areas</option>
                   {ZONE_FILTER_OPTIONS.map((z) => (
@@ -608,8 +636,9 @@ export default function ShotChart({
               {showSubTypeFilter && subTypes.length > 0 && (
                 <select
                   value={subTypeFilter}
+                  data-active={subTypeFilter !== "all" || undefined}
                   onChange={(e) => setSubTypeFilter(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">All Sub Types</option>
                   {subTypes.map((st) => (
@@ -621,8 +650,9 @@ export default function ShotChart({
               {showResultFilter && (
                 <select
                   value={resultFilter}
+                  data-active={resultFilter !== "all" || undefined}
                   onChange={(e) => setResultFilter(e.target.value)}
-                  className="px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
+                  className="shot-filter px-3 py-2 text-sm border border-gray-300 dark:border-neutral-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white dark:bg-neutral-700 text-slate-800 dark:text-white"
                 >
                   <option value="all">All Shots</option>
                   <option value="makes">Makes Only</option>
@@ -634,7 +664,7 @@ export default function ShotChart({
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="px-3 py-2 text-sm font-medium rounded-lg text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-neutral-700 transition-colors"
+                  className="shot-filter-reset px-3 py-2 text-sm font-medium rounded-lg text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-neutral-700 transition-colors"
                 >
                   Reset{activeFilterCount > 1 ? ` (${activeFilterCount})` : ""}
                 </button>

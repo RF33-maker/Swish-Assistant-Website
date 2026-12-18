@@ -4,6 +4,8 @@ import { Link } from "wouter";
 import { TeamLogo } from "@/components/TeamLogo";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { useScores } from "@/lib/scores";
+import { SwishLoader } from "@/components/ui/swish-loader";
+import { LiveDot } from "@/components/ui/live-dot";
 
 interface LeagueRow {
   league_id: string;
@@ -173,18 +175,6 @@ function buildRecords(games: GameRow[]): Record<string, string> {
     out[team] = `${r.w}-${r.l}`;
   });
   return out;
-}
-
-function ScoreCardSkeleton() {
-  return (
-    <div className="flex-shrink-0 w-36 sm:w-56 rounded-lg bg-white dark:bg-neutral-900 border border-slate-200 dark:border-neutral-800 p-3 animate-pulse">
-      <div className="h-3 w-16 bg-slate-100 dark:bg-neutral-800 rounded mb-3" />
-      <div className="space-y-2">
-        <div className="h-5 bg-slate-100 dark:bg-neutral-800 rounded" />
-        <div className="h-5 bg-slate-100 dark:bg-neutral-800 rounded" />
-      </div>
-    </div>
-  );
 }
 
 const SLOTS_PER_LEAGUE = 4;
@@ -412,9 +402,7 @@ export default function LatestScoresSection() {
     <section className="bg-slate-50 dark:bg-[#0a0a0f] text-slate-900 dark:text-white border-b border-slate-200 dark:border-neutral-800">
       <div className="max-w-7xl mx-auto px-4 md:px-6 py-3 md:py-4 relative">
         {loading ? (
-          <div className="flex gap-3 overflow-hidden">
-            {[0, 1, 2, 3, 4].map((i) => <ScoreCardSkeleton key={i} />)}
-          </div>
+          <SwishLoader label="Loading scores" className="h-[104px] py-0" />
         ) : groups.length === 0 ? (
           <div className="text-xs text-slate-500 dark:text-neutral-400 py-2 text-center">
             No recent or upcoming games yet.
@@ -460,7 +448,7 @@ export default function LatestScoresSection() {
                                 {formatDate(g.match_time)}
                               </span>
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-red-400 bg-red-500/15 px-1.5 py-0.5 rounded">
-                                <span className="h-1.5 w-1.5 rounded-full bg-red-500 animate-pulse" />
+                                <LiveDot />
                                 LIVE
                               </span>
                             </div>

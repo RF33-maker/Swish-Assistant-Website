@@ -6,6 +6,7 @@ import { useHeadshotUrl } from "@/components/PlayerHeadshot";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { heightLabel, nameCase, usePlayerQuickView, useQuickViewPhoto, type CareerSeason } from "@/lib/playerQuickView";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's player quick view: a sheet from the bottom of a game, opened from
@@ -147,10 +148,7 @@ function GameLine({ line }: { line: QuickViewLine }) {
 function Career({ seasons, loading }: { seasons: CareerSeason[] | null; loading: boolean }) {
   if (loading && !seasons) {
     return (
-      <div className="space-y-3 py-4" aria-busy="true">
-        <div className="ch-skel h-16" />
-        <div className="ch-skel h-40" />
-      </div>
+      <SwishLoader label="Loading career" className="min-h-[240px]" />
     );
   }
   if (!seasons || seasons.length === 0) {

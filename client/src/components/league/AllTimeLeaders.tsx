@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { gamePath } from "@shared/seo";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * All-time leaders for a league brand: every public season at once, so a whole
@@ -52,8 +53,11 @@ type Scope = "all" | "league";
 const MIN_GAME_OPTIONS = [10, 25, 50, 100];
 /** About two and a half seasons by default; smaller brands drop down until a board fills. */
 const DEFAULT_MIN_ORDER = [50, 25, 10];
+/** Names a board shows at first; Show more adds the same again, up to the deepest the server sends. */
 const SHORT_LIST = 10;
-const LONG_LIST = 25;
+/** The server sends careers that reach a board's top 50 (BOARD_DEPTH) and 25 records a stat. */
+const MAX_CAREER_LIST = 50;
+const MAX_RECORD_LIST = 25;
 
 type CareerBoard = {
   title: string;
@@ -167,7 +171,7 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
   const [view, setView] = useState<View>("averages");
   const [scope, setScope] = useState<Scope>("all");
   const [minGames, setMinGames] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [listLength, setListLength] = useState(SHORT_LIST);
   const [data, setData] = useState<AllTimeData | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -194,7 +198,7 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
     return fits ?? MIN_GAME_OPTIONS[0];
   }, [data, minGames]);
 
-  const listLength = expanded ? LONG_LIST : SHORT_LIST;
+  const maxList = view === "records" ? MAX_RECORD_LIST : MAX_CAREER_LIST;
 
   const careerBoards = useMemo(() => {
     if (!data || view === "records") return [];
@@ -263,9 +267,7 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
       </div>
 
       {loading && (
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
-          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="ch-skel h-72 rounded-[10px]" />)}
-        </div>
+        <SwishLoader label="Loading all-time leaders" className="min-h-[320px]" />
       )}
 
       {!loading && failed && (
@@ -332,9 +334,15 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
             {scope === "league" ? "League games only: cups, trophies and play-offs are left out. " : "Every public game, cups and play-offs included. "}
             Careers join a player's seasons under one name; old seasons can carry gaps where the live feed did.
           </p>
-          <button onClick={() => setExpanded((e) => !e)} className="ch-btn ch-btn-ghost h-9 px-3.5 text-xs">
-            {expanded ? `Show top ${SHORT_LIST}` : `Show top ${LONG_LIST}`}
-          </button>
+          {listLength < maxList ? (
+            <button onClick={() => setListLength((n) => Math.min(maxList, n + SHORT_LIST))} className="ch-btn ch-btn-ghost h-9 px-3.5 text-xs">
+              Show more · top {Math.min(maxList, listLength + SHORT_LIST)}
+            </button>
+          ) : (
+            <button onClick={() => setListLength(SHORT_LIST)} className="ch-btn ch-btn-ghost h-9 px-3.5 text-xs">
+              Show top {SHORT_LIST}
+            </button>
+          )}
         </div>
       )}
     </section>

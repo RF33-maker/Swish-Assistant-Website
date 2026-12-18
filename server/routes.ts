@@ -6,31 +6,66 @@ import { ObjectStorageService, ObjectNotFoundError } from "./objectStorage";
 import { supabaseAdmin } from "./supabaseServiceClient";
 import { detectDuplicates } from "./playerMergeUtils";
 import { generateReportNarrative, narrativeAvailable } from "./matchNarrative";
-import { computeLineups } from "./lineupsService";
+import { computeLineupCombos, computeLineups } from "./lineupsService";
+import { plusAccessFor } from "./billing/plusAccess";
+import { computeTeamClutch } from "./clutchService";
 import type { LineupMetric } from "./lineups";
 import { resolveAmbiguousTeam, syncTeamIdentitiesForLeague, teamClubKey } from "./teamIdentityService";
 import { getTeamCompetitions } from "./teamCompetitions";
 import { getLeagueSides } from "./teamSides";
 import { clubLeagueIds, clubSearchCore } from "@shared/clubLeagues";
+import { isSameTeam } from "@shared/teamIdentity";
+import { leagueReel, readGames, teamDive, type ReelEvent, type ReelMeta, type ReelTopic, type TeamGame } from "@shared/reelGames";
 import { registerScoutAgentRoutes } from "./scoutAgentRoutes";
 import { registerAskSwishRoutes } from "./askSwishRoutes";
 import { registerPlaybookRoutes } from "./playbookRoutes";
 import { registerFeedCommentRoutes } from "./feedComments";
+import { registerMediaSpotlightRoutes } from "./mediaSpotlight";
+import { registerCreatorSpaceRoutes } from "./creatorSpace";
 import { registerScoutRosterRoutes } from "./scoutRoster";
 import { registerBillingRoutes } from "./billing/billingRoutes";
+import { registerPrepRoutes } from "./prep/prepRoutes";
+import { registerPlayerReportRoutes } from "./prep/playerReportRoutes";
+import { registerPrepLearnRoutes } from "./prep/prepLearnRoutes";
+import { registerInboxRoutes } from "./inbox";
 import { registerMemberAccountRoutes } from "./memberAccounts";
 import { registerNewsArticleRoutes } from "./newsArticles";
 import { registerWeekendReportRoutes } from "./weekendReports";
 import { registerPushAlertRoutes } from "./pushAlerts";
 import { registerNblScoreRoutes } from "./nblScores";
+import { registerAllTimeLeaderRoutes } from "./allTimeLeaders";
 import { registerNationalCupRoutes } from "./nationalCup";
 import { registerPreferredNameRoutes } from "./preferredNames";
 import { registerClaimEmailRoutes } from "./claimEmail";
-import { registerMediaSpotlightRoutes } from "./mediaSpotlight";
 import { registerGameTimeReviewRoutes } from "./gameTimeReview";
 import { registerContactRequestRoutes } from "./contactRequests";
 import { registerSeoRoutes } from "./seoIndex";
 import { SITE_BASE } from "@shared/seo";
+import { compileAccountExport, liveAccountDataDeps, runAccountDeletion, type StepResult } from "./accountData";
+import { getStripe, stripeConfigured, stripeTestMode } from "./billing/stripeClient";
+
+/** Account export and deletion run against the service-role client and the payment provider. */
+function accountDataDeps() {
+  return liveAccountDataDeps(
+    supabaseAdmin,
+    stripeConfigured()
+      ? {
+          liveKey: !stripeTestMode(),
+          async cancelSubscription(id: string) {
+            const stripe = getStripe();
+            try {
+              // Already over: cancelling again would be refused, and there's nothing to stop.
+              const sub = await stripe.subscriptions.retrieve(id);
+              if (sub.status === "canceled" || sub.status === "incomplete_expired") return;
+              await stripe.subscriptions.cancel(id);
+            } catch (e: any) {
+              if (e?.code !== "resource_missing") throw e; // already gone
+            }
+          },
+        }
+      : null,
+  );
+}
 import multer from 'multer';
 import OpenAI from 'openai';
 import { XMLParser } from 'fast-xml-parser';
@@ -445,8 +480,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerAskSwishRoutes(app);
   registerPlaybookRoutes(app);
   registerFeedCommentRoutes(app);
+  registerMediaSpotlightRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser });
+  registerCreatorSpaceRoutes(app);
   registerScoutRosterRoutes(app, { filterLeagueIdsForPublicScope });
   registerBillingRoutes(app);
+  registerPrepRoutes(app);
+  registerPlayerReportRoutes(app);
+  registerPrepLearnRoutes(app);
+  registerInboxRoutes(app);
   registerMemberAccountRoutes(app);
 
   // Test endpoint to verify routes are working
@@ -1478,7 +1519,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // the coach's account is provisioned against only one of them.
       const core = clubSearchCore(homeTeam.name);
       const { data: siblingTeams, error: siblingError } = core.length >= 3
-        ? await supabaseAdmin.from("teams").select("name, league_id").ilike("name", `%${core}%`).limit(2000)
+        ? await supabaseAdmin.from("teams").select("team_id, name, league_id").ilike("name", `%${core}%`).limit(2000)
         : { data: [], error: null };
       if (siblingError) {
         console.error("team-competitions: sibling lookup failed:", siblingError.message);
@@ -1490,7 +1531,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const leagueIds = clubLeagueIds((siblingTeams || []) as any[], homeTeam.name, homeTeam.league_id, sides);
       const allowedIds = await filterLeagueIdsForPublicScope(leagueIds);
       if (allowedIds.length === 0) {
-        return res.json({ teamName: homeTeam.name, homeLeagueId: homeTeam.league_id, competitions: [] });
+        return res.json({ teamName: homeTeam.name, homeLeagueId: homeTeam.league_id, competitions: [], clubTeams: [] });
+      }
+
+      // The club's own team row in each of those competitions. Its box scores are filed under a
+      // different team_id in every competition, so reading one season across league and cup needs
+      // all of them.
+      const allowed = new Set(allowedIds);
+      const wantedSide = sides.name(homeTeam.name, homeTeam.league_id);
+      const clubTeams = new Map<string, { league_id: string; team_id: string }>();
+      if (allowed.has(homeTeam.league_id)) clubTeams.set(teamId, { league_id: homeTeam.league_id, team_id: teamId });
+      for (const row of (siblingTeams || []) as Array<{ team_id: string | null; name: string | null; league_id: string | null }>) {
+        if (!row.team_id || !row.name || !row.league_id || !allowed.has(row.league_id)) continue;
+        if (isSameTeam(sides.name(row.name, row.league_id), wantedSide)) clubTeams.set(row.team_id, { league_id: row.league_id, team_id: row.team_id });
       }
 
       const { data: comps, error: compsError } = await supabaseAdmin
@@ -1506,6 +1559,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         teamName: homeTeam.name,
         homeLeagueId: homeTeam.league_id,
         competitions: comps || [],
+        clubTeams: Array.from(clubTeams.values()),
       });
     } catch (err: any) {
       console.error("team-competitions: unexpected error:", err.message);
@@ -2696,12 +2750,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerWeekendReportRoutes(app, { requireAdmin, formatName: formatCanonicalPlayerName });
   registerPushAlertRoutes(app, { requireAdmin });
   registerNblScoreRoutes(app, { requireAdmin });
+  registerAllTimeLeaderRoutes(app);
   registerNationalCupRoutes(app, { requireAdmin });
   registerClaimEmailRoutes(app, { requireAdmin });
   registerGameTimeReviewRoutes(app, { requireAdmin });
   registerContactRequestRoutes(app, { requireAdmin });
   registerPreferredNameRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser, withAliases, formatName: formatCanonicalPlayerName });
-  registerMediaSpotlightRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser });
 
   // ── Home competition activity scope ─────────────────────────────────────────
   // Parser-managed feeds can write games and performances to private child
@@ -4358,12 +4412,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const [playersResp, statsResp, gamesResp] = await Promise.all([
         playerIds.length
-          ? supabaseAdmin.from("players").select("id, full_name, slug, photo_path, photo_focus_y").in("id", playerIds)
+          ? supabaseAdmin.from("players").select("id, full_name, slug, photo_path, photo_path_bg_removed, photo_focus_y").in("id", playerIds)
           : Promise.resolve({ data: [] as any[] }),
         playerIds.length
           ? supabaseAdmin
               .from("player_stats")
-              .select("game_key,player_id,sminutes,sfieldgoalsmade,sfieldgoalsattempted,sthreepointersmade,sthreepointersattempted,sfreethrowsmade,sfreethrowsattempted,splusminuspoints")
+              .select("game_key,player_id,shirtnumber,sminutes,sfieldgoalsmade,sfieldgoalsattempted,sthreepointersmade,sthreepointersattempted,sfreethrowsmade,sfreethrowsattempted,splusminuspoints")
               .in("game_key", gameKeys)
               .in("player_id", playerIds)
           : Promise.resolve({ data: [] as any[] }),
@@ -4377,20 +4431,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const playerById = new Map<string, any>((playersResp.data || []).map((p: any) => [p.id, p]));
 
-      // Players without their own photo borrow one from another record with the same name.
-      const needPhoto = top.filter((p) => !playerById.get(p.player_id)?.photo_path).map((p) => playerById.get(p.player_id)?.full_name || p.full_name);
+      // Players without their own photo (or cut-out) borrow one from another record with the same name.
+      const needPhoto = top
+        .filter((p) => !playerById.get(p.player_id)?.photo_path || !playerById.get(p.player_id)?.photo_path_bg_removed)
+        .map((p) => playerById.get(p.player_id)?.full_name || p.full_name);
       const photoByName = new Map<string, { photo_path: string; photo_focus_y: number | null }>();
+      const cutoutByName = new Map<string, string>();
       if (needPhoto.length > 0) {
         const { data: sameName } = await supabaseAdmin
           .from("players")
-          .select("full_name, photo_path, photo_focus_y")
+          .select("full_name, photo_path, photo_path_bg_removed, photo_focus_y")
           .in("full_name", needPhoto)
-          .not("photo_path", "is", null);
+          .or("photo_path.not.is.null,photo_path_bg_removed.not.is.null");
         for (const p of (sameName || []) as any[]) {
           const key = String(p.full_name).toLowerCase();
           if (p.photo_path && !photoByName.has(key)) photoByName.set(key, p);
+          if (p.photo_path_bg_removed && !cutoutByName.has(key)) cutoutByName.set(key, p.photo_path_bg_removed);
         }
       }
+
+      // Each player's season in this competition, for the stacked card: averages, the total and
+      // where this game's Swish Score ranks among their own games.
+      type SeasonRow = { player_id: string; game_key: string | null; pts: number | null; reb: number | null; ast: number | null; stl: number | null; blk: number | null; game_score: number | null };
+      const seasonRows = playerIds.length
+        ? ((
+            await supabaseAdmin
+              .from("vw_player_game_scores")
+              .select("player_id,game_key,pts,reb,ast,stl,blk,game_score")
+              .in("league_id", leagueIds)
+              .in("player_id", playerIds)
+              .limit(2000)
+              .returns<SeasonRow[]>()
+          ).data || [])
+        : [];
+      const seasonByPlayer = new Map<string, SeasonRow[]>();
+      for (const r of seasonRows) {
+        const list = seasonByPlayer.get(r.player_id) || [];
+        list.push(r);
+        seasonByPlayer.set(r.player_id, list);
+      }
+      const seasonLine = (playerId: string, gameKey: string | null, score: number | null) => {
+        const games = seasonByPlayer.get(playerId) || [];
+        if (games.length === 0) return null;
+        const avg = (pick: (g: SeasonRow) => number | null) =>
+          Math.round((games.reduce((sum, g) => sum + (Number(pick(g)) || 0), 0) / games.length) * 10) / 10;
+        const better = score == null ? 0 : games.filter((g) => g.game_key !== gameKey && Number(g.game_score) > Number(score)).length;
+        return {
+          games: games.length,
+          ppg: avg((g) => g.pts),
+          rpg: avg((g) => g.reb),
+          apg: avg((g) => g.ast),
+          spg: avg((g) => g.stl),
+          bpg: avg((g) => g.blk),
+          total_pts: games.reduce((sum, g) => sum + (Number(g.pts) || 0), 0),
+          score_rank: better + 1,
+        };
+      };
 
       const statsByKey = new Map<string, any>((statsResp.data || []).map((s: any) => [`${s.game_key}_${s.player_id}`, s]));
       const gameByKey = new Map<string, any>((gamesResp.data || []).map((g: any) => [g.game_key, g]));
@@ -4425,6 +4521,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           game_score: perf.game_score,
           photoUrl: photoUrl(player?.photo_path || borrowed?.photo_path),
           photoFocusY: player?.photo_path ? player?.photo_focus_y ?? 50 : borrowed?.photo_focus_y ?? 50,
+          cutoutUrl: photoUrl(player?.photo_path_bg_removed || cutoutByName.get(String(fullName).toLowerCase())),
+          shirt: s?.shirtnumber != null && String(s.shirtnumber).trim() !== "" ? String(s.shirtnumber).trim() : null,
+          season: seasonLine(perf.player_id, perf.game_key, perf.game_score),
           opponent_name: g ? (isHome ? g.away_team : g.home_team) : null,
           game_result:
             myScore != null && oppScore != null
@@ -4960,6 +5059,114 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Reels: one side of the game across a league (comebacks, close games, quarters, style,
+  // blown leads), then one team up close. All of it is sums over the play-by-play, read once
+  // per competition and kept for ten minutes, so moving between topics and teams is quick.
+  // See shared/reelGames.ts.
+  const REEL_TOPICS: ReelTopic[] = ["comebacks", "blown", "closing", "quarters", "style"];
+  const reelCache = new Map<string, { at: number; data: Promise<{ games: TeamGame[]; meta: ReelMeta; latest: string | null; name: string; groups: { id: string; name: string }[] }> }>();
+
+  async function loadReelGames(slug: string) {
+    const family = await resolvePublicLeagueFamily(slug, "Reels");
+    if (!family) return null;
+    const key = family.leagueIds.slice().sort().join(",");
+    const hit = reelCache.get(key);
+    if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.data;
+    const data = (async () => {
+      const statRows = await fetchAllLeagueRows("team_stats", "team_id, name, league_id, game_key", family.leagueIds);
+      const names: Record<string, string> = {};
+      const leagues: Record<string, string> = {};
+      for (const r of statRows) {
+        if (!r.team_id) continue;
+        if (r.name && !names[r.team_id]) names[r.team_id] = r.name;
+        if (r.league_id && !leagues[r.team_id]) leagues[r.team_id] = r.league_id;
+      }
+      const keys = Array.from(new Set(statRows.map((r) => r.game_key).filter(Boolean))) as string[];
+
+      const dates: Record<string, string | null> = {};
+      const live = new Set<string>();
+      for (let i = 0; i < keys.length; i += 300) {
+        const { data: rows } = await supabaseAdmin.from("game_schedule").select("game_key,status,matchtime").in("game_key", keys.slice(i, i + 300));
+        for (const s of (rows || []) as { game_key: string | null; status: string | null; matchtime: string | null }[]) {
+          if (!s.game_key) continue;
+          dates[s.game_key] = s.matchtime;
+          if (isHomeCurrentLive(s.status, s.matchtime)) live.add(s.game_key);
+        }
+      }
+      const finished = keys.filter((k) => !live.has(k));
+
+      // live_events has no league index, so rows come by game (which is indexed), a few games at a time.
+      const chunks: string[][] = [];
+      for (let i = 0; i < finished.length; i += 8) chunks.push(finished.slice(i, i + 8));
+      const events: ReelEvent[] = [];
+      for (let i = 0; i < chunks.length; i += 6) {
+        const batch = await Promise.all(
+          chunks.slice(i, i + 6).map(async (chunk) => {
+            const rows: ReelEvent[] = [];
+            for (let from = 0; from < 30000; from += 1000) {
+              const { data: page, error } = await supabaseAdmin
+                .from("live_events")
+                .select("game_key, action_number, team_no, team_id, period, period_type, clock, action_type, sub_type, qualifiers, success, score, player_name")
+                .in("game_key", chunk)
+                .order("game_key")
+                .order("action_number")
+                .range(from, from + 999);
+              if (error) throw new Error(error.message);
+              rows.push(...((page || []) as ReelEvent[]));
+              if ((page?.length || 0) < 1000) break;
+            }
+            return rows;
+          }),
+        );
+        batch.forEach((rows) => events.push(...rows));
+      }
+      const games = readGames(events, dates);
+      const played = games.map((g) => g.date).filter(Boolean) as string[];
+      const latest = played.sort().pop() ?? null;
+      const groups = family.leagueIds
+        .filter((id) => games.some((g) => leagues[g.teamId] === id))
+        .map((id) => ({ id, name: family.leagueNames[id] || family.name || slug }));
+      return { games, meta: { names, leagues, dates }, latest, name: family.name || slug, groups: groups.length > 1 ? groups : [] };
+    })();
+    reelCache.set(key, { at: Date.now(), data });
+    data.catch(() => reelCache.delete(key));
+    return data;
+  }
+
+  const reelParams = (req: Request) => {
+    const topic = REEL_TOPICS.includes(req.query.topic as ReelTopic) ? (req.query.topic as ReelTopic) : "comebacks";
+    const requested = Number(req.query.deficit);
+    const deficit = Number.isFinite(requested) && requested >= 3 && requested <= 40 ? Math.floor(requested) : 10;
+    return { topic, deficit };
+  };
+
+  app.get("/api/league/:slug/reels", async (req: Request, res: Response) => {
+    try {
+      const loaded = await loadReelGames(req.params.slug);
+      if (!loaded) return res.status(404).json({ error: "League not found or not public" });
+      const { topic, deficit } = reelParams(req);
+      const { games, meta, latest, name, groups } = loaded;
+      return res.json({ league: { name }, groups, latestGameAt: latest, ...leagueReel(topic, games, meta, deficit) });
+    } catch (err: any) {
+      console.error("[Reels] error", err?.message);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.get("/api/league/:slug/reels/:teamId", async (req: Request, res: Response) => {
+    try {
+      const loaded = await loadReelGames(req.params.slug);
+      if (!loaded) return res.status(404).json({ error: "League not found or not public" });
+      const { topic, deficit } = reelParams(req);
+      const dive = teamDive(topic, loaded.games, loaded.meta, req.params.teamId, deficit);
+      if (!dive) return res.status(404).json({ error: "Team not found in this competition" });
+      return res.json(dive);
+    } catch (err: any) {
+      console.error("[Reels] team error", err?.message);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
   // Player landscape: every regular's season numbers, for the league page's scatter charts that
   // plot one per-game figure against another. Players count once they've played enough of the
   // games and minutes to say something; percentages need enough attempts behind them.
@@ -5111,7 +5318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .select("slug, name, is_public")
         .not("slug", "is", null)
         .order("created_at", { ascending: false })
-        .limit(300);
+        .limit(1000);
       if (!isAdmin) query = query.or(`is_public.eq.true,user_id.eq.${userId},created_by.eq.${userId}`);
       const { data, error } = await query;
       if (error) throw new Error(error.message);
@@ -5152,6 +5359,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.json(result);
     } catch (err: any) {
       console.error("[Lineups] error", err?.message);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Swish+: every five-man unit, three-man group or pair a team has used, with the four factors.
+  // Members only once Swish+ is on sale; admins only before then (see server/billing/plusAccess.ts).
+  app.get("/api/league/:slug/lineups/explore", async (req: Request, res: Response) => {
+    try {
+      const access = await plusAccessFor(req);
+      if (access === "hidden") return res.status(404).json({ error: "Not found" });
+      if (access === "locked") return res.status(402).json({ error: "Lineups in full come with Swish+", locked: true });
+
+      const family = await resolvePublicLeagueFamily(req.params.slug, "Lineups explorer", req);
+      if (!family) return res.status(404).json({ error: "League not found or not accessible" });
+      const teamName = typeof req.query.team_name === "string" ? req.query.team_name.slice(0, 120) : "";
+      if (!teamName) return res.status(400).json({ error: "team_name is required" });
+      const size = req.query.size === "1" ? 1 : req.query.size === "2" ? 2 : req.query.size === "3" ? 3 : 5;
+      const minMinutes = Math.max(1, Math.min(200, Number(req.query.minMinutes) || 8));
+
+      const result = await computeLineupCombos({
+        leagueIds: family.leagueIds,
+        leagueName: family.name || req.params.slug,
+        rootLeagueId: family.league_id,
+        teamName,
+        size,
+        minMinutes,
+        formatName: formatCanonicalPlayerName,
+      });
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json(result);
+    } catch (err: any) {
+      console.error("[Lineups explorer] error", err?.message);
+      return res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  // Swish+: a team's clutch numbers (last five minutes of the final quarter and overtime, within
+  // five points), its players in clutch time, and the competition's clutch table.
+  app.get("/api/league/:slug/clutch", async (req: Request, res: Response) => {
+    try {
+      const access = await plusAccessFor(req);
+      if (access === "hidden") return res.status(404).json({ error: "Not found" });
+      if (access === "locked") return res.status(402).json({ error: "Clutch numbers come with Swish+", locked: true });
+
+      const family = await resolvePublicLeagueFamily(req.params.slug, "Clutch", req);
+      if (!family) return res.status(404).json({ error: "League not found or not accessible" });
+      const teamName = typeof req.query.team_name === "string" ? req.query.team_name.slice(0, 120) : "";
+      if (!teamName) return res.status(400).json({ error: "team_name is required" });
+
+      const result = await computeTeamClutch({
+        leagueIds: family.leagueIds,
+        leagueName: family.name || req.params.slug,
+        rootLeagueId: family.league_id,
+        teamName,
+        formatName: formatCanonicalPlayerName,
+      });
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json(result);
+    } catch (err: any) {
+      console.error("[Clutch] error", err?.message);
       return res.status(500).json({ error: "Internal server error" });
     }
   });
@@ -6234,35 +6501,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     const userId = exportReq.user_id;
 
-    // Gather account data using service-role key.
-    // maybeSingle: an account made on Scorers Table has no profile row until it
-    // first saves one here, and that is a null profile, not a failed export.
-    const [profileRes, consentsRes, exportsRes] = await Promise.all([
-      supabaseAdmin.from("member_profiles").select("*").eq("id", userId).maybeSingle(),
-      supabaseAdmin.from("member_consents").select("*").eq("user_id", userId),
-      supabaseAdmin.from("data_export_requests").select("id, status, requested_at").eq("user_id", userId),
-    ]);
-
-    // A real lookup failure must not hand the member an export with the profile silently missing.
-    if (profileRes.error) {
-      console.error(`[fulfil-export] profile lookup failed for ${userId}:`, profileRes.error.message);
-      return res.status(500).json({ error: "Failed to compile the profile for this export" });
-    }
-
+    // Everything held about the account (server/accountData.ts lists every table).
+    // A failed lookup fails the export: never hand the member one with a section silently missing.
     const { data: authUser } = await supabaseAdmin.auth.admin.getUserById(userId);
-
-    const exportPayload = {
-      exported_at: new Date().toISOString(),
-      account: {
-        id: userId,
-        email: authUser?.user?.email ?? null,
-        email_confirmed_at: authUser?.user?.email_confirmed_at ?? null,
-        created_at: authUser?.user?.created_at ?? null,
-      },
-      profile: profileRes.data ?? null,
-      consent_records: consentsRes.data ?? [],
-      export_requests: exportsRes.data ?? [],
-    };
+    const u = authUser?.user;
+    let exportPayload: Record<string, unknown>;
+    try {
+      exportPayload = await compileAccountExport(
+        accountDataDeps(),
+        { userId, email: u?.email ?? null },
+        u ? {
+          email: u.email ?? null,
+          email_confirmed_at: u.email_confirmed_at ?? null,
+          created_at: u.created_at ?? null,
+          last_sign_in_at: u.last_sign_in_at ?? null,
+          user_metadata: u.user_metadata ?? null,
+        } : null,
+      );
+    } catch (err: any) {
+      console.error(`[fulfil-export] compile failed for ${userId}:`, err?.message);
+      return res.status(500).json({ error: "Failed to compile this export: " + (err?.message ?? "unknown error") });
+    }
 
     // Mark export as ready (download_url stores a note about delivery method).
     await supabaseAdmin
@@ -6276,22 +6535,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // POST /api/admin/account/process-deletion/:requestId
   // Executes a scheduled deletion.  Irreversible.
+  // ?dryRun=true changes nothing and returns what each step would touch (any date).
   //
   // Deletion order:
   //   1. Enforce scheduled_for — refuse to process before the stated date so
   //      the privacy policy's 30-day grace period is honoured.
-  //   2. Nullify member_consents.user_id (SET NULL via FK + ON DELETE SET NULL
-  //      in the migration) BEFORE deleting the auth user so the audit rows are
-  //      retained as an anonymised compliance record.
-  //   3. Delete member_profiles (personal data).
-  //   4. Delete data_export_requests.
-  //   5. Delete the auth user — this also cascades deletion_requests (ON DELETE CASCADE).
+  //   2. runAccountDeletion (server/accountData.ts): cancel running
+  //      subscriptions, remove the details added to claimed player profiles,
+  //      close the creator profile and its files, delete coach notes, Ask
+  //      Swish usage and messages, unlink league data and club-shared reports,
+  //      keep the payment record without the person, keep the consent record
+  //      unlinked, delete the profile. Any failure stops here, before the auth
+  //      user goes, and every step is safe to run again.
+  //   3. Delete the auth user — the rest goes by foreign key (ON DELETE CASCADE),
+  //      including deletion_requests.
   app.post("/api/admin/account/process-deletion/:requestId", async (req: Request, res: Response) => {
     const adminId = await requireAdmin(req, res);
     if (!adminId) return;
 
     const { requestId } = req.params;
     const force = req.query.force === "true"; // admin escape-hatch: ?force=true
+    const dryRun = req.query.dryRun === "true";
 
     const { data: delReq, error: reqErr } = await supabaseAdmin
       .from("deletion_requests")
@@ -6305,9 +6569,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     // Enforce the scheduled date unless the admin overrides with ?force=true.
     const scheduledFor = new Date(delReq.scheduled_for);
-    if (!force && scheduledFor > new Date()) {
+    if (!dryRun && !force && scheduledFor > new Date()) {
       return res.status(409).json({
-        error: `Deletion is scheduled for ${scheduledFor.toISOString()}. Pass ?force=true to process early.`,
+        error: `Deletion is scheduled for ${scheduledFor.toISOString()}. Pass ?force=true to process early, or ?dryRun=true to see what it would do.`,
         scheduledFor: delReq.scheduled_for,
       });
     }
@@ -6315,33 +6579,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const userId = delReq.user_id;
     const now = new Date().toISOString();
 
-    // Step 1: Nullify member_consents.user_id BEFORE deleting the auth user.
-    // Because the FK is ON DELETE SET NULL, deleting auth.users would also NULL
-    // the column automatically — but doing it explicitly here is more reliable
-    // and makes the intent clear in the audit log.
-    const { error: nullifyErr } = await supabaseAdmin
-      .from("member_consents")
-      .update({ user_id: null })
-      .eq("user_id", userId);
-    if (nullifyErr) {
-      console.warn(`[process-deletion] Could not nullify consent user_id for ${userId}:`, nullifyErr.message);
+    // The email finds what was sent before signing in (contact forms, newsletter, creator applications).
+    const { data: authUser, error: authGetError } = await supabaseAdmin.auth.admin.getUserById(userId);
+    if (authGetError && !/not found/i.test(authGetError.message)) {
+      return res.status(500).json({ error: "Could not load the account: " + authGetError.message });
+    }
+    const who = { userId, email: authUser?.user?.email ?? null };
+
+    let steps: StepResult[];
+    try {
+      steps = await runAccountDeletion(accountDataDeps(), who, { dryRun });
+    } catch (err: any) {
+      console.error(`[process-deletion] ${dryRun ? "Dry run" : "Clean-up"} failed for ${userId}:`, err?.message);
+      return res.status(500).json({
+        error: `Stopped before deleting the account: ${err?.message ?? "unknown error"}. Nothing after that step ran; fix it and run again.`,
+      });
     }
 
-    // Step 2: Delete member_profiles (personal data).
-    await supabaseAdmin.from("member_profiles").delete().eq("id", userId);
+    if (dryRun) return res.json({ dryRun: true, userId, scheduledFor: delReq.scheduled_for, steps });
 
-    // Step 3: Delete export requests.
-    await supabaseAdmin.from("data_export_requests").delete().eq("user_id", userId);
-
-    // Step 4: Delete the auth user (cascades deletion_requests via ON DELETE CASCADE).
-    const { error: authDelError } = await supabaseAdmin.auth.admin.deleteUser(userId);
-    if (authDelError) {
-      console.error(`[process-deletion] Failed to delete auth user ${userId}:`, authDelError.message);
-      return res.status(500).json({ error: "Failed to delete auth user: " + authDelError.message });
+    // The rest goes with the auth user by foreign key (cascades deletion_requests too).
+    if (authUser?.user) {
+      const { error: authDelError } = await supabaseAdmin.auth.admin.deleteUser(userId);
+      if (authDelError) {
+        console.error(`[process-deletion] Failed to delete auth user ${userId}:`, authDelError.message);
+        return res.status(500).json({ error: "Failed to delete auth user: " + authDelError.message, steps });
+      }
     }
 
-    console.log(`[process-deletion] Admin ${adminId} processed deletion ${requestId} for user ${userId} (forced=${force})`);
-    return res.json({ success: true, deletedUserId: userId, processedAt: now });
+    console.log(`[process-deletion] Admin ${adminId} processed deletion ${requestId} for user ${userId} (forced=${force})`, JSON.stringify(steps));
+    return res.json({ success: true, deletedUserId: userId, processedAt: now, steps });
   });
 
   const httpServer = createServer(app);

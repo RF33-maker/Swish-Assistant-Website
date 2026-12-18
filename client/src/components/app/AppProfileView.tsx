@@ -15,6 +15,7 @@ import {
   AppTabRow, BannerLogo, SAFE, bannerBackground, bannerFadeIn, bannerFadeOut, bannerMove,
   roundBtn, useBannerProgress, useCutOutImage, useCutOutLogo, useHtmlClass,
 } from "./appChrome";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's team and player pages, in the same shape as its game screen: the
@@ -472,11 +473,7 @@ export default function AppProfileView({
         role="tabpanel"
       >
         {loading ? (
-          <div className="space-y-4" aria-busy="true">
-            <div className="ch-skel h-24 !rounded-[12px]" />
-            <div className="ch-skel h-56 !rounded-[12px]" />
-            <div className="ch-skel h-40 !rounded-[12px]" />
-          </div>
+          <SwishLoader size="lg" label="Loading" className="min-h-[40dvh]" />
         ) : (
           children
         )}

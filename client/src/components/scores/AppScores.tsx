@@ -7,6 +7,7 @@ import ScoreGameCard from "@/components/scores/ScoreGameCard";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { addDays, ukToday, useDayGames, usePrefetchNeighbourWeeks, useWeekCounts, weekStart, type DayGame, type DayLeague } from "@/lib/dayScores";
 import { useMyGames } from "@/lib/myGames";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The app's Scores tab: a week calendar over the chosen day's games, grouped
@@ -203,9 +204,7 @@ export default function AppScores() {
         </div>
 
         {isLoading && (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-[104px] rounded-2xl" />)}
-          </div>
+          <SwishLoader size="lg" label="Loading games" className="min-h-[40dvh]" />
         )}
 
         {isError && !games && (

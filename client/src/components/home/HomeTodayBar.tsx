@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useState, type ReactNode } from "react";
 import { takeSkipEntrance } from "@/components/home/HomeModeToggle";
 import { Link } from "wouter";
@@ -7,8 +8,10 @@ import { useNavLeagues } from "@/lib/navLeagues";
 import HomeSearch from "@/components/home/HomeSearch";
 import { isNativeApp } from "@/lib/nativeApp";
 import { useGreeting } from "@/lib/greeting";
+import { usePrep } from "@/lib/prep";
 import { formatTipOff, liveLabel } from "@/lib/scores";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
+import { LiveDot } from "@/components/ui/live-dot";
 
 /**
  * The top of the homepage: a compact "today" bar rather than a marketing
@@ -28,6 +31,9 @@ export function HomeGreeting() {
   const game = isNativeApp ? greeting.gameday : null;
   const live = !!game && !!scores?.live.some((g) => g.game_key === game.game_key);
   const opponent = game && greeting.team ? (isSameTeam(game.home_team, greeting.team) ? game.away_team : game.home_team) : null;
+  // A Swish+ Pro player's scout on today's opponent, until tip-off.
+  const prep = usePrep({ lite: true, enabled: !!game });
+  const scout = !!game && !live && !!prep.data?.pro && prep.data.fixture?.gameKey === game.game_key;
 
   return (
     <>
@@ -35,10 +41,7 @@ export function HomeGreeting() {
       <span>{today}</span>
       {liveCount > 0 && (
         <Link href="/scores" className="inline-flex items-center gap-1.5 normal-case tracking-normal text-[12px] font-semibold text-red-600 dark:text-red-400 hover:underline underline-offset-2">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75 animate-ping" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-red-500" />
-          </span>
+          <LiveDot className="h-2 w-2" />
           {liveCount} live now
         </Link>
       )}
@@ -73,17 +76,28 @@ export function HomeGreeting() {
         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </Link>
     )}
+    {scout && opponent && (
+      <Link
+        href="/scout"
+        className="ch-rise mt-1.5 flex items-center justify-center gap-1.5 text-[14px] font-semibold text-[color:var(--ch-accent)] hover:underline underline-offset-2"
+        style={{ animationDelay: "180ms" }}
+      >
+        Your scouting report for {clubDisplayName(opponent)}
+        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+      </Link>
+    )}
     </>
   );
 }
 
-export default function HomeTodayBar({ searchLeading }: { searchLeading?: ReactNode } = {}) {
+/** `noSearch`: the app's docked bar (HomeDock) has taken the search. */
+export default function HomeTodayBar({ searchLeading, noSearch = false }: { searchLeading?: ReactNode; noSearch?: boolean } = {}) {
   const { data: leagues = [] } = useNavLeagues();
   // Back from Ask Swish: the bar has already glided into place, so nothing replays its entrance.
   const [still] = useState(takeSkipEntrance);
 
   return (
-    <div data-story="top" className={`${still ? "home-still " : ""}relative w-full max-w-7xl mx-auto px-5 md:px-8 ${isNativeApp ? "pt-1" : "pt-6 md:pt-9"} pb-6 md:pb-8`}>
+    <div data-story="top" className={`${still ? "home-still " : ""}relative w-full max-w-7xl mx-auto px-5 md:px-8 ${noSearch ? "-mt-5 pt-0 pb-2" : isNativeApp ? "pt-1 pb-6 md:pb-8" : "pt-6 md:pt-9 pb-6 md:pb-8"}`}>
 
       <HomeGreeting />
 
@@ -93,9 +107,11 @@ export default function HomeTodayBar({ searchLeading }: { searchLeading?: ReactN
           land on its top edge and it's what morphs into the hoop. The extra
           top margin is the shelf the resting balls sit on, clear of the
           headline. */}
-      <div data-story-search className="ch-search-in relative z-30 mt-10 md:mt-14 max-w-3xl mx-auto">
-        <HomeSearch leading={searchLeading} />
-      </div>
+      {!noSearch && (
+        <div data-story-search className="ch-search-in relative z-30 mt-10 md:mt-14 max-w-3xl mx-auto">
+          <HomeSearch leading={searchLeading} />
+        </div>
+      )}
 
       {/* The app reaches leagues from Explore; its Home keeps the search clear. */}
       {!isNativeApp && leagues.length > 0 && (
@@ -110,7 +126,7 @@ export default function HomeTodayBar({ searchLeading }: { searchLeading?: ReactN
               >
                 <span className="ch-dribble-target h-6 w-6 rounded-full bg-white ring-1 ring-black/5 overflow-hidden flex items-center justify-center shrink-0">
                   {l.logoUrl
-                    ? <img src={l.logoUrl} alt="" className="h-full w-full object-contain" />
+                    ? <SizedImage src={l.logoUrl} px={24} alt="" className="h-full w-full object-contain" />
                     : <Trophy className="h-3.5 w-3.5 text-orange-500" aria-hidden="true" />}
                 </span>
                 {l.label}

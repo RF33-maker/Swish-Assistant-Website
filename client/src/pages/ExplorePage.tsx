@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
-  Bell, Camera, CircleUserRound, ChevronRight, Clock3, Cookie, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, ListChecks, Mail,
+  Bell, Camera, CircleUserRound, ChevronRight, Clock3, Cookie, Crosshair, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Inbox, ListChecks, Mail,
   MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
 } from "lucide-react";
+import { clubDisplayName } from "@shared/teamIdentity";
+import { fixtureWhen, usePrep } from "@/lib/prep";
+import { useInbox } from "@/lib/inbox";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useAuth } from "@/hooks/use-auth";
@@ -108,7 +111,7 @@ function SwishPlusBanner() {
           <ChevronRight className="ml-auto h-5 w-5 text-white/90" aria-hidden="true" />
         </div>
         <p className="mt-2 max-w-[19rem] text-[14px] leading-snug text-white/90">
-          Live alerts, lineups, clutch numbers and on/off. See what you get.
+          Unlock the full experience: more data and live alerts for all the leagues you love.
         </p>
       </div>
     </Link>
@@ -141,6 +144,11 @@ export default function ExplorePage() {
     : { href: profile.href, detail: profile.state === "approved" ? undefined : profile.state === "pending" ? "Pending" : "Claim yours" };
   const tileIcon = "h-5 w-5";
   const icon = (Icon: typeof Users) => <Icon className="h-[18px] w-[18px]" aria-hidden="true" />;
+  // Swish+ Pro players: the scout on their next opponent, and the inbox it's delivered to.
+  const { data: prep } = usePrep({ lite: true });
+  const { data: inbox } = useInbox();
+  const scout = prep?.pro ? prep.fixture : null;
+  const showInbox = !!prep?.pro || (inbox?.items.length ?? 0) > 0;
 
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
@@ -185,6 +193,17 @@ export default function ExplorePage() {
             <>
               <Row href="/preferences" icon={icon(SlidersHorizontal)} label="Your preferences" detail="The players, teams and leagues you follow." />
               <Row href="/notifications" icon={icon(Bell)} label="Notifications" detail="Scores and alerts for who you follow, or whole leagues." />
+              {scout && (
+                <Row
+                  href="/scout"
+                  icon={icon(Crosshair)}
+                  label="Your scouting report"
+                  detail={`${scout.home ? "v" : "at"} ${clubDisplayName(scout.opponent)} · ${fixtureWhen(scout.matchtime)}`}
+                />
+              )}
+              {showInbox && (
+                <Row href="/inbox" icon={icon(Inbox)} label="Inbox" detail="Your scouting reports, kept as they were sent." badge={<Count n={inbox?.unread ?? 0} label="unread" />} />
+              )}
               <Row href="/dashboard" icon={icon(LayoutDashboard)} label="Dashboard" detail="Your account, plans and tools." />
             </>
           ) : (

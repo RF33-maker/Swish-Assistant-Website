@@ -5,7 +5,7 @@ import { supabaseAdmin } from "./supabaseServiceClient";
 import { isSameTeam } from "./teamIdentityService";
 import { getLeagueSides } from "./teamSides";
 import { getSeoIndex, isIndexableGame, playerSegment, resolveClub, slugifyName, type IndexClub, type SeoIndex } from "./seoIndex";
-import { gameRecap, playerBio, teamSeasonSummary } from "@shared/recaps";
+import { gameRecap, isFinishedCompetition, playerBio, teamSeasonSummary } from "@shared/recaps";
 import { clubSlug, teamClubKey } from "@shared/teamIdentity";
 import { articleDocToHtml, articleTagHref, type ArticleDoc, type ArticleTag } from "@shared/newsArticle";
 import { isUnder18, isYouthCompetition } from "@shared/youth";
@@ -51,6 +51,8 @@ type SeoPage = {
   robots?: string;
   breadcrumbs?: Crumb[];
   ogType?: string;
+  /** How long Vercel's CDN may keep this page, when it can be longer than CDN_DEFAULT_SEC. */
+  cdnMaxAge?: number;
 };
 
 function escapeHtml(value: unknown): string {
@@ -144,6 +146,19 @@ function stripHeadDefaults(shell: string): string {
     .replace(/<meta\s+name=["']twitter:[^"']+["'][^>]*>/gi, "");
 }
 
+/**
+ * The crawlable copy in #root is for search engines and link previews, not
+ * people. While the app's script downloads, it used to show as a plain-text
+ * list of links. Visitors whose browser runs scripts now see only the page
+ * background until the app mounts and replaces #root. It is hidden visually,
+ * not removed, so crawlers still read it. If the app's script fails to load or
+ * throws before mounting, the copy is shown so the page is not left blank.
+ * The saved or system theme is applied up front (the same "dark" class the
+ * theme provider sets on mount) so dark-mode visitors don't wait on white.
+ */
+const CRAWLABLE_COPY_GUARD = `<script>(function(){var d=document.documentElement;d.classList.add("sa-booting");try{var t=localStorage.getItem("theme");if(t==="dark"||((!t||t==="system")&&window.matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark")}catch(e){}window.addEventListener("error",function(e){var t=e.target;if(t===window||(t&&t.tagName==="SCRIPT"))d.classList.remove("sa-booting")},true)})()</script>
+    <style>html.sa-booting #root>#crawlable-content{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}</style>`;
+
 function injectSeo(shell: string, page: SeoPage): string {
   const url = canonicalUrl(page.canonicalPath);
   const image = page.image && /^https?:\/\//i.test(page.image) ? page.image : `${SITE_BASE}/og-image.png`;
@@ -181,7 +196,8 @@ function injectSeo(shell: string, page: SeoPage): string {
     <meta ${rh} name="twitter:card" content="summary_large_image" />
     <meta ${rh} name="twitter:title" content="${escapeHtml(page.title)}" />
     <meta ${rh} name="twitter:description" content="${escapeHtml(page.description)}" />
-    <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>`;
+    <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>
+    ${CRAWLABLE_COPY_GUARD}`;
 
   let html = withDevPreamble(stripHeadDefaults(shell).replace("</head>", `${metadata}\n</head>`));
   const seoBody = `<div id="root">
@@ -246,12 +262,21 @@ function opponentOf(teamName: string, schedule: any): string {
   return isSameTeam(schedule.hometeam || "", teamName) ? schedule.awayteam : schedule.hometeam;
 }
 
+/** A page renders without the index's extras rather than wait this long for it. */
+const INDEX_WAIT_MS = 10_000;
+
 async function tryIndex(): Promise<SeoIndex | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await getSeoIndex();
+    return await Promise.race([
+      getSeoIndex(),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), INDEX_WAIT_MS); }),
+    ]);
   } catch (error) {
     console.error("SEO index unavailable:", error);
     return null;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -766,7 +791,7 @@ async function renderClubTeam(club: IndexClub, competitionParam: string | null, 
 
   // Each competition's league ids: itself, plus private children that display
   // under it (the same scoping the index uses).
-  const { data: allCompetitions } = await supabaseAdmin.from("competitions").select("league_id, slug, is_public, parent_league_id");
+  const { data: allCompetitions } = await supabaseAdmin.from("competitions").select("league_id, slug, is_public, parent_league_id, season");
   const slugByLeague = new Map((allCompetitions || []).filter((c: any) => c.is_public && c.slug).map((c: any) => [c.league_id, c.slug]));
   const leagueIdsFor = (slug: string) => (allCompetitions || [])
     .filter((c: any) => c.slug === slug || (!c.is_public && slugByLeague.get(c.parent_league_id) === slug))
@@ -840,7 +865,13 @@ async function renderClubTeam(club: IndexClub, competitionParam: string | null, 
   const ppg = games.length ? games.reduce((n, g) => n + g.pts, 0) / games.length : null;
   const oppPpg = games.length ? games.reduce((n, g) => n + g.oppPts, 0) / games.length : null;
   const top = roster[0] as any;
+  const hasUpcoming = index.games.some((g) => g.competitionSlug === selected.competitionSlug && !!g.date
+    && new Date(g.date).getTime() > Date.now() && (g.homeKey === club.clubKey || g.awayKey === club.clubKey));
   const summary = teamSeasonSummary({
+    finished: isFinishedCompetition({
+      name: selected.competitionName,
+      season: (allCompetitions || []).find((c: any) => c.slug === selected.competitionSlug)?.season,
+      lastPlayed: games[0]?.date || selected.lastmod, hasUpcoming }),
     team: club.name,
     competition: selected.competitionName,
     wins: record?.wins || 0,
@@ -981,7 +1012,11 @@ async function renderGame(gameKey: string, competitionSlug?: string): Promise<Se
   const recap = hasStats && homeScore != null && awayScore != null
     ? gameRecap({ home, away, homeScore, awayScore, competition: competition?.name, date: schedule?.matchtime, quarters, topHome: topFor(home), topAway: topFor(away) })
     : [];
+  // A finished game's page never changes, so the CDN can keep it for a week.
+  const playedAt = schedule?.matchtime ? new Date(schedule.matchtime).getTime() : NaN;
+  const settled = hasStats && Number.isFinite(playedAt) && Date.now() - playedAt > SETTLED_GAME_MS;
   return {
+    cdnMaxAge: settled ? CDN_WEEK_SEC : undefined,
     title: `${titleText}${scoreline} ${hasStats ? "Box Score" : "Preview"}${competition?.name ? ` | ${competition.name}` : ""} | ${SITE_NAME}`,
     description,
     canonicalPath,
@@ -1011,7 +1046,63 @@ async function renderGame(gameKey: string, competitionSlug?: string): Promise<Se
 
 const CACHE_CONTROL = "public, max-age=300, s-maxage=600, stale-while-revalidate=86400";
 
+/*
+ * How long Vercel's CDN keeps each kind of page. The HTML is for crawlers and
+ * link previews: visitors' browsers redraw the page from live data straight
+ * away (createRoot, not hydrate), and every deployment starts the CDN afresh,
+ * so a long CDN life never shows anyone stale stats or old asset links.
+ * Most function CPU went on crawlers re-reading the same pages, which is what
+ * these save. Browsers still keep pages for only 5 minutes (CACHE_CONTROL).
+ */
+const CDN_DEFAULT_SEC = 600;
+const CDN_PROFILE_SEC = 6 * 60 * 60;
+const CDN_DAY_SEC = 24 * 60 * 60;
+const CDN_WEEK_SEC = 7 * CDN_DAY_SEC;
+/** A game this long after tip-off has its final box score. */
+const SETTLED_GAME_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * How long a visitor waits for the server-rendered page. Past this they get
+ * the plain app shell, which loads the same content itself, rather than a
+ * blank screen while a slow database answers.
+ */
+const RENDER_WAIT_MS = 3_000;
+
 export async function servePublicSeo(req: Request, res: Response, next: NextFunction) {
+  let timedOut = false;
+  const timer = setTimeout(async () => {
+    if (res.headersSent) return;
+    timedOut = true;
+    try {
+      const shell = withDevPreamble(stripHeadDefaults(await loadShell()));
+      if (res.headersSent) return;
+      console.warn(`Public SEO rendering passed ${RENDER_WAIT_MS}ms for ${req.path}; sent the plain shell.`);
+      res.status(200).type("html").set("Cache-Control", "no-store").send(shell);
+    } catch (error) {
+      console.error("Sending the plain shell after a slow render failed:", error);
+      if (!res.headersSent) next();
+    }
+  }, RENDER_WAIT_MS);
+  // Once the shell has gone, whatever the slow render does next is dropped.
+  const guarded: Response = new Proxy(res, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop, target);
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        if (timedOut) return guarded;
+        const out = value.apply(target, args);
+        return out === target ? guarded : out;
+      };
+    },
+  });
+  try {
+    await renderPublicSeo(req, guarded, (...args: [any?]) => { if (!timedOut) next(...args); });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function renderPublicSeo(req: Request, res: Response, next: NextFunction) {
   if (req.method !== "GET" && req.method !== "HEAD") return next();
   const pathname = req.path.replace(/\/+$/, "") || "/";
   const homeMatch = pathname === "/";
@@ -1122,7 +1213,14 @@ export async function servePublicSeo(req: Request, res: Response, next: NextFunc
     }
     if (!page) return sendNotFound(res);
     const html = injectSeo(await loadShell(), page);
-    res.status(200).type("html").set("Cache-Control", CACHE_CONTROL).send(html);
+    const cdnMaxAge = page.cdnMaxAge
+      ?? (playerMatch || teamMatch || competitionMatch ? CDN_PROFILE_SEC
+        : legalMatch || swishScoreMatch || newsArticleMatch ? CDN_DAY_SEC
+        : CDN_DEFAULT_SEC);
+    res.status(200).type("html")
+      .set("Cache-Control", CACHE_CONTROL)
+      .set("Vercel-CDN-Cache-Control", `max-age=${cdnMaxAge}, stale-while-revalidate=${CDN_WEEK_SEC}`)
+      .send(html);
   } catch (error) {
     // This path matched a real client-side page, so a failure here should
     // still show the working React app rather than a bare error — which is

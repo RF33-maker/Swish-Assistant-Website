@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "wouter";
 import { Calendar, ChevronLeft, ChevronRight, Copy, Check, MapPin, X } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
-import { creditLine, formatTakenAt, photoUrl, TAG_TYPES, type Photo, type PhotoTag, type Photographer } from "@/lib/mediaSpotlight";
+import { creditLine, formatTakenAt, photoSrcSet, photoUrl, TAG_TYPES, type Photo, type PhotoTag, type Photographer } from "@/lib/mediaSpotlight";
 
 /**
  * Full-screen view of one photo with its caption, tags and credit line, and
@@ -48,6 +48,7 @@ export default function PhotoLightbox({
   useEffect(() => {
     for (const i of [index - 1, index + 1]) {
       const p = photos[(i + photos.length) % photos.length];
+      // The medium copy only: the 4K one is fetched when the photo is actually opened.
       if (p) new Image().src = photoUrl(p, "medium");
     }
   }, [index, photos]);
@@ -120,7 +121,7 @@ export default function PhotoLightbox({
         <img
           key={photo.id}
           src={photoUrl(photo, "medium")}
-          srcSet={`${photoUrl(photo, "medium")} 1200w, ${photoUrl(photo, "large")} 2000w`}
+          srcSet={photoSrcSet(photo, ["medium", "large"])}
           sizes="100vw"
           alt={photo.caption || ""}
           draggable={false}

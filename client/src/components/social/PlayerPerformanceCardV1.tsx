@@ -2,6 +2,8 @@ import type { PlayerPerformanceV1Data } from "@/types/socialCards";
 import { PhotoOverlayPlayerPerformanceCardV1 } from "./PhotoOverlayPlayerPerformanceCardV1";
 import { HalloweenCardOverlay } from "./HalloweenCardOverlay";
 import { parseCardTemplate } from "@/lib/socialCardCapture";
+import { isPerformanceStyle } from "@/lib/generatePerformanceStyles";
+import { PerformanceStyleCard } from "./PerformanceStyleCard";
 
 type Props = { data: PlayerPerformanceV1Data; template?: string };
 
@@ -22,9 +24,11 @@ const TEMPLATES: Record<string, string> = {
 
 export function PlayerPerformanceCardV1({ data, template: templateKey = "default" }: Props) {
   const { base: template, halloween } = parseCardTemplate(templateKey);
-  if (template === "photo-overlay" || template === "photo-overlay-reel") {
-    const reel = template === "photo-overlay-reel";
-    const card = <PhotoOverlayPlayerPerformanceCardV1 data={data} reel={reel} halloween={halloween} />;
+  if (isPerformanceStyle(template)) return <PerformanceStyleCard data={data} style={template} />;
+  if (template.startsWith("photo-overlay")) {
+    const reel = template.endsWith("-reel");
+    const historic = template.startsWith("photo-overlay-historic");
+    const card = <PhotoOverlayPlayerPerformanceCardV1 data={data} reel={reel} historic={historic} halloween={halloween} />;
     if (!halloween) return card;
     // Same outer size as the card itself, so the capture still takes the card's first child.
     return (
