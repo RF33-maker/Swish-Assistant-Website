@@ -5,6 +5,12 @@ import EntityLink from "./EntityLink";
 import { gamePath } from "@shared/seo";
 import { periodBreakLabel, periodLabel } from "@/lib/periodLabel";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { clubDisplayName } from "@shared/teamIdentity";
+import { tidyTeamNames } from "@/lib/feed";
+import { SwishLoader } from "@/components/ui/swish-loader";
+
+/** "Barnet Bulldogs", "London Lions II": the club name, without the age group the feed adds. */
+const stripName = (name: string) => tidyTeamNames(clubDisplayName(name));
 import { LiveDot } from "@/components/ui/live-dot";
 
 interface GameItem {
@@ -45,6 +51,11 @@ interface GameResultsCarouselProps {
   childLeagueMap?: Map<string, string>;
   selectedGameKey?: string | null;
   brandColor?: string;
+  /** "list" draws a short Scores section (live, latest results, next up) for the
+   *  app's overview instead of the sideways strip. */
+  variant?: "strip" | "list";
+  /** With variant "list": the "See all" link beside the heading. */
+  onSeeAll?: () => void;
 }
 
 function formatDateUK(dateStr: string): string {
@@ -74,7 +85,7 @@ function formatRelativeDate(dateStr: string): string {
   return formatDateUK(dateStr);
 }
 
-export default function GameResultsCarousel({ leagueId, slug, onGameClick, childLeagueIds, childLeagueMap, selectedGameKey, brandColor }: GameResultsCarouselProps) {
+export default function GameResultsCarousel({ leagueId, slug, onGameClick, childLeagueIds, childLeagueMap, selectedGameKey, brandColor, variant = "strip", onSeeAll }: GameResultsCarouselProps) {
   const [allGames, setAllGames] = useState<GameItem[]>([]);
   const [loading, setLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -416,14 +427,23 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
     }).toUpperCase();
   };
 
+  if (variant === "list") {
+    return (
+      <ScoresList
+        loading={loading}
+        games={allGames}
+        leagueId={leagueId}
+        slug={slug}
+        onGameClick={onGameClick}
+        onSeeAll={onSeeAll}
+      />
+    );
+  }
+
   if (loading) {
     return (
       <div className="w-full border-b border-gray-200 dark:border-white/10 bg-white dark:bg-transparent">
-        <div className="flex items-center gap-0 animate-pulse px-1 py-1.5">
-          {[1,2,3,4,5].map(i => (
-            <div key={i} className="bg-gray-100 dark:bg-white/10 rounded h-[56px] w-[150px] flex-shrink-0 mx-0.5"></div>
-          ))}
-        </div>
+        <SwishLoader size="sm" label="Loading games" className="h-[68px] py-0" />
       </div>
     );
   }
@@ -528,7 +548,7 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <TeamLogo teamName={game.home_team} leagueId={leagueId} size="xs" />
-                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 truncate max-w-[85px]">{game.home_team}</span>
+                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 whitespace-nowrap">{stripName(game.home_team)}</span>
                           </div>
                           <span className={`text-xs font-bold tabular-nums min-w-[20px] text-right ${
                             game.status === 'LIVE' ? 'text-red-500 dark:text-red-400'
@@ -542,7 +562,7 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-1.5 min-w-0 flex-1">
                             <TeamLogo teamName={game.away_team} leagueId={leagueId} size="xs" />
-                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 truncate max-w-[85px]">{game.away_team}</span>
+                            <span className="text-xs font-medium text-gray-800 dark:text-white/90 whitespace-nowrap">{stripName(game.away_team)}</span>
                           </div>
                           <span className={`text-xs font-bold tabular-nums min-w-[20px] text-right ${
                             game.status === 'LIVE' ? 'text-red-500 dark:text-red-400'
@@ -569,5 +589,172 @@ export default function GameResultsCarousel({ leagueId, slug, onGameClick, child
         </button>
       </div>
     </div>
+  );
+}
+
+/**
+ * "Today", "Yesterday", "Tomorrow" or "14 Nov" by calendar day in the UK. Match
+ * times are stored as UK wall-clock in UTC fields, so the game's day is its UTC date.
+ */
+function listDayLabel(dateStr: string): string {
+  const gameDay = new Date(dateStr).toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+  const diff = Math.round((Date.parse(gameDay) - Date.parse(today)) / 86_400_000);
+  if (diff === 0) return "Today";
+  if (diff === -1) return "Yesterday";
+  if (diff === 1) return "Tomorrow";
+  return new Date(dateStr).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+/** "16:00", as the Home tab shows kick-off times. */
+function listTime(dateStr: string): string {
+  return new Date(dateStr).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" });
+}
+
+/** How many results and fixtures the overview's Scores section shows. */
+const LIST_RESULTS = 4;
+const LIST_UPCOMING = 2;
+
+/**
+ * The app overview's Scores section: games in play, the latest results and the
+ * next fixtures, one row per game with no boxes.
+ */
+function ScoresList({
+  loading,
+  games,
+  leagueId,
+  slug,
+  onGameClick,
+  onSeeAll,
+}: {
+  loading: boolean;
+  games: GameItem[];
+  leagueId: string;
+  slug?: string;
+  onGameClick: (data: GameClickData) => void;
+  onSeeAll?: () => void;
+}) {
+  const byTime = (a: GameItem, b: GameItem) => new Date(a.game_date).getTime() - new Date(b.game_date).getTime();
+  const live = games.filter((g) => g.status === "LIVE").sort(byTime);
+  const results = games.filter((g) => g.status === "FINAL").sort((a, b) => byTime(b, a)).slice(0, LIST_RESULTS);
+  const upcoming = games.filter((g) => g.status === "SCHEDULED").sort(byTime).slice(0, LIST_UPCOMING);
+
+  if (!loading && live.length + results.length + upcoming.length === 0) return null;
+
+  const groups = [
+    { key: "live", label: "Live", rows: live },
+    { key: "results", label: "Latest results", rows: results },
+    { key: "upcoming", label: "Up next", rows: upcoming },
+  ].filter((g) => g.rows.length > 0);
+
+  return (
+    <section aria-labelledby="league-scores-heading">
+      <div className="flex items-center justify-between mb-2">
+        <h2 id="league-scores-heading" className="ch-section-title">Scores</h2>
+        {onSeeAll && (
+          <button
+            type="button"
+            onClick={onSeeAll}
+            className="inline-flex items-center gap-0.5 min-h-[36px] -my-2 text-[13px] font-medium text-[color:var(--ch-accent)]"
+          >
+            All games <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {loading ? (
+        <SwishLoader label="Loading games" className="min-h-[220px]" />
+      ) : (
+        <div className="space-y-4">
+          {groups.map((group) => (
+            <div key={group.key}>
+              <div className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${group.key === "live" ? "text-red-500" : "text-[color:var(--ch-muted)]"}`}>
+                {group.label}
+              </div>
+              <ul className="divide-y divide-[color:var(--ch-border)]">
+                {group.rows.map((game) => (
+                  <li key={game.game_key}>
+                    <ScoresRow game={game} leagueId={leagueId} slug={slug} onGameClick={onGameClick} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ScoresRow({
+  game,
+  leagueId,
+  slug,
+  onGameClick,
+}: {
+  game: GameItem;
+  leagueId: string;
+  slug?: string;
+  onGameClick: (data: GameClickData) => void;
+}) {
+  const final = game.status === "FINAL";
+  const homeWon = final && game.home_score !== null && game.away_score !== null && game.home_score > game.away_score;
+  const awayWon = final && game.home_score !== null && game.away_score !== null && game.away_score > game.home_score;
+  const teams = [
+    { name: game.home_team, score: game.home_score, won: homeWon },
+    { name: game.away_team, score: game.away_score, won: awayWon },
+  ];
+
+  return (
+    <EntityLink
+      href={gamePath(slug, game.game_key)}
+      className="flex items-center gap-3 py-2.5"
+      onNavigate={() => onGameClick({
+        gameKey: game.game_key,
+        status: game.status,
+        homeTeam: game.home_team,
+        awayTeam: game.away_team,
+        gameDate: game.game_date,
+        homeScore: game.home_score,
+        awayScore: game.away_score,
+        hasGamePage: game.hasGamePage,
+      })}
+    >
+      <div className="flex-1 min-w-0 space-y-1.5">
+        {teams.map((t, i) => (
+          <div key={i} className="flex items-center gap-2 min-w-0">
+            <TeamLogo teamName={t.name} leagueId={leagueId} size="xs" />
+            <span className={`flex-1 min-w-0 truncate text-[14px] ${final && !t.won ? "text-[color:var(--ch-text-2)]" : "text-[color:var(--ch-text)] font-medium"}`}>
+              {stripName(t.name)}
+            </span>
+            {game.status !== "SCHEDULED" && (
+              <span className={`text-[15px] tabular-nums ${game.status === "LIVE" ? "text-red-500 font-semibold" : t.won ? "text-[color:var(--ch-text)] font-semibold" : "text-[color:var(--ch-text-2)]"}`}>
+                {t.score ?? "-"}
+              </span>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="w-[64px] shrink-0 text-right text-[11px] leading-tight">
+        {game.status === "LIVE" ? (
+          <>
+            <div className="font-bold uppercase text-red-500">Live</div>
+            {(game.current_break || periodLabel(game.current_period, game.current_period_type)) && (
+              <div className="text-red-400 mt-0.5">{game.current_break || periodLabel(game.current_period, game.current_period_type)}</div>
+            )}
+          </>
+        ) : game.status === "SCHEDULED" ? (
+          <>
+            <div className="font-semibold text-[color:var(--ch-text)] tabular-nums">{listTime(game.game_date)}</div>
+            <div className="text-[color:var(--ch-muted)] mt-0.5">{listDayLabel(game.game_date)}</div>
+          </>
+        ) : (
+          <>
+            <div className="font-semibold text-[color:var(--ch-text-2)]">Final</div>
+            <div className="text-[color:var(--ch-muted)] mt-0.5">{listDayLabel(game.game_date)}</div>
+          </>
+        )}
+      </div>
+    </EntityLink>
   );
 }

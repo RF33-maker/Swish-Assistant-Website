@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import EntityLink from "@/components/EntityLink";
 import type { Storyline } from "@/lib/gameStorylines";
 import type { MatchupColors } from "./GameScoreHero";
+import { SwishLoader } from "@/components/ui/swish-loader";
 import StorylineChart from "./StorylineChart";
 
 /**
@@ -44,12 +45,8 @@ export default function GameStorylines({
 }) {
   if (loading) {
     return (
-      <section className="mt-4" aria-busy="true">
-        <div className="ch-skel mb-3 h-4 w-28" />
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          <div className="ch-skel h-[132px] md:col-span-2 !rounded-[14px]" />
-          {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-[112px] !rounded-[14px]" />)}
-        </div>
+      <section className="mt-4">
+        <SwishLoader label="Loading storylines" className="min-h-[220px]" />
       </section>
     );
   }

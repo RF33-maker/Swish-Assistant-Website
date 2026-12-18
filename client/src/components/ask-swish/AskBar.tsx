@@ -1,19 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Check, ChevronDown, Globe, Mic, Plus, RotateCcw, Sparkles, Square, Target } from "lucide-react";
+import { isNativeApp } from "@/lib/nativeApp";
 import { scopeLabel as fullLabel, type AskScope } from "@/lib/askSwish";
 import { withoutSeason } from "@/lib/leagueKeys";
 import { BorderBeam } from "@/components/ui/border-beam-search";
-import { useAskSwish } from "./AskSwishProvider";
 
 const scopeLabel = (s: AskScope | null) => {
   const l = fullLabel(s);
   return l ? withoutSeason(l) : null;
 };
-
-/** True inside the iOS app (Capacitor puts its bridge on window); false on the website. */
-const isNativeApp =
-  typeof window !== "undefined" &&
-  !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+import { useAskSwish } from "./AskSwishProvider";
 
 /**
  * Ask Swish's input: one rounded bar that grows with what you write (up to
@@ -65,7 +61,7 @@ interface Props {
 // takes the Search bar's shape (HomeSearch: 56px tall, rounded-2xl, the switch
 // 10px in and the text 12px after it), so switching modes changes only what's
 // inside. 9px top and bottom around the 36px row, plus the border, is 56.
-const HOME_BAR_SHAPE = "rounded-2xl pl-2 pr-2 py-[9px]";
+const HOME_BAR_SHAPE = "rounded-[28px] pl-1.5 pr-2 py-[9px]";
 
 export default function AskBar({ onSubmit, groups, autoFocus = true, big = false, dropDown = false, leading, beam = false }: Props) {
   const homeBar = !!leading;

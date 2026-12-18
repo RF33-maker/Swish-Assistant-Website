@@ -59,10 +59,10 @@ export function leagueKeys(comps: LeagueCompRow[], brands: LeagueBrandRow[]) {
   };
 
   /** The followable leagues these competitions make up, named and with a logo. */
-  const options = (from: LeagueCompRow[]): LeagueOption[] => {
+  const options = (from: LeagueCompRow[], { includeYouth = false } = {}): LeagueOption[] => {
     const out = new Map<string, LeagueOption>();
     for (const c of from) {
-      if (isYouthCompetition(c)) continue;
+      if (!includeYouth && isYouthCompetition(c)) continue;
       const key = keyOf(c);
       if (!key || out.has(key)) continue;
       const [type, slug, side] = key.split(":");

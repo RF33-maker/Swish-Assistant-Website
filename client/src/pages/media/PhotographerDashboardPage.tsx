@@ -31,6 +31,7 @@ import {
   type Photographer,
 } from "@/lib/mediaSpotlight";
 import { acceptsFile, deletePhoto, originalDownloadUrl, prepareImage, uploadAvatar, uploadPhoto } from "@/lib/photoUpload";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const INPUT = "ch-input h-10 w-full px-3 text-[14px]";
 const LABEL = "mb-1 block text-[12px] font-semibold uppercase tracking-wide text-[color:var(--ch-text-2)]";
@@ -563,7 +564,7 @@ export default function PhotographerDashboardPage() {
     </div>
   );
 
-  if (loading) return shell(<div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>);
+  if (loading) return shell(<SwishLoader size="lg" label="Loading your photos" className="min-h-[50vh]" />);
 
   if (!photographer) {
     return shell(
@@ -637,7 +638,7 @@ export default function PhotographerDashboardPage() {
         {tab === "profile" && <ProfileForm key={photographer.updated_at} photographer={photographer} onSaved={refresh} />}
         {tab === "photos" &&
           (photosQuery.isLoading ? (
-            <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>
+            <SwishLoader label="Loading your photos" className="min-h-[160px]" />
           ) : !photosQuery.data?.photos.length ? (
             <div className="py-12 text-center text-[15px] text-[color:var(--ch-text-2)]">
               No photos yet.{" "}

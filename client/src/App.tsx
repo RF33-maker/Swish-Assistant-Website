@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Redirect, Route, Switch } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -8,6 +8,11 @@ import { Analytics } from '@vercel/analytics/react';
 import { useAnalyticsConsent } from "@/hooks/use-analytics-consent";
 import { HelmetProvider } from "react-helmet-async";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import AppTabBar from "@/components/layout/AppTabBar";
+import AppIntro, { shouldPlayIntro } from "@/components/AppIntro";
+import AppAuthGate from "@/components/app/AppAuthGate";
+import AppTour from "@/components/app/AppTour";
+import { isNativeApp } from "@/lib/nativeApp";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/landing-page";
@@ -85,6 +90,13 @@ const PrivacyPolicyPage = lazyWithReload(() => import("@/pages/privacy"));
 const TermsOfServicePage = lazyWithReload(() => import("@/pages/terms"));
 const CookiePolicyPage = lazyWithReload(() => import("@/pages/cookies"));
 const AskSwishPage = lazyWithReload(() => import("@/pages/AskSwishPage"));
+// App-only pages (the iOS app's tabs and screens).
+const FeedPage = lazyWithReload(() => import("@/pages/FeedPage"));
+const ExplorePage = lazyWithReload(() => import("@/pages/ExplorePage"));
+const PickemPage = lazyWithReload(() => import("@/pages/PickemPage"));
+const StatsPage = lazyWithReload(() => import("@/pages/StatsPage"));
+const NotificationsPage = lazyWithReload(() => import("@/pages/NotificationsPage"));
+const SwishPlusPage = lazyWithReload(() => import("@/pages/SwishPlusPage"));
 
 /**
  * Shown while a page's chunk downloads: the page background and nothing else,
@@ -173,7 +185,8 @@ function Router() {
       <Route path="/cookies" component={CookiePolicyPage} />
       <Route path="/contact-sales" component={ContactSalesPage} />
       <Route path="/coach-access" component={CoachAccessPage} />
-      <Route path="/plus" component={PlusPage} />
+      {/* The app has its own Swish+ page (no buying in the app, App Store rules). */}
+      <Route path="/plus" component={isNativeApp ? SwishPlusPage : PlusPage} />
       <Route path="/plus/pro-player" component={ProPlayerPage} />
       <Route path="/prep" component={PrepPage} />
       <Route path="/scout" component={PlayerScoutPage} />
@@ -182,8 +195,14 @@ function Router() {
       <Route path="/game/:gameKey" component={GamePage} />
       <Route path="/scores" component={ScoresPage} />
       <Route path="/ask" component={AskSwishPage} />
+      <Route path="/stats" component={StatsPage} />
       <Route path="/widget/:type" component={WidgetPage} />
       <Route path="/embed" component={EmbedGuide} />
+      <Route path="/feed" component={FeedPage} />
+      <Route path="/explore" component={ExplorePage} />
+      <Route path="/pickem" component={PickemPage} />
+      <Route path="/preferences" component={PreferencesPage} />
+      <Route path="/notifications" component={NotificationsPage} />
       <Route path="/media" component={MediaSpotlightPage} />
       <Route path="/media/photographers" component={PhotographersDirectoryPage} />
       <Route path="/media/photographers/:slug" component={PhotographerProfilePage} />
@@ -194,7 +213,6 @@ function Router() {
       <Route path="/swish-score" component={SwishScorePage} />
       <Route path="/news/:slug" component={NewsArticlePage} />
       <Route path="/p/:slug" component={PublicProfilePage} />
-      <Route path="/preferences" component={PreferencesPage} />
       {/* Handles signed-out and unconfirmed visitors itself, so it can send them back here after sign-in. */}
       <Route path="/claim" component={ClaimProfilePage} />
 
@@ -223,6 +241,7 @@ function Router() {
       <AdminRoute path="/admin/import-players" component={ImportPlayersPage} />
       <AdminRoute path="/admin/unconfirmed-accounts" component={UnconfirmedAccountsPage} />
       <AdminRoute path="/admin/player-claims" component={PlayerClaimsAdminPage} />
+      <AdminRoute path="/admin/media" component={MediaSpotlightAdminPage} />
       <AdminRoute path="/admin/coach-access" component={CoachAccessAdminPage} />
       <AdminRoute path="/admin/game-times" component={GameTimesAdminPage} />
       <AdminRoute path="/admin/media" component={MediaSpotlightAdminPage} />
@@ -245,6 +264,8 @@ function ConditionalAnalytics() {
 }
 
 function App() {
+  // Decided once: the opening plays on the app's cold start only.
+  const [intro] = useState(shouldPlayIntro);
   usePrefetchPublicPages();
   return (
     <ErrorBoundary>
@@ -258,9 +279,16 @@ function App() {
                   <Suspense fallback={<PageFallback />}>
                     <Router />
                   </Suspense>
-                  <AskSwishLauncher />
+                  {/* The app reaches Ask Swish from its tab bar instead. */}
+                  {!isNativeApp && <AskSwishLauncher />}
+                  {isNativeApp && <AppTabBar />}
+                  {/* The app needs an account; the first sign-in gets a short tour of Home. */}
+                  {isNativeApp && <AppAuthGate />}
+                  {isNativeApp && <AppTour />}
+                  {intro && <AppIntro />}
                   <ConditionalAnalytics />
-                  <CookieBanner />
+                  {/* The app sets essential storage only, so it has nothing to ask. */}
+                  {!isNativeApp && <CookieBanner />}
                 </AskSwishProvider>
               </TooltipProvider>
             </AuthProvider>

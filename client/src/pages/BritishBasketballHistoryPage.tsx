@@ -12,6 +12,7 @@ import SeasonSpread from "@/components/history/SeasonSpread";
 import SeasonTimeline from "@/components/history/SeasonTimeline";
 import { CountUp, SectionHeading, isInProgress, seasonStart, type HistoryData } from "@/components/history/shared";
 import { supabase } from "@/lib/supabase";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
 
@@ -296,13 +297,7 @@ export default function BritishBasketballHistoryPage() {
           )}
 
           {loading && (
-            <div className="mt-10 space-y-4" aria-busy="true" aria-label="Loading this league's history">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-                {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-28 rounded-[10px]" />)}
-              </div>
-              <div className="ch-skel h-14 rounded-[10px]" />
-              <div className="ch-skel h-72 rounded-[10px]" />
-            </div>
+            <SwishLoader label="Loading this league's history" className="mt-10 min-h-[320px]" />
           )}
           {!loading && failed && (
             <p className="mt-8 text-sm text-[color:var(--ch-text-2)]">This league's history could not be loaded just now.</p>

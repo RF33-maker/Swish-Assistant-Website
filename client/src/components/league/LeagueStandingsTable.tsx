@@ -120,7 +120,7 @@ export default function LeagueStandingsTable({ rows, leagueId, slug, getLogoUrl 
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="w-5 shrink-0 text-right font-medium text-slate-600 dark:text-slate-400 text-xs tabular-nums">{team.rank ?? index + 1}</span>
                     <TeamLogo teamName={teamName} leagueId={leagueId ?? ""} size="sm" logoUrl={getLogoUrl(teamName)} />
-                    <EntityLink href={teamPath(teamName, slug)} className="truncate font-medium text-slate-800 dark:text-slate-200 hover:underline underline-offset-2">{team.team}</EntityLink>
+                    <EntityLink href={teamPath(teamName, slug)} className="leading-tight min-w-0 break-words text-[13px] md:text-sm font-medium text-slate-800 dark:text-slate-200 hover:underline underline-offset-2">{team.team}</EntityLink>
                   </div>
                 </td>
                 <td className={`${numberCell} font-semibold`}>{team.wins}</td>

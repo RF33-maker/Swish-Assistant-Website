@@ -1,13 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useLocation } from "wouter"
 import SwishLogo from "@/assets/Swish Assistant Logo.png"
-import { Search, Trophy, Menu } from "lucide-react"
+import { Search, Trophy, Menu, ChevronLeft } from "lucide-react"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { TeamLogo } from "@/components/TeamLogo"
 import { useGlobalSearch } from "@/hooks/useGlobalSearch"
 import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar"
 import SiteNav from "@/components/layout/SiteNav"
 import { compactLogoUrl } from "@/lib/compactLogo"
+import { isNativeApp } from "@/lib/nativeApp"
+import { goBack, isTabRoot } from "@/lib/appHistory"
 
 /**
  * The public site header and navigation.
@@ -41,8 +43,21 @@ const SITE_RAIL_EXPANDED_PX = 240
 // on the way to something else doesn't flash the rail open.
 const RAIL_OPEN_DELAY_MS = 90
 
-export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolean } = {}) {
-  const [, setLocation] = useLocation()
+export default function SiteHeader({
+  hideSearch: hideSearchProp = false,
+  right,
+  logoLeft = false,
+}: { hideSearch?: boolean; right?: ReactNode; logoLeft?: boolean } = {}) {
+  // The app shows just the logo on every page: search lives on the Home tab,
+  // and the room goes to the page itself.
+  const hideSearch = hideSearchProp || isNativeApp
+  // Home (the page that hides the search itself) keeps the tall header that
+  // fades into its greeting; every other tab gets a slim one so its content
+  // starts close under the logo. Its height is --app-header-h in index.css.
+  const compact = isNativeApp && !hideSearchProp
+  const [location, setLocation] = useLocation()
+  // The app has no browser back button, so every screen below a tab gets one.
+  const showBack = isNativeApp && !isTabRoot(location)
   const { query, setQuery, suggestions, handleSelect, handleSubmit } = useGlobalSearch()
 
   const [railOpen, setRailOpen] = useState(false)
@@ -104,13 +119,42 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
         <SiteNav layout="rail" expanded={railOpen} />
       </aside>
 
-      <header>
-        <div className="w-full flex items-center gap-3 md:gap-4 px-4 md:px-6 py-3 lg:py-0 lg:h-16">
+      {/* In the app the header has no rule: its white runs on from the status
+          bar and fades into the page (and the Home's orange glow) below. */}
+      {/* site-header: on the app's Ask screens (html.ask-backdrop) it turns see-through so the page runs up under the logo. */}
+      <header
+        className={
+          "site-header " + (compact
+            ? "app-header-compact pb-1.5 bg-[linear-gradient(to_bottom,#fff_0%,#fff_75%,rgba(255,255,255,0)_100%)] dark:bg-[linear-gradient(to_bottom,#0a0a0f_0%,#0a0a0f_75%,rgba(10,10,15,0)_100%)]"
+            : isNativeApp
+            ? "pb-5 bg-[linear-gradient(to_bottom,#fff_0%,#fff_55%,rgba(255,255,255,0)_100%)] dark:bg-[linear-gradient(to_bottom,#0a0a0f_0%,#0a0a0f_55%,rgba(10,10,15,0)_100%)]"
+            : "")
+        }
+      >
+        {/* Fixed height on desktop so this bottom border meets the rail's logo
+            row border in one continuous line. The rail row is 65px because its
+            border is inside its box, while this one sits outside the 64px row. */}
+        <div className={`w-full flex items-center gap-3 md:gap-4 px-4 md:px-6 ${compact ? "pt-1 pb-0.5" : "py-3"} lg:py-0 lg:h-16`}>
           {hideSearch ? (
             <>
               {/* Mobile: balances the menu button so the logo sits dead centre. */}
-              <span className="lg:hidden h-11 w-11 flex-shrink-0" aria-hidden="true" />
-              <div className="flex-1 flex justify-center">
+              {!isNativeApp && <span className="lg:hidden h-11 w-11 flex-shrink-0" aria-hidden="true" />}
+              {/* A button on the right (the app's Explore tab has the account
+                  one) gets an equal blank on the left, so the logo stays centred. */}
+              {showBack ? (
+                <button
+                  type="button"
+                  aria-label="Back"
+                  onClick={() => goBack(location, setLocation)}
+                  className="-ml-2 h-10 w-10 flex-shrink-0 inline-flex items-center justify-center rounded-full text-slate-900 dark:text-white active:bg-slate-100 dark:active:bg-neutral-800"
+                  data-testid="header-back"
+                >
+                  <ChevronLeft className="h-7 w-7" strokeWidth={2.25} aria-hidden="true" />
+                </button>
+              ) : (
+                right && !logoLeft && <span className="w-10 flex-shrink-0" aria-hidden="true" />
+              )}
+              <div className={`flex-1 flex ${logoLeft ? "justify-start" : "justify-center"}`}>
                 <button
                   type="button"
                   aria-label="Swish Assistant home"
@@ -118,9 +162,16 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
                   className="flex items-center hover:opacity-90 transition-opacity"
                   data-testid="header-logo-home"
                 >
-                  <img src={SwishLogo} alt="" className="h-9 md:h-10" />
+                  <img src={SwishLogo} alt="" className={compact ? "h-8" : "h-9 md:h-10"} />
                 </button>
               </div>
+              {/* With the logo on the left (a league page's Follow), the right side takes what it needs. */}
+              {right ? (
+                <div className={`${logoLeft ? "" : "w-10"} flex-shrink-0 flex justify-end`}>{right}</div>
+              ) : (
+                // Balances the back button so a centred logo stays centred.
+                showBack && !logoLeft && <span className="-mr-2 w-10 flex-shrink-0" aria-hidden="true" />
+              )}
             </>
           ) : (
           <>
@@ -217,9 +268,9 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
           )}
 
           {/* Holds the menu button's place in the row; the button itself is
-              fixed so it stays on screen while the page scrolls. */}
-          <span className="lg:hidden h-11 w-11 flex-shrink-0" aria-hidden="true" />
-          <Sheet>
+              fixed so it stays on screen while the page scrolls. The app's More tab opens this menu instead. */}
+          {!isNativeApp && <span className="lg:hidden h-11 w-11 flex-shrink-0" aria-hidden="true" />}
+          {!isNativeApp && <Sheet>
             <SheetTrigger asChild>
               {/* Starts exactly where the row's placeholder is, so at the top
                   of the page it reads as part of the row. z-50 matches the
@@ -240,7 +291,7 @@ export default function SiteHeader({ hideSearch = false }: { hideSearch?: boolea
               </div>
               <SiteNav inSheet />
             </SheetContent>
-          </Sheet>
+          </Sheet>}
         </div>
       </header>
     </>

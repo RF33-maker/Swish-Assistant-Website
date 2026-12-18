@@ -6,6 +6,7 @@ import { Newspaper, ArrowRight } from "lucide-react";
 import { FeatureStory, HeadlineRow, NEWS_COLUMNS } from "@/components/news/NewsCards";
 import SectionHeader from "@/components/home/SectionHeader";
 import { Reveal } from "@/components/home/motion";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Homepage news, laid out like a sports front page: the newest story as a
@@ -44,12 +45,7 @@ export default function LatestNewsSection() {
         />
 
         {loading ? (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-5">
-            <div className="ch-skel lg:col-span-2 h-[420px] lg:h-[560px] rounded-[14px]" />
-            <div className="space-y-4">
-              {[0, 1, 2, 3].map((i) => <div key={i} className="ch-skel h-[68px]" />)}
-            </div>
-          </div>
+          <SwishLoader label="Loading news" className="min-h-[320px]" />
         ) : !lead ? (
           <div className="py-10 text-center">
             <Newspaper className="h-8 w-8 text-[color:var(--ch-muted)] mx-auto mb-3" />
