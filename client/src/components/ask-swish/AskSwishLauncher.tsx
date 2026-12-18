@@ -3,12 +3,11 @@ import { useLocation } from "wouter";
 import { Sparkles } from "lucide-react";
 import { useAskSwish } from "./AskSwishProvider";
 import { useCookieChoiceMade } from "@/hooks/use-analytics-consent";
-import { lazyWithReload } from "@/lib/lazyWithReload";
+import { AskSwishPanel } from "./lazyPanel";
 
 // The panel (and the Markdown renderer its answers use) loads the first time
 // someone opens it, so the pill on every page doesn't cost a page's first load.
 // Pointing at or focusing the pill starts the download a moment early.
-const AskSwishPanel = lazyWithReload(() => import("./AskSwishPanel"));
 const loadPanel = () => { AskSwishPanel.preload().catch(() => {}); };
 
 /**
@@ -19,7 +18,7 @@ const loadPanel = () => { AskSwishPanel.preload().catch(() => {}); };
  */
 
 // No pill where it would get in the way or make no sense.
-const HIDDEN_ON = ["/auth", "/ask", "/widget", "/embed", "/reset-password", "/r/"];
+const HIDDEN_ON = ["/plus", "/auth", "/ask", "/widget", "/embed", "/reset-password", "/r/"];
 
 export default function AskSwishLauncher() {
   const [location] = useLocation();

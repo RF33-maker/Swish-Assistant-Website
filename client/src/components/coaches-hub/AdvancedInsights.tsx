@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { LineChart, Users2, Activity, Clock } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { bestPlayerName, canonicalLineupKey, playerNameKey } from '@shared/playerNameKey';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface Props {
   leagueId: string;
@@ -389,7 +390,7 @@ export default function AdvancedInsights({ leagueId, teamId, showHeading = true 
             <h2 className="text-lg md:text-xl font-bold text-slate-800 dark:text-white">{headingText}</h2>
           </div>
         )}
-        <p className="text-sm text-slate-500 dark:text-slate-400">Crunching lineup and on-court data…</p>
+        <SwishLoader note="Crunching lineup and on-court data…" className="min-h-[220px]" />
       </div>
     );
   }

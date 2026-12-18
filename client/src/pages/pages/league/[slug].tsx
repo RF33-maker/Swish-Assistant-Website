@@ -1,5 +1,10 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useLocation, useParams } from "wouter";
+import LeagueFollowButton, { useLeagueFollow } from "@/components/LeagueFollowButton";
+import AppProfileView, { AppPickerChip, AppPickerSheet, AppProfileFrame } from "@/components/app/AppProfileView";
+import { clubDisplayName } from "@shared/teamIdentity";
+import { tidyTeamNames } from "@/lib/feed";
 import { supabase, getSupabaseForLeague, getDataLeagueId } from "@/lib/supabase";
 import { fetchLeagueChildren, stopLabel, childGroupLabeller, childrenSplitByGender } from "@/lib/leagueChildren";
 import { normalizeInstagramHandle } from "@/lib/instagram";
@@ -29,14 +34,6 @@ import { PlayerSearchAvatar } from "@/components/PlayerSearchAvatar";
 import { Link } from "wouter";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { EditableDescription } from "@/components/EditableDescription";
-import { 
-  LoadingSkeleton, 
-  PlayerRowSkeleton, 
-  StandingsRowSkeleton, 
-  LeaderCardSkeleton,
-  ProfileSkeleton,
-  CompactLoadingSkeleton
-} from "@/components/skeletons/LoadingSkeleton";
 import { PlayerComparison } from "@/components/PlayerComparison";
 import { TeamComparison } from "@/components/TeamComparison";
 import { TeamSpellsComparison } from "@/components/TeamSpellsComparison";
@@ -63,7 +60,10 @@ import SeasonPreview from "@/components/league/SeasonPreview";
 import { getImportedPlayerName, resolvePlayerDisplayName } from "@/lib/playerName";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { EXCLUDE_LIVE_GAMES, isGameInProgress } from "@/lib/gameResults";
+import { fetchLeaguePlayerStats } from "@/lib/leaguePlayerStats";
 import { compactLogoUrl } from "@/lib/compactLogo";
+import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 type CanonicalPlayerName = {
   name: string;
@@ -597,14 +597,9 @@ export default function LeaguePage() {
     const { data: cupBracketRows = [] } = useCupBracketRows((league as any)?.league_id);
     // A knockout cup is decided by the bracket, not a table, so it has no standings anywhere.
     const hasBracket = cupBracketRows.length > 0;
-    const [topScorer, setTopScorer] = useState<PlayerStat | null>(null);
-    const [topRebounder, setTopRebounder] = useState<PlayerStat | null>(null);
-    const [topAssists, setTopAssists] = useState<PlayerStat | null>(null);
     const [standings, setStandings] = useState([]);
     const [teamLogoMap, setTeamLogoMap] = useState<Map<string, string>>(new Map());
     const [schedule, setSchedule] = useState<GameSchedule[]>([]);
-    const [gameSummaries, setGameSummaries] = useState<any[]>([]);
-    const [playerStats, setPlayerStats] = useState<any[]>([]);
     const [aiSummary, setAiSummary] = useState<string | null>(null);
     const [prompt, setPrompt] = useState("");
     const [sortBy, setSortBy] = useState("points");
@@ -633,6 +628,23 @@ export default function LeaguePage() {
   useEffect(() => {
     if (hasBracket && activeSection === 'standings') setActiveSection('bracket');
   }, [hasBracket, activeSection]);
+  // In the app a game opens on its own screen, which shows none of the
+  // league's tables. Their data (every stat line, results, standings) waits
+  // until the league itself is shown, so the game isn't queued behind it.
+  // Once wanted it stays wanted, so nothing is cancelled half-way.
+  const [leagueDataWanted, setLeagueDataWanted] = useState(() => !(isNativeApp && activeSection === 'game'));
+  useEffect(() => {
+    if (!leagueDataWanted && activeSection !== 'game') setLeagueDataWanted(true);
+  }, [leagueDataWanted, activeSection]);
+  const leagueDataWantedRef = useRef(leagueDataWanted);
+  leagueDataWantedRef.current = leagueDataWanted;
+  const deferredLeagueLoadRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!leagueDataWanted || !deferredLeagueLoadRef.current) return;
+    const load = deferredLeagueLoadRef.current;
+    deferredLeagueLoadRef.current = null;
+    load();
+  }, [leagueDataWanted]);
   const [selectedPlayerSlug, setSelectedPlayerSlug] = useState<string | null>(urlPlayerSlug || null);
   const [selectedTeamName, setSelectedTeamName] = useState<string | null>(null);
   const [previousSection, setPreviousSection] = useState<string>('overview');
@@ -669,6 +681,34 @@ export default function LeaguePage() {
     navigate(`/competition/${slug}`);
   }, [slug, navigate, previousSection]);
 
+  // The app opens a team on its own page, in the same layout as a player or a
+  // game, rather than inside this one. Going back lands on the section the
+  // team was picked from.
+  useEffect(() => {
+    if (!isNativeApp || activeSection !== 'team' || !selectedTeamName) return;
+    const href = teamPath(selectedTeamName, slug);
+    if (!href) return;
+    const from = previousSection === 'team' ? 'overview' : previousSection;
+    setSelectedTeamName(null);
+    setActiveSection(from);
+    const keep = ['bracket', 'teams', 'standings', 'stats', 'teamstats', 'schedule', 'leaders', 'comparison'].includes(from);
+    navigate(`${window.location.pathname}${keep ? `?section=${from}` : ''}`, { replace: true });
+    navigate(href);
+  }, [activeSection, selectedTeamName, previousSection, slug, navigate]);
+
+  // In the app the open section rides in the address, so coming back from a
+  // page that took this one's place (a team from the standings) reopens it.
+  useEffect(() => {
+    if (!isNativeApp || !slug) return;
+    if (!['bracket', 'teams', 'standings', 'stats', 'teamstats', 'schedule', 'leaders', 'comparison', 'overview'].includes(activeSection)) return;
+    if (window.location.pathname !== `/competition/${slug}`) return;
+    const params = new URLSearchParams(window.location.search);
+    if (activeSection === 'overview') params.delete('section');
+    else params.set('section', activeSection);
+    const search = params.toString() ? `?${params}` : '';
+    if (search !== window.location.search) navigate(`${window.location.pathname}${search}`, { replace: true });
+  }, [activeSection, slug, navigate]);
+
   // Player comparison, team comparison, or the league landscape; ?compare= opens one directly (a shared comparison link).
   const [comparisonMode, setComparisonMode] = useState<'player' | 'team' | 'form' | 'landscape'>(() => {
     const mode = new URLSearchParams(window.location.search).get('compare');
@@ -697,6 +737,8 @@ export default function LeaguePage() {
   const [isLoadingSchedule, setIsLoadingSchedule] = useState(false);
   const [teamStatsData, setTeamStatsData] = useState<any[]>([]);
   const [isLoadingTeamStats, setIsLoadingTeamStats] = useState(false);
+  // Tells "not asked for yet" from "asked, and there are none".
+  const [teamStatsLoaded, setTeamStatsLoaded] = useState(false);
   const [teamStatsCategory, setTeamStatsCategory] = useState<'Traditional' | 'Advanced' | 'Four Factors' | 'Scoring' | 'Misc'>('Traditional'); // Category dropdown
   const [teamStatsMode, setTeamStatsMode] = useState<'Per Game' | 'Totals' | 'Per 100 Possessions'>('Per Game'); // Mode dropdown
   const [leagueLeadersView, setLeagueLeadersView] = useState<'averages' | 'totals'>('averages'); // Toggle for league leaders
@@ -724,7 +766,7 @@ export default function LeaguePage() {
   const [statsSortDirection, setStatsSortDirection] = useState<'asc' | 'desc'>('desc'); // Sort direction
   const [teamStatsSortColumn, setTeamStatsSortColumn] = useState<string>('PTS'); // Column to sort by in Team Statistics
   const [teamStatsSortDirection, setTeamStatsSortDirection] = useState<'asc' | 'desc'>('desc'); // Sort direction for team stats
-  const [childCompetitions, setChildCompetitions] = useState<Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> & { age_group?: string | null; stop?: number | null; stop_name?: string | null; gender?: string | null }[]>([]);
+  const [childCompetitions, setChildCompetitions] = useState<(Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> & { age_group?: string | null; stop?: number | null; stop_name?: string | null; gender?: string | null })[]>([]);
   const [parentLeague, setParentLeague] = useState<Pick<League, 'league_id' | 'name' | 'slug' | 'logo_url'> | null>(null); // Parent league for breadcrumb
   const [isDividerVisible, setIsDividerVisible] = useState(false); // Track if orange divider is in view
   const dividerRef = useRef<HTMLDivElement>(null); // Ref for the orange divider
@@ -783,6 +825,9 @@ export default function LeaguePage() {
   // playerLinkColor/Hover, leaving every other `color: brandColor` spot in
   // this file dark-on-dark whenever the league's own brand colour is dark.
   const readableBrand = useReadableTeamColor(brandColor);
+  // The app's league page: its follow for the round button, and the season picker.
+  const appLeagueFollow = useLeagueFollow({ compSlug: slug || "" });
+  const [appSeasonSheetOpen, setAppSeasonSheetOpen] = useState(false);
   const playerLinkColor = readableBrand.body;
   const playerLinkColorHover = readableBrand.accent;
   const brandBorderLight = leagueBrandColors
@@ -1877,6 +1922,7 @@ export default function LeaguePage() {
       } catch (error) {
         console.error("Error processing team stats:", error);
       } finally {
+        setTeamStatsLoaded(true);
         setIsLoadingTeamStats(false);
       }
     };
@@ -2015,28 +2061,32 @@ export default function LeaguePage() {
           const queryLeagueIds = isParent ? childIds : [effectiveLeagueId];
 
           const logoLeagueIds = isParent ? [data.league_id, ...childIds] : [effectiveLeagueId];
-          try {
-            const logoRes = await fetch('/api/public/team-logos', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ leagueIds: logoLeagueIds }),
-            });
+          // Not waited for: the crests fill in while the results and tables load.
+          const loadTeamLogos = async () => {
             const map = new Map<string, string>();
-            if (logoRes.ok) {
-              const json = await logoRes.json();
-              const logoRows: Array<{ team_name: string; logo_url: string }> = json.rows || [];
-              logoRows.forEach((row) => {
-                const normalized = normalizeAndMapTeamName(row.team_name);
-                if (normalized && row.logo_url) {
-                  map.set(normalized, row.logo_url);
-                }
+            try {
+              const logoRes = await fetch('/api/public/team-logos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ leagueIds: logoLeagueIds }),
               });
+              if (logoRes.ok) {
+                const json = await logoRes.json();
+                const logoRows: Array<{ team_name: string; logo_url: string }> = json.rows || [];
+                logoRows.forEach((row) => {
+                  const normalized = normalizeAndMapTeamName(row.team_name);
+                  if (normalized && row.logo_url) {
+                    map.set(normalized, row.logo_url);
+                  }
+                });
+              }
+            } catch {
+              map.clear();
             }
             setTeamLogoMap(map);
-          } catch {
-            setTeamLogoMap(new Map());
-          }
-          
+          };
+          void loadTeamLogos();
+
           const childNameMap = new Map<string, string>();
           if (isParent) {
             const labelFor = childGroupLabeller(fetchedChildCompetitions, data.name);
@@ -2049,69 +2099,8 @@ export default function LeaguePage() {
             return isParent ? query.in("league_id", queryLeagueIds) : query.eq("league_id", effectiveLeagueId);
           };
           
-          const fetchTopStats = async () => {
+          const loadSchedule = async () => {
             setIsLoadingSchedule(true);
-            const { data: scorerRows } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, spoints")
-            ).order("spoints", { ascending: false }).limit(1);
-            const scorerData = scorerRows?.[0] || null;
-
-            const { data: reboundRows } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, sreboundstotal")
-            ).order("sreboundstotal", { ascending: false }).limit(1);
-            const reboundData = reboundRows?.[0] || null;
-
-            const { data: assistRows } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, sassists")
-            ).order("sassists", { ascending: false }).limit(1);
-            const assistData = assistRows?.[0] || null;
-
-            const { data: recentGames } = await applyLeagueFilter(
-              db.from("player_stats").select("player_id, league_id, full_name, firstname, familyname, created_at, spoints, sassists, sreboundstotal")
-            ).order("created_at", { ascending: false }).limit(5);
-
-            const { data: allPlayerStats, error: allStatsError } = await applyLeagueFilter(
-              db.from("player_stats").select("*")
-            );
-
-            const featuredRows = [scorerData, reboundData, assistData, ...(recentGames || [])].filter(Boolean);
-            const featuredPlayerIds = [...new Set(featuredRows.map((row: any) => row.player_id).filter(Boolean))] as string[];
-            const featuredPlayerNames = new Map<string, CanonicalPlayerName>();
-            if (featuredPlayerIds.length > 0) {
-              const { data: featuredPlayers } = await supabase
-                .from("players")
-                .select("id, full_name, league_id")
-                .in("id", featuredPlayerIds);
-              featuredPlayers?.forEach((player: any) => {
-                if (player.id && player.full_name) {
-                  featuredPlayerNames.set(player.id, {
-                    name: player.full_name,
-                    leagueId: player.league_id || null,
-                  });
-                }
-              });
-            }
-
-            const processPlayerData = (player: any) => {
-              if (!player) return null;
-              return {
-                ...player,
-                name: resolvePlayerDisplayName(
-                  player,
-                  getCanonicalPlayerForStat(player, featuredPlayerNames)?.name,
-                ),
-                team: 'Team Not Available'
-              };
-            };
-            
-            setTopScorer(processPlayerData(scorerData));
-            setTopRebounder(processPlayerData(reboundData));
-            setTopAssists(processPlayerData(assistData));
-            
-            const processedRecentGames = recentGames?.map(processPlayerData) || [];
-            setGameSummaries(processedRecentGames);
-            setPlayerStats(allPlayerStats || []);
-            
             const [
               { data: gameResults, error: gameResultsError },
               { data: scheduledFixtures, error: scheduledFixturesError },
@@ -2195,17 +2184,23 @@ export default function LeaguePage() {
             } else {
               setSchedule([]);
             }
-            
+            setIsLoadingSchedule(false);
+          };
+
+          const loadStandings = async () => {
             if (isParent) {
               try {
                 const groups: {ageGroup: string, standings: any[], poolAStandings: any[], poolBStandings: any[], hasPools: boolean, groupedStandings: {name: string, standings: any[]}[]}[] = [];
-                for (const child of fetchedChildCompetitions) {
+                const results = await Promise.all(
+                  fetchedChildCompetitions.map((child) => calculateStandingsForLeague(child.league_id, league?.league_id)),
+                );
+                fetchedChildCompetitions.forEach((child, i) => {
                   const ageGroup = childNameMap.get(child.league_id) || child.name;
-                  const result = await calculateStandingsForLeague(child.league_id, league?.league_id);
+                  const result = results[i];
                   if (result.standings.length > 0) {
                     groups.push({ ageGroup, standings: result.standings, poolAStandings: result.poolAStandings, poolBStandings: result.poolBStandings, hasPools: result.hasPools, groupedStandings: result.groupedStandings });
                   }
-                }
+                });
                 setParentStandingsGroups(groups);
                 const allStandings = groups.flatMap(g => g.standings.map((s: any) => ({ ...s, ageGroup: g.ageGroup })));
                 setFullLeagueStandings(allStandings);
@@ -2214,33 +2209,29 @@ export default function LeaguePage() {
                 console.error("Error calculating parent league standings:", standingsErr);
               }
             } else {
-              try {
-                await calculateStandingsWithTeamStats(effectiveLeagueId, allPlayerStats || [], league?.parent_league_id ?? undefined);
-              } catch (standingsErr) {
-                console.error("Error in calculateStandingsWithTeamStats:", standingsErr);
-              }
-              
-              try {
-                await calculatePoolStandings(effectiveLeagueId, league?.parent_league_id ?? undefined);
-              } catch (poolErr) {
-                console.error("Error in calculatePoolStandings:", poolErr);
-              }
+              // Each handles its own errors and fills its own table.
+              await Promise.all([
+                calculateStandingsWithTeamStats(effectiveLeagueId, league?.parent_league_id ?? undefined),
+                calculatePoolStandings(effectiveLeagueId, league?.parent_league_id ?? undefined),
+              ]);
             }
             
             setIsLoadingLeaders(false);
             setIsLoadingStandings(false);
-            setIsLoadingSchedule(false);
           };
 
-          fetchTopStats().catch(err => {
-            console.error("Error in fetchTopStats:", err);
+          const loadLeagueData = () => Promise.all([loadSchedule(), loadStandings()]).catch(err => {
+            console.error("Error loading results and standings:", err);
             setIsLoadingLeaders(false);
             setIsLoadingStandings(false);
             setIsLoadingSchedule(false);
           });
+          if (leagueDataWantedRef.current) loadLeagueData();
+          else deferredLeagueLoadRef.current = loadLeagueData;
         }
       };
 
+      deferredLeagueLoadRef.current = null;
       fetchUserAndLeague();
     }, [slug]);
 
@@ -2251,7 +2242,7 @@ export default function LeaguePage() {
     useEffect(() => {
       const leagueId = league?.league_id;
       
-      if (!leagueId) return;
+      if (!leagueId || !leagueDataWanted) return;
       
       const childIds = childCompetitions.map(c => c.league_id).sort().join(',');
       const fetchKey = `${leagueId}:${childIds}`;
@@ -2270,13 +2261,16 @@ export default function LeaguePage() {
         playerAveragesCancelledRef.current = true;
         isFetchingStatsRef.current = false;
       };
-    }, [league?.league_id, childCompetitions]);
+    }, [league?.league_id, childCompetitions, leagueDataWanted]);
 
+    // Keyed on the ids: the list of children is a new (often empty) array on
+    // every load, which used to fetch the same team stats twice.
+    const childLeagueKey = childCompetitions.map(c => c.league_id).sort().join(',');
     useEffect(() => {
-      if (league?.league_id) {
+      if (league?.league_id && leagueDataWanted) {
         fetchTeamStats();
       }
-    }, [league?.league_id, childCompetitions]);
+    }, [league?.league_id, childLeagueKey, leagueDataWanted]);
 
     const sortMap: Record<string, string> = {
       "Top Scorers": "spoints",
@@ -3197,93 +3191,30 @@ export default function LeaguePage() {
           }
         });
         
-        let allPlayerStats: any[] = [];
-        let page = 0;
-        const pageSize = 500;
-        let hasMore = true;
-        const maxRetries = 2;
-        
-        while (hasMore) {
+        const psIds = isParentFetch ? parentChildIds : [statsLeagueId];
+        const labelAgeGroups = (rows: any[]) => {
+          if (!isParentFetch) return;
+          rows.forEach((stat: any) => {
+            if (stat.league_id && parentChildNameMap.has(stat.league_id)) {
+              stat.age_group = parentChildNameMap.get(stat.league_id);
+            }
+          });
+        };
+
+        const allPlayerStats = await fetchLeaguePlayerStats(db, psIds, (firstRows) => {
           if (isCancelled()) return;
-
-          let pageData: any[] | null = null;
-          let lastError: any = null;
-          
-          for (let attempt = 0; attempt <= maxRetries; attempt++) {
-            try {
-              let data: any[] | null = null;
-              let error: any = null;
-
-              {
-                const psIds = isParentFetch && parentChildIds.length > 0 ? parentChildIds : [statsLeagueId];
-                const psQ = psIds.length === 1
-                  ? db.from("player_stats").select("*").eq("league_id", psIds[0])
-                  : db.from("player_stats").select("*").in("league_id", psIds);
-                const result = await psQ
-                  .order("player_id", { ascending: true, nullsFirst: false })
-                  .range(page * pageSize, (page + 1) * pageSize - 1);
-                data = result.data;
-                error = result.error;
-              }
-
-              if (error) {
-                lastError = error;
-                debugLog("📊 Step 1: Retry", attempt, "failed for page", page, ":", error.message);
-                if (attempt < maxRetries) {
-                  await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-                  continue;
-                }
-              } else {
-                pageData = data;
-                lastError = null;
-                break;
-              }
-            } catch (fetchErr: any) {
-              lastError = fetchErr;
-              debugLog("📊 Step 1: Retry", attempt, "fetch error page", page, ":", fetchErr.message);
-              if (attempt < maxRetries) {
-                await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-              }
-            }
+          labelAgeGroups(firstRows);
+          const intermediateResults = aggregatePlayerStats(firstRows, slugLookup, nameLookup, playerIdToName, isParentFetch ? new Set(parentChildIds) : undefined);
+          if (intermediateResults.length > 0) {
+            setAllPlayerAverages(intermediateResults);
+            setFilteredPlayerAverages(intermediateResults);
+            setDisplayedPlayerCount(20);
+            setIsLoadingStats(false);
+            setIsLoadingMoreStats(true);
           }
-          
-          if (lastError) {
-            console.error("Error fetching player stats page", page, "after retries:", lastError);
-            break;
-          }
-          
-          if (pageData && pageData.length > 0) {
-            if (isParentFetch) {
-              pageData.forEach((stat: any) => {
-                if (stat.league_id && parentChildNameMap.has(stat.league_id)) {
-                  stat.age_group = parentChildNameMap.get(stat.league_id);
-                }
-              });
-            }
-            allPlayerStats = [...allPlayerStats, ...pageData];
-            debugLog("📊 Step 1: Fetched page", page, "with", pageData.length, "records, total:", allPlayerStats.length);
-            hasMore = pageData.length === pageSize;
-            page++;
+        });
+        labelAgeGroups(allPlayerStats);
 
-            if (!isCancelled()) {
-              const intermediateResults = aggregatePlayerStats(allPlayerStats, slugLookup, nameLookup, playerIdToName, isParentFetch ? new Set(parentChildIds) : undefined);
-              if (intermediateResults.length > 0) {
-                setAllPlayerAverages(intermediateResults);
-                setFilteredPlayerAverages(intermediateResults);
-                setDisplayedPlayerCount(20);
-                if (page === 1) {
-                  setIsLoadingStats(false);
-                }
-                if (hasMore) {
-                  setIsLoadingMoreStats(true);
-                }
-              }
-            }
-          } else {
-            hasMore = false;
-          }
-        }
-        
         if (isCancelled()) return;
         
         debugLog("📊 Step 1: Fetched", allPlayerStats.length, "total stat records");
@@ -3311,12 +3242,15 @@ export default function LeaguePage() {
           ] as string[];
           if (uncoveredIds.length > 0) {
             const chunkSize = 200;
+            const chunks: string[][] = [];
             for (let ci = 0; ci < uncoveredIds.length; ci += chunkSize) {
-              const chunk = uncoveredIds.slice(ci, ci + chunkSize);
-              const { data: extraPlayers } = await supabase
-                .from("players")
-                .select("id, full_name, slug, league_id, photo_path_bg_removed")
-                .in("id", chunk);
+              chunks.push(uncoveredIds.slice(ci, ci + chunkSize));
+            }
+            const extras = await Promise.all(chunks.map((chunk) => supabase
+              .from("players")
+              .select("id, full_name, slug, league_id, photo_path_bg_removed")
+              .in("id", chunk)));
+            for (const { data: extraPlayers } of extras) {
               extraPlayers?.forEach((p: any) => {
                 if (p.slug) {
                   slugLookup.set(p.id, p.slug);
@@ -3547,7 +3481,7 @@ export default function LeaguePage() {
     };
 
     // Calculate team standings using team_stats table first, fallback to player_stats
-    const calculateStandingsWithTeamStats = async (leagueId: string, playerStats: any[], parentLeagueId?: string) => {
+    const calculateStandingsWithTeamStats = async (leagueId: string, parentLeagueId?: string) => {
       try {
         const { data: teamRows, error: teamsError } = await db
           .from("teams")
@@ -3985,17 +3919,13 @@ export default function LeaguePage() {
     };
 
     if (!league) {
+      if (isNativeApp) {
+        return <AppProfileView loading layer={47} color={null} name="" art={{ kind: "image", url: null }} tabs={[]} tab="" onTab={() => {}} testId="app-league-page" />;
+      }
       return (
         <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
           <SiteHeader />
-          <div className="max-w-7xl mx-auto px-4 md:px-6 pt-6 space-y-4" aria-busy="true" aria-label="Loading league">
-            <div className="ch-skel h-60 sm:h-72 md:h-[21rem] rounded-[14px]" />
-            <div className="ch-skel h-12" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="ch-skel h-80 md:col-span-2" />
-              <div className="ch-skel h-80" />
-            </div>
-          </div>
+          <SwishLoader size="lg" label="Loading league" className="min-h-[70vh]" />
         </div>
       );
     }
@@ -4051,90 +3981,25 @@ export default function LeaguePage() {
     </div>
     </>
   
- return (
-      
-      <div
-        className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen relative`}
-        style={{ '--ch-accent': readableBrand.body } as React.CSSProperties}
-      >
-        <div className="relative z-10">
-        {/* Shared site header (sidebar on desktop, menu on mobile) plus this
-            league's own games carousel. Kept sticky together, as the old
-            header was. The Coaches Hub / League Admin buttons that used to
-            sit here now live in the sidebar's Account section. */}
-        <div className="sticky top-0 z-50">
-          <SiteHeader />
-          <div className="ch-glass border-b border-[color:var(--ch-border)] px-3 md:px-6">
-          {/* Game Results / Live / Upcoming Carousel */}
-          {league?.league_id && (
-            <div className="-mx-3 md:-mx-6">
-              <GameResultsCarousel 
-                leagueId={league.league_id}
-                slug={slug}
-                onGameClick={handleCarouselGameClick}
-                childLeagueIds={isParentLeague ? childCompetitions.map(c => c.league_id) : undefined}
-                childLeagueMap={isParentLeague ? childLeagueMap : undefined}
-                selectedGameKey={selectedGameKey}
-                brandColor={brandColorHex || brandColor}
-              />
-            </div>
-          )}
-          </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 md:px-6 pt-4 md:pt-6">
-          {/* Breadcrumb for Sub-Competitions */}
-          {parentLeague && (
-            <Link href={`/competition/${parentLeague.slug}`} className="inline-flex items-center gap-2 text-[13px] text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)] transition-colors group mb-3" data-testid="link-parent-league">
-              {parentLeague.logo_url && (
-                <img
-                  src={compactLogoUrl(parentLeague.logo_url)}
-                  alt={parentLeague.name}
-                  className="w-5 h-5 rounded object-contain bg-white ring-1 ring-black/5"
-                />
-              )}
-              <span className="font-medium group-hover:underline underline-offset-2">{parentLeague.name}</span>
-              <ChevronRight className="w-3.5 h-3.5 text-[color:var(--ch-muted)]" />
-              <span className="text-[color:var(--ch-text)] font-medium">{league?.name}</span>
-            </Link>
-          )}
-
-          <section
-            className="ch-hero ch-rise h-60 sm:h-72 md:h-[21rem] bg-[#0b0e13]"
-            style={{
-              backgroundImage: `url(${displayBannerUrl || LeagueDefaultImage})`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-            }}
-          >
-            {/* Legibility scrim + a wash of the league colour from the left */}
-            <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(8,9,11,0.05) 0%, rgba(8,9,11,0.35) 45%, rgba(8,9,11,0.92) 100%)' }} />
-            <div
-              className="absolute inset-0 transition-opacity duration-1000"
-              style={{ opacity: brandFadedIn ? 1 : 0, background: `linear-gradient(90deg, color-mix(in srgb, ${brandColorHex || brandColor} 55%, transparent) 0%, transparent 62%)` }}
-            />
-
-            <div className="absolute inset-x-0 bottom-0 p-5 md:p-8 flex items-end gap-4 md:gap-5">
-              {displayLogoUrl && (
-                <div className="hidden sm:flex w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-white ring-1 ring-black/5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.5)] items-center justify-center overflow-hidden shrink-0">
-                  <img src={compactLogoUrl(displayLogoUrl)} alt="" className="w-12 h-12 md:w-16 md:h-16 object-contain" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] md:text-xs font-semibold uppercase tracking-[0.14em] text-white/65">
-                  {parentLeague ? parentLeague.name : isParentLeague ? 'League' : 'Competition'}
-                </div>
-                <h2 className="ch-display uppercase font-bold leading-[0.95] tracking-tight text-white text-[1.9rem] sm:text-[2.5rem] md:text-[3.25rem] mt-1 line-clamp-2">
-                  {(displayLeagueName || "League Name").replace(/\s*FIBA$/i, "")}
-                </h2>
-                <div className="flex items-center gap-2 flex-wrap mt-3">
-                {isBritishChampionship && britishChampionshipSeasons.length > 1 ? (
+  // Season picker, stage tabs and Instagram link: on the photo banner on the
+  // website, under the slim strip in the app.
+  const heroControls = (onDark: boolean, withSeason = true) => {
+    const selectTone = onDark
+      ? "bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg px-3 cursor-pointer backdrop-blur transition-colors focus:outline-none focus:ring-2 focus:ring-white/40"
+      : "bg-[color:var(--ch-surface)] border border-[color:var(--ch-border)] text-[color:var(--ch-text)] rounded-lg px-3 cursor-pointer transition-colors focus:outline-none focus:ring-2 focus:ring-[color:var(--ch-accent)]";
+    const selectArrow = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='${onDark ? "white" : "%2394a3b8"}'/%3E%3C/svg%3E")`;
+    const stageOn = onDark ? 'border-white bg-white text-slate-900' : 'border-orange-500 bg-orange-500 text-white';
+    const stageOff = onDark ? 'border-white/20 bg-white/10 text-white hover:bg-white/20' : 'border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] text-[color:var(--ch-text-2)]';
+    const pillTone = onDark ? 'text-white bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur' : 'text-[color:var(--ch-text-2)] bg-[color:var(--ch-surface)] border border-[color:var(--ch-border)]';
+    return (
+      <>
+                {!withSeason ? null : isBritishChampionship && britishChampionshipSeasons.length > 1 ? (
                   <select
                     value={currentBritishChampionshipSeason}
                     onChange={(e) => navigateToBritishChampionshipSeason(e.target.value)}
                     aria-label="Select British Championship Basketball season"
-                    className="h-8 text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg px-3 cursor-pointer backdrop-blur transition-colors focus:outline-none focus:ring-2 focus:ring-white/40"
-                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='white'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
+                    className={`h-8 text-xs font-semibold ${selectTone}`}
+                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: selectArrow, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
                   >
                     {britishChampionshipSeasons.map((season) => (
                       <option key={season} value={season} style={{ background: '#1a1a2e', color: 'white' }}>
@@ -4146,8 +4011,8 @@ export default function LeaguePage() {
                   <select
                     value={slug}
                     onChange={(e) => navigate(`/competition/${e.target.value}`)}
-                    className="h-8 text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 text-white rounded-lg px-3 cursor-pointer backdrop-blur transition-colors focus:outline-none focus:ring-2 focus:ring-white/40"
-                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='white'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
+                    className={`h-8 text-xs font-semibold ${selectTone}`}
+                    style={{ WebkitAppearance: 'none', appearance: 'none', paddingRight: '1.5rem', backgroundImage: selectArrow, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 0.5rem center' }}
                   >
                     {siblingSeasons.map((s) => (
                       <option key={s.slug} value={s.slug} style={{ background: '#1a1a2e', color: 'white' }}>
@@ -4167,8 +4032,8 @@ export default function LeaguePage() {
                           onClick={() => navigate(`/competition/${competition.slug}`)}
                           className={`h-8 rounded-lg border px-3 text-xs font-semibold backdrop-blur transition-colors ${
                             isSelected
-                              ? 'border-white bg-white text-slate-900'
-                              : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+                              ? stageOn
+                              : stageOff
                           }`}
                         >
                           {label}
@@ -4182,12 +4047,292 @@ export default function LeaguePage() {
                   href={`https://www.instagram.com/${normalizeInstagramHandle((league as any).instagram_handle)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/20 backdrop-blur transition-colors"
+                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-colors ${pillTone}`}
                 >
                   <Instagram className="h-3 w-3" />
                   @{normalizeInstagramHandle((league as any).instagram_handle)}
                 </a>
               )}
+      </>
+    );
+  };
+
+  // The league's sections: the tab row on the website, the banner's tabs in the app.
+  const sectionTabs = ([
+                  {
+                    key: 'overview', label: 'Overview', icon: LayoutDashboard, show: true,
+                    onClick: () => {
+                  setSelectedPlayerSlug(null);
+                  setSelectedTeamName(null);
+                  setActiveSection('overview');
+                  if (teamStatsData.length === 0) {
+                    fetchTeamStats();
+                  }
+                },
+                  },
+                  {
+                    key: 'bracket', label: 'Bracket', icon: GitBranch, show: cupBracketRows.length > 0,
+                    onClick: () => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('bracket'); },
+                  },
+                  {
+                    key: 'standings', label: 'Standings', icon: ListOrdered, show: !isRebaSeasonParent && !hasBracket,
+                    onClick: () => {
+                  setSelectedPlayerSlug(null);
+                  setSelectedTeamName(null);
+                  setActiveSection('standings');
+                  if (league?.league_id && fullLeagueStandings.length === 0) {
+                    calculatePoolStandings(league.league_id, league.parent_league_id ?? league.league_id);
+                  }
+                },
+                  },
+                  {
+                    key: 'stats', label: 'Player Stats', icon: BarChart3, show: true,
+                    onClick: () => {
+                  setSelectedPlayerSlug(null);
+                  setSelectedTeamName(null);
+                  setActiveSection('stats');
+                  setDisplayedPlayerCount(20);
+                  setStatsSearch("");
+                  if (allPlayerAverages.length === 0 && !isFetchingStatsRef.current) {
+                    fetchAllPlayerAverages();
+                  }
+                },
+                  },
+                  {
+                    key: 'teamstats', label: 'Team Stats', icon: Shield, show: true,
+                    onClick: () => {
+                  setSelectedPlayerSlug(null);
+                  setSelectedTeamName(null);
+                  setActiveSection('teamstats');
+                  if (teamStatsData.length === 0) {
+                    fetchTeamStats();
+                  }
+                },
+                  },
+                  {
+                    key: 'schedule', label: 'Schedule', icon: CalendarDays, show: true,
+                    onClick: () => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('schedule'); },
+                  },
+                  {
+                    key: 'leaders', label: 'Leaders', icon: Crown, show: true,
+                    onClick: () => {
+                  setSelectedPlayerSlug(null);
+                  setSelectedTeamName(null);
+                  setActiveSection('leaders');
+                  if (allPlayerAverages.length === 0 && !isFetchingStatsRef.current) {
+                    fetchAllPlayerAverages();
+                  }
+                },
+                  },
+                  {
+                    key: 'comparison', label: 'Compare', icon: ArrowLeftRight, show: true,
+                    onClick: () => {
+                  setComparePreselect({});
+                  setSelectedPlayerSlug(null);
+                  setSelectedTeamName(null);
+                  setActiveSection('comparison');
+                  if (allPlayerAverages.length === 0 && !isFetchingStatsRef.current) {
+                    fetchAllPlayerAverages();
+                  }
+                  if (teamStatsData.length === 0) {
+                    fetchTeamStats();
+                  }
+                },
+                  },
+                  {
+                    key: 'teams', label: 'Teams', icon: Users, show: true,
+                    onClick: () => {
+                    setSelectedPlayerSlug(null);
+                    setSelectedTeamName(null);
+                    setActiveSection('teams');
+                    if (league?.league_id && fullLeagueStandings.length === 0 && standings.length === 0) {
+                      calculatePoolStandings(league.league_id, league.parent_league_id ?? league.league_id);
+                    }
+                  },
+                  },
+              ] as { key: string; label: string; icon: typeof Users; show: boolean; onClick: () => void }[]).filter((tab) => tab.show);
+
+  // About this league: under the hero on the website, on Overview in the app.
+  const aboutBlock = league?.description ? (
+    <div className={isNativeApp ? "" : "mt-4 md:mt-5 animate-fade-in-up"}>
+      <div className="flex items-center gap-3 mb-3">
+        {displayLogoUrl && (
+          <img
+            src={compactLogoUrl(displayLogoUrl)}
+            alt={`${displayLeagueName || league?.name || ''} logo`}
+            className="h-8 w-8 object-contain"
+          />
+        )}
+        <h2 className="ch-section-title">
+          About {league?.name}
+        </h2>
+      </div>
+      <div 
+        ref={dividerRef}
+        className={`h-0.5 mb-3 rounded-full transition-all duration-1000 ease-out ${
+          isDividerVisible ? 'w-20' : 'w-8'
+        }`}
+        style={{ backgroundColor: readableBrand.accent }}
+      ></div>
+      <p className={`text-[color:var(--ch-text-2)] leading-relaxed text-sm max-w-4xl ${aboutExpanded ? '' : 'line-clamp-3 md:line-clamp-2'}`}>
+        {league?.description}
+      </p>
+      {String((league as any)?.description ?? "").length > 180 && (
+        <button
+          onClick={() => setAboutExpanded((v) => !v)}
+          className="mt-2 text-[13px] font-semibold hover:underline underline-offset-2"
+          style={{ color: readableBrand.body }}
+          aria-expanded={aboutExpanded}
+        >
+          {aboutExpanded ? 'Show less' : 'Read more'}
+        </button>
+      )}
+    </div>
+  ) : null;
+
+  // Competition filter pills for parent leagues (gender / age group); seasons
+  // run as stops pick the stop first, then the age group.
+  const ageGroupFilters = isParentLeague && ageGroupLabels.length > 0 && !(activeSection === 'player' && selectedPlayerSlug) && !(activeSection === 'team' && selectedTeamName) && !(activeSection === 'game' && selectedGameKey) ? (
+    availableStopsForAgeGroup.length > 0 ? (
+      <div className={`space-y-2 py-3 ${isNativeApp ? "" : "border-t border-[color:var(--ch-border)]"}`} data-testid="age-group-tabs">
+        <div className="flex items-center gap-2" data-testid="stop-chips">
+          <span className="w-12 flex-none text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ch-muted)]">Stop</span>
+          <div className="flex min-w-0 gap-1.5 overflow-x-auto scrollbar-hide">
+            {filterChip('all', 'All stops', selectedStop === 'all', () => setSelectedStop('all'))}
+            {availableStopsForAgeGroup.map(stop =>
+              filterChip(String(stop), stopLabel(stop, stopNames.get(String(stop))), selectedStop === String(stop), () => setSelectedStop(String(stop))),
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="w-12 flex-none text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ch-muted)]">Age</span>
+          <div className="flex min-w-0 gap-1.5 overflow-x-auto scrollbar-hide">
+            {visibleAgeGroupLabels.map(label => filterChip(label, label, selectedAgeGroup === label, () => pickAgeGroup(label)))}
+          </div>
+        </div>
+      </div>
+    ) : (
+      <div className={`flex items-center gap-2 flex-wrap py-3 ${isNativeApp ? "" : "border-t border-[color:var(--ch-border)]"}`} data-testid="age-group-tabs">
+        <div className="flex gap-1.5 flex-wrap">
+          {visibleAgeGroupLabels.map(label => filterChip(label, label, selectedAgeGroup === label, () => pickAgeGroup(label)))}
+        </div>
+      </div>
+    )
+  ) : null;
+
+  // ── The app: the league in the same banner as its teams, players and games ──
+  const appLeagueName = (displayLeagueName || "League").replace(/\s*FIBA$/i, "");
+  const appPlayed = schedule.filter((g) => g.team1_score != null && g.team2_score != null && g.status !== 'LIVE').length;
+  const appToPlay = schedule.length - appPlayed;
+  const appTeams = new Set(schedule.flatMap((g) => [normalizeTeamName(g.team1), normalizeTeamName(g.team2)])).size;
+  const appLeagueStats = schedule.length === 0 ? [] : [
+    // A parent's games span its age groups, so a team count would mix them.
+    ...(!isParentLeague && appTeams > 0 ? [{ label: "Teams", value: String(appTeams) }] : []),
+    { label: "Played", value: String(appPlayed) },
+    ...(appToPlay > 0 ? [{ label: "To play", value: String(appToPlay) }] : []),
+  ];
+  const appSeasonOptions = isBritishChampionship && britishChampionshipSeasons.length > 1
+    ? britishChampionshipSeasons.map((season) => ({ key: season, label: season, selected: season === currentBritishChampionshipSeason }))
+    : (league as any)?.competition_id && siblingSeasons.length > 1 && siblingSeasons.some((s) => s.slug === slug)
+      ? siblingSeasons.map((s) => ({ key: s.slug, label: s.division || s.season || s.name, selected: s.slug === slug }))
+      : [];
+  const appSeasonCurrent = appSeasonOptions.find((o) => o.selected) ?? null;
+  // Overview's row of stage tabs and the Instagram link, when there are any.
+  const appInfoRow = activeSection === 'overview' && ((isBritishChampionship && britishChampionshipStages.length > 1) || !!(league as any)?.instagram_handle);
+  const pickAppSeason = (key: string) => {
+    setAppSeasonSheetOpen(false);
+    if (isBritishChampionship && britishChampionshipSeasons.length > 1) navigateToBritishChampionshipSeason(key);
+    else if (key !== slug) navigate(`/competition/${key}`);
+  };
+
+ return (
+      
+      <div
+        className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen relative`}
+        data-game-open={activeSection === 'game' && selectedGameKey ? '' : undefined}
+        style={{ '--ch-accent': readableBrand.body } as React.CSSProperties}
+      >
+        <div className="relative z-10">
+        {/* Shared site header (sidebar on desktop, menu on mobile) plus this
+            league's own games carousel. Kept sticky together, as the old
+            header was. The Coaches Hub / League Admin buttons that used to
+            sit here now live in the sidebar's Account section. */}
+        {/* The app draws its own banner over the page (below), so it skips these. */}
+        {!isNativeApp && (
+        <div className="sticky top-0 z-50">
+          <SiteHeader />
+          <div className="app-hide-on-game ch-glass border-b border-[color:var(--ch-border)] px-3 md:px-6">
+          {/* Game Results / Live / Upcoming Carousel */}
+          {league?.league_id && (
+            <div className="-mx-3 md:-mx-6">
+              <GameResultsCarousel 
+                leagueId={league.league_id}
+                slug={slug}
+                onGameClick={handleCarouselGameClick}
+                childLeagueIds={isParentLeague ? childCompetitions.map(c => c.league_id) : undefined}
+                childLeagueMap={isParentLeague ? childLeagueMap : undefined}
+                selectedGameKey={selectedGameKey}
+                brandColor={brandColorHex || brandColor}
+              />
+            </div>
+          )}
+          </div>
+        </div>
+        )}
+
+        {!isNativeApp && (
+        <div className="max-w-7xl mx-auto px-4 md:px-6 pt-4 md:pt-6">
+          {/* Breadcrumb for Sub-Competitions */}
+          {parentLeague && (
+            <Link href={`/competition/${parentLeague.slug}`} className="inline-flex items-center gap-2 text-[13px] text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)] transition-colors group mb-3" data-testid="link-parent-league">
+              {parentLeague.logo_url && (
+                <img
+                  src={compactLogoUrl(parentLeague.logo_url)}
+                  alt={parentLeague.name}
+                  className="w-5 h-5 rounded object-contain bg-white ring-1 ring-black/5"
+                />
+              )}
+              <span className="font-medium group-hover:underline underline-offset-2">{parentLeague.name}</span>
+              <ChevronRight className="w-3.5 h-3.5 text-[color:var(--ch-muted)]" />
+              <span className="text-[color:var(--ch-text)] font-medium">{league?.name}</span>
+            </Link>
+          )}
+
+          <section
+            className="app-hide-on-game ch-hero ch-rise h-60 sm:h-72 md:h-[21rem] bg-[#0b0e13]"
+            style={{
+              backgroundImage: `url(${displayBannerUrl || LeagueDefaultImage})`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+            }}
+          >
+            {/* Legibility scrim + a wash of the league colour from the left */}
+            <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(8,9,11,0.05) 0%, rgba(8,9,11,0.35) 45%, rgba(8,9,11,0.92) 100%)' }} />
+            <div
+              className="absolute inset-0 transition-opacity duration-1000"
+              style={{ opacity: brandFadedIn ? 1 : 0, background: `linear-gradient(90deg, color-mix(in srgb, ${brandColorHex || brandColor} 55%, transparent) 0%, transparent 62%)` }}
+            />
+
+            <div className="absolute inset-x-0 bottom-0 p-5 md:p-8 flex items-end gap-4 md:gap-5">
+              {displayLogoUrl && (
+                <div className="hidden sm:flex w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-white ring-1 ring-black/5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.5)] items-center justify-center overflow-hidden shrink-0">
+                  <SizedImage src={compactLogoUrl(displayLogoUrl)} px={64} alt="" className="w-12 h-12 md:w-16 md:h-16 object-contain" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] md:text-xs font-semibold uppercase tracking-[0.14em] text-white/65">
+                  {parentLeague ? parentLeague.name : isParentLeague ? 'League' : 'Competition'}
+                </div>
+                <h2 className="ch-display uppercase font-bold leading-[0.95] tracking-tight text-white text-[1.9rem] sm:text-[2.5rem] md:text-[3.25rem] mt-1 line-clamp-2">
+                  {(displayLeagueName || "League Name").replace(/\s*FIBA$/i, "")}
+                </h2>
+                <div className="flex items-center gap-2 flex-wrap mt-3">
+                {slug && (
+                  <span className="text-white empty:hidden">
+                    <LeagueFollowButton target={{ compSlug: slug }} />
+                  </span>
+                )}
+                {heroControls(true)}
                 </div>
               </div>
             </div>
@@ -4259,142 +4404,13 @@ export default function LeaguePage() {
             )}
           </section>
 
-          {/* SEO-Optimized About This League Section */}
-          {league?.description && (
-            <div className="mt-4 md:mt-5 animate-fade-in-up">
-              <div className="flex items-center gap-3 mb-3">
-                {displayLogoUrl && (
-                  <img
-                    src={compactLogoUrl(displayLogoUrl)}
-                    alt={`${displayLeagueName || league?.name || ''} logo`}
-                    className="h-8 w-8 object-contain"
-                  />
-                )}
-                <h2 className="ch-section-title">
-                  About {league?.name}
-                </h2>
-              </div>
-              <div 
-                ref={dividerRef}
-                className={`h-0.5 mb-3 rounded-full transition-all duration-1000 ease-out ${
-                  isDividerVisible ? 'w-20' : 'w-8'
-                }`}
-                style={{ backgroundColor: readableBrand.accent }}
-              ></div>
-              <p className={`text-[color:var(--ch-text-2)] leading-relaxed text-sm max-w-4xl ${aboutExpanded ? '' : 'line-clamp-3 md:line-clamp-2'}`}>
-                {league?.description}
-              </p>
-              {String((league as any)?.description ?? "").length > 180 && (
-                <button
-                  onClick={() => setAboutExpanded((v) => !v)}
-                  className="mt-2 text-[13px] font-semibold hover:underline underline-offset-2"
-                  style={{ color: readableBrand.body }}
-                  aria-expanded={aboutExpanded}
-                >
-                  {aboutExpanded ? 'Show less' : 'Read more'}
-                </button>
-              )}
-            </div>
-          )}
+          {/* About this league */}
+          {aboutBlock}
 
           {/* Section tabs */}
-          <div className="mt-4 md:mt-5 border-b border-[color:var(--ch-border)]">
+          <div className="app-hide-on-game mt-4 md:mt-5 border-b border-[color:var(--ch-border)]">
             <nav className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide -mx-1" aria-label="League sections">
-              {([
-                  {
-                    key: 'bracket', label: 'Bracket', icon: GitBranch, show: cupBracketRows.length > 0,
-                    onClick: () => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('bracket'); },
-                  },
-                  {
-                    key: 'teams', label: 'Teams', icon: Users, show: true,
-                    onClick: () => {
-                    setSelectedPlayerSlug(null);
-                    setSelectedTeamName(null);
-                    setActiveSection('teams');
-                    if (league?.league_id && fullLeagueStandings.length === 0 && standings.length === 0) {
-                      calculatePoolStandings(league.league_id, league.parent_league_id ?? league.league_id);
-                    }
-                  },
-                  },
-                  {
-                    key: 'standings', label: 'Standings', icon: ListOrdered, show: !isRebaSeasonParent && !hasBracket,
-                    onClick: () => {
-                  setSelectedPlayerSlug(null);
-                  setSelectedTeamName(null);
-                  setActiveSection('standings');
-                  if (league?.league_id && fullLeagueStandings.length === 0) {
-                    calculatePoolStandings(league.league_id, league.parent_league_id ?? league.league_id);
-                  }
-                },
-                  },
-                  {
-                    key: 'stats', label: 'Player Stats', icon: BarChart3, show: true,
-                    onClick: () => {
-                  setSelectedPlayerSlug(null);
-                  setSelectedTeamName(null);
-                  setActiveSection('stats');
-                  setDisplayedPlayerCount(20);
-                  setStatsSearch("");
-                  if (allPlayerAverages.length === 0 && !isFetchingStatsRef.current) {
-                    fetchAllPlayerAverages();
-                  }
-                },
-                  },
-                  {
-                    key: 'teamstats', label: 'Team Stats', icon: Shield, show: true,
-                    onClick: () => {
-                  setSelectedPlayerSlug(null);
-                  setSelectedTeamName(null);
-                  setActiveSection('teamstats');
-                  if (teamStatsData.length === 0) {
-                    fetchTeamStats();
-                  }
-                },
-                  },
-                  {
-                    key: 'schedule', label: 'Schedule', icon: CalendarDays, show: true,
-                    onClick: () => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('schedule'); },
-                  },
-                  {
-                    key: 'leaders', label: 'Leaders', icon: Crown, show: true,
-                    onClick: () => {
-                  setSelectedPlayerSlug(null);
-                  setSelectedTeamName(null);
-                  setActiveSection('leaders');
-                  if (allPlayerAverages.length === 0 && !isFetchingStatsRef.current) {
-                    fetchAllPlayerAverages();
-                  }
-                },
-                  },
-                  {
-                    key: 'comparison', label: 'Compare', icon: ArrowLeftRight, show: true,
-                    onClick: () => {
-                  setComparePreselect({});
-                  setSelectedPlayerSlug(null);
-                  setSelectedTeamName(null);
-                  setActiveSection('comparison');
-                  if (allPlayerAverages.length === 0 && !isFetchingStatsRef.current) {
-                    fetchAllPlayerAverages();
-                  }
-                  if (teamStatsData.length === 0) {
-                    fetchTeamStats();
-                  }
-                },
-                  },
-                  {
-                    key: 'overview', label: 'Overview', icon: LayoutDashboard, show: true,
-                    onClick: () => {
-                  setSelectedPlayerSlug(null);
-                  setSelectedTeamName(null);
-                  setActiveSection('overview');
-                  if (teamStatsData.length === 0) {
-                    fetchTeamStats();
-                  }
-                },
-                  },
-              ] as { key: string; label: string; icon: typeof Users; show: boolean; onClick: () => void }[])
-                .filter((tab) => tab.show)
-                .map((tab) => {
+              {sectionTabs.map((tab) => {
                   const active = activeSection === tab.key;
                   return (
                     <button
@@ -4420,39 +4436,37 @@ export default function LeaguePage() {
             </nav>
           </div>
 
-              {/* Competition filter pills for parent leagues (gender / age-group);
-                  seasons run as stops pick the stop first, then the age group. */}
-              {isParentLeague && ageGroupLabels.length > 0 && !(activeSection === 'player' && selectedPlayerSlug) && !(activeSection === 'team' && selectedTeamName) && !(activeSection === 'game' && selectedGameKey) && (
-                availableStopsForAgeGroup.length > 0 ? (
-                  <div className="space-y-2 py-3 border-t border-[color:var(--ch-border)]" data-testid="age-group-tabs">
-                    <div className="flex items-center gap-2" data-testid="stop-chips">
-                      <span className="w-12 flex-none text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ch-muted)]">Stop</span>
-                      <div className="flex min-w-0 gap-1.5 overflow-x-auto scrollbar-hide">
-                        {filterChip('all', 'All stops', selectedStop === 'all', () => setSelectedStop('all'))}
-                        {availableStopsForAgeGroup.map(stop =>
-                          filterChip(String(stop), stopLabel(stop, stopNames.get(String(stop))), selectedStop === String(stop), () => setSelectedStop(String(stop))),
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-12 flex-none text-[10px] font-semibold uppercase tracking-[0.14em] text-[color:var(--ch-muted)]">Age</span>
-                      <div className="flex min-w-0 gap-1.5 overflow-x-auto scrollbar-hide">
-                        {visibleAgeGroupLabels.map(label => filterChip(label, label, selectedAgeGroup === label, () => pickAgeGroup(label)))}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex items-center gap-2 flex-wrap py-3 border-t border-[color:var(--ch-border)]" data-testid="age-group-tabs">
-                    <div className="flex gap-1.5 flex-wrap">
-                      {visibleAgeGroupLabels.map(label => filterChip(label, label, selectedAgeGroup === label, () => pickAgeGroup(label)))}
-                    </div>
-                  </div>
-                )
-              )}
+              {ageGroupFilters}
 
         </div>
+        )}
 
-        <main className="max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-10 grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+        {/* In the app the sections sit under the league's banner, its tabs pinned as you scroll. */}
+        <AppProfileFrame
+          app={isNativeApp}
+          layer={47}
+          color={leagueBrandColors?.primary ?? null}
+          accent={readableBrand.body}
+          name={appLeagueName}
+          eyebrow={parentLeague ? <Link href={`/competition/${parentLeague.slug}`} className="text-white/80">{parentLeague.name}</Link> : null}
+          meta={slug ? <LeagueFollowButton target={{ compSlug: slug }} show="count" /> : null}
+          stats={appLeagueStats}
+          art={{ kind: "image", url: cardLogoUrl ? compactLogoUrl(cardLogoUrl) : null }}
+          topCenter={appSeasonCurrent ? <AppPickerChip label={appSeasonCurrent.label} onClick={() => setAppSeasonSheetOpen(true)} /> : null}
+          share={slug ? { path: `/competition/${slug}`, title: appLeagueName } : null}
+          follow={appLeagueFollow}
+          tabs={sectionTabs.map((t) => ({ id: t.key, label: t.label.replace(/ Stats$/, " stats") }))}
+          tab={activeSection}
+          onTab={(id) => sectionTabs.find((t) => t.key === id)?.onClick()}
+          testId="app-league-page"
+        >
+        {isNativeApp && (ageGroupFilters || appInfoRow) && (
+          <div className="mb-6 space-y-3">
+            {ageGroupFilters}
+            {appInfoRow && <div className="flex flex-wrap items-center gap-2">{heroControls(false, false)}</div>}
+          </div>
+        )}
+        <main className={isNativeApp ? "grid grid-cols-1 gap-8" : "max-w-7xl mx-auto px-4 md:px-6 py-6 md:py-10 grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8"}>
           <section className={`${activeSection === 'overview' ? 'md:col-span-2' : 'md:col-span-3'} space-y-10`}>
             
             {/* Standings Section */}
@@ -4558,10 +4572,7 @@ export default function LeaguePage() {
                 {isParentLeague && (
                   <>
                     {isLoadingStandings ? (
-                      <div className="text-center py-8">
-                        <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                        <p className="text-gray-600 dark:text-gray-400 mt-4">Loading standings...</p>
-                      </div>
+                      <SwishLoader label="Loading standings" className="min-h-[240px]" />
                     ) : (() => {
                       const renderParentStandingsTable = (rows: any[]) => (
                         <div className="mb-4">
@@ -4615,10 +4626,7 @@ export default function LeaguePage() {
 
                   if (isLoadingStandings) {
                     return (
-                      <div className="text-center py-8">
-                        <div className="w-8 h-8 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-                        <p className="text-gray-600 dark:text-gray-400 mt-4">Loading standings...</p>
-                      </div>
+                      <SwishLoader label="Loading standings" className="min-h-[240px]" />
                     );
                   }
 
@@ -4801,45 +4809,7 @@ export default function LeaguePage() {
                 </div>
                 
                 {isLoadingStats ? (
-                  <div className="overflow-x-auto">
-                    <table className="ch-table ch-table-flat w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-[color:var(--ch-border-strong)]">
-                          <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200 sticky left-0 bg-[color:var(--ch-bg)]">Player</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">GP</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">MIN</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FG%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FT%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">ORB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">DRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">AST</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">STL</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">BLK</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TO</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PF</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">+/-</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PTS</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">EFF</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Array.from({ length: 10 }).map((_, index) => (
-                          <PlayerRowSkeleton key={`skeleton-${index}`} />
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <SwishLoader label="Loading player stats" className="min-h-[320px]" />
                 ) : filteredPlayerAverages.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="ch-table ch-table-flat w-full text-xs md:text-sm">
@@ -5126,58 +5096,7 @@ export default function LeaguePage() {
                 </div>
 
                 {isLoadingTeamStats ? (
-                  <div className="overflow-x-auto">
-                    <table className="ch-table ch-table-flat w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-[color:var(--ch-border-strong)]">
-                          <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200 sticky left-0 bg-[color:var(--ch-bg)]">Team</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">GP</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FGA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FG%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3PA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">3P%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTM</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FTA</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FT%</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">ORB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">DRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TRB</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">AST</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">STL</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">BLK</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">TO</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PF</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">+/-</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PTS</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PITP</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">FB PTS</th>
-                          <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">2ND CH</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {Array.from({ length: 8 }).map((_, index) => (
-                          <tr key={`skeleton-${index}`} className="border-b border-[color:var(--ch-border)]">
-                            <td className="py-3 px-2">
-                              <div className="flex items-center gap-3">
-                                <div className="w-8 h-8 bg-gray-200 dark:bg-neutral-700 rounded-full animate-pulse"></div>
-                                <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-24 animate-pulse"></div>
-                              </div>
-                            </td>
-                            {Array.from({ length: 26 }).map((_, colIndex) => (
-                              <td key={`skeleton-col-${colIndex}`} className="py-3 px-2">
-                                <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-12 mx-auto animate-pulse"></div>
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <SwishLoader label="Loading team stats" className="min-h-[320px]" />
                 ) : sortedTeamStats.length > 0 ? (
                   <div className="overflow-x-auto">
                     <table className="ch-table ch-table-flat w-full text-xs md:text-sm">
@@ -5424,32 +5343,16 @@ export default function LeaguePage() {
                 })()}
 
                 {isLoadingSchedule ? (
-                  <div className="space-y-3">
-                    {[...Array(5)].map((_, i) => (
-                      <div key={i} className="animate-pulse">
-                        <div className="flex items-center justify-between py-3">
-                          <div className="flex items-center gap-2 flex-1">
-                            <div className="w-6 h-6 bg-gray-200 dark:bg-neutral-700 rounded-full"></div>
-                            <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-24"></div>
-                          </div>
-                          <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-8 mx-2"></div>
-                          <div className="flex items-center gap-2 flex-1 justify-end">
-                            <div className="h-4 bg-gray-200 dark:bg-neutral-700 rounded w-24"></div>
-                            <div className="w-6 h-6 bg-gray-200 dark:bg-neutral-700 rounded-full"></div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <SwishLoader label="Loading schedule" className="min-h-[280px]" />
                 ) : schedule.length > 0 ? (
                   <>
                     {(() => {
                       const now = new Date();
                       const filtered = schedule.filter(game => {
                         if (filterAgeGroup !== 'all') {
-                          if (isParentLeague ? !selectedAgeGroupLeagueIds.includes(game.league_id) : game.age_group !== filterAgeGroup) return false;
+                          if (isParentLeague ? !selectedAgeGroupLeagueIds.includes(game.league_id ?? "") : game.age_group !== filterAgeGroup) return false;
                         }
-                        if (isParentLeague && selectedStop !== 'all' && !selectedAgeGroupLeagueIds.includes(game.league_id)) return false;
+                        if (isParentLeague && selectedStop !== 'all' && !selectedAgeGroupLeagueIds.includes(game.league_id ?? "")) return false;
                         if (filterRound !== 'all' && game.round !== filterRound) return false;
                         return true;
                       });
@@ -5756,7 +5659,7 @@ export default function LeaguePage() {
               </div>
             )}
 
-            {activeSection === 'team' && selectedTeamName && (
+            {activeSection === 'team' && selectedTeamName && !isNativeApp && (
               <div className="md:col-span-3">
                 <div className="mb-3 flex justify-end">
                   <button
@@ -6071,11 +5974,7 @@ export default function LeaguePage() {
                     if (leadersSubject === 'player') {
                       if ((isLoadingLeaders || isLoadingStats)) {
                         return (
-                          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-                            {Array.from({ length: 9 }).map((_, i) => (
-                              <LeaderCardSkeleton key={`inline-leader-skeleton-${i}`} />
-                            ))}
-                          </div>
+                          <SwishLoader label="Loading player leaders" className="min-h-[280px]" />
                         );
                       }
                       if (filteredByAgeGroupRound.length === 0) {
@@ -6283,11 +6182,7 @@ export default function LeaguePage() {
                     // ---------- TEAM LEADERS ----------
                     if (isLoadingTeamStats) {
                       return (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6">
-                          {Array.from({ length: 9 }).map((_, i) => (
-                            <LeaderCardSkeleton key={`inline-team-leader-skeleton-${i}`} />
-                          ))}
-                        </div>
+                        <SwishLoader label="Loading team leaders" className="min-h-[280px]" />
                       );
                     }
 
@@ -6430,12 +6325,28 @@ export default function LeaguePage() {
                   </Link>
                 )}
 
-                {/* Top Performances This Week */}
+                {/* The app dropped the games strip from the top, so its overview opens on the scores. */}
+                {isNativeApp && (league as any)?.league_id && (
+                  <GameResultsCarousel
+                    variant="list"
+                    leagueId={(league as any).league_id}
+                    slug={slug}
+                    onGameClick={handleCarouselGameClick}
+                    onSeeAll={() => { setSelectedPlayerSlug(null); setSelectedTeamName(null); setActiveSection('schedule'); }}
+                    childLeagueIds={isParentLeague ? childCompetitions.map((c: any) => c.league_id) : undefined}
+                    childLeagueMap={isParentLeague ? childLeagueMap : undefined}
+                    brandColor={brandColorHex || brandColor}
+                  />
+                )}
+
+                {/* Top Performances This Week (the app shows the best three, as plain rows) */}
                 {slug && (
                   <div>
                     <LeagueTrendingPerformances
                       leagueSlug={slug}
                       brandColor={brandColorHex}
+                      limit={isNativeApp ? 3 : undefined}
+                      flat={isNativeApp}
                     />
                   </div>
                 )}
@@ -6502,11 +6413,7 @@ export default function LeaguePage() {
                     });
 
                     const gridContent = isLoading ? (
-                      <div className="flex flex-col gap-6">
-                        {Array.from({ length: 3 }).map((_, i) => (
-                          <LeaderCardSkeleton key={`leader-skeleton-${i}`} />
-                        ))}
-                      </div>
+                      <SwishLoader label="Loading leaders" className="min-h-[280px]" />
                     ) : (
                       <div className="flex flex-col gap-6">
                         {quickCategories.map(({ title, list, avgLabel, totalLabel }) => {
@@ -6604,11 +6511,11 @@ export default function LeaguePage() {
                       ? teamStatsData.filter((t: any) => selectedAgeGroupLeagueIds.includes(t.league_id))
                       : teamStatsData;
                     return isLoadingTeamStats || filteredTeamStats.length === 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
-                      {Array.from({ length: 3 }).map((_, i) => (
-                        <LeaderCardSkeleton key={`team-leader-skeleton-${i}`} />
-                      ))}
-                    </div>
+                    isLoadingTeamStats || !teamStatsLoaded ? (
+                      <SwishLoader label="Loading team leaders" className="min-h-[220px]" />
+                    ) : (
+                      <p className="py-6 text-sm text-[color:var(--ch-text-2)]">No team stats yet.</p>
+                    )
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-6">
                       {/* Top Scoring Teams */}
@@ -6623,7 +6530,7 @@ export default function LeaguePage() {
                               <li key={`scoring-${team.teamName}-${i}`} className="flex justify-between items-center gap-2 py-2 border-b border-[color:var(--ch-border)]">
                                 <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
                                   <TeamLogo teamName={team.teamName} leagueId={league?.league_id} size="xs" logoUrl={getTeamLogoUrl(team.teamName)} />
-                                  <span className="truncate">{team.teamName}</span>
+                                  <span className="truncate">{tidyTeamNames(clubDisplayName(team.teamName))}</span>
                                 </div>
                                 <span className="font-medium whitespace-nowrap" style={{ color: readableBrand.body }}>
                                   {team.ppg} PPG
@@ -6645,7 +6552,7 @@ export default function LeaguePage() {
                               <li key={`rebounding-${team.teamName}-${i}`} className="flex justify-between items-center gap-2 py-2 border-b border-[color:var(--ch-border)]">
                                 <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
                                   <TeamLogo teamName={team.teamName} leagueId={league?.league_id} size="xs" logoUrl={getTeamLogoUrl(team.teamName)} />
-                                  <span className="truncate">{team.teamName}</span>
+                                  <span className="truncate">{tidyTeamNames(clubDisplayName(team.teamName))}</span>
                                 </div>
                                 <span className="font-medium whitespace-nowrap" style={{ color: readableBrand.body }}>
                                   {team.rpg} RPG
@@ -6667,7 +6574,7 @@ export default function LeaguePage() {
                               <li key={`assists-${team.teamName}-${i}`} className="flex justify-between items-center gap-2 py-2 border-b border-[color:var(--ch-border)]">
                                 <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
                                   <TeamLogo teamName={team.teamName} leagueId={league?.league_id} size="xs" logoUrl={getTeamLogoUrl(team.teamName)} />
-                                  <span className="truncate">{team.teamName}</span>
+                                  <span className="truncate">{tidyTeamNames(clubDisplayName(team.teamName))}</span>
                                 </div>
                                 <span className="font-medium whitespace-nowrap" style={{ color: readableBrand.body }}>
                                   {team.apg} APG
@@ -6719,26 +6626,7 @@ export default function LeaguePage() {
             <div>
               <h2 className="ch-section-title mb-4">League Standings</h2>
               {isLoadingStandings ? (
-                <div className="overflow-x-auto">
-                  <table className="ch-table ch-table-flat w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-[color:var(--ch-border-strong)]">
-                        <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">#</th>
-                        <th className="text-left py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">Team</th>
-                        <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">Record</th>
-                        <th className="text-center py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PCT</th>
-                        <th className="text-right py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">PPG</th>
-                        <th className="text-right py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">OPPG</th>
-                        <th className="text-right py-3 px-2 font-semibold text-slate-700 dark:text-slate-200">Diff</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Array.from({ length: 6 }).map((_, index) => (
-                        <StandingsRowSkeleton key={`standings-skeleton-${index}`} />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <SwishLoader label="Loading standings" className="min-h-[240px]" />
               ) : (() => {
                 const overviewStandings = (isParentLeague && filterAgeGroup !== 'all'
                   ? standings.filter((s: any) => s.ageGroup === filterAgeGroup)
@@ -7010,6 +6898,17 @@ export default function LeaguePage() {
             </>)}
           </aside>
         </main>
+        {isNativeApp && activeSection === 'overview' && aboutBlock && <div className="mt-10">{aboutBlock}</div>}
+        </AppProfileFrame>
+        {isNativeApp && (
+          <AppPickerSheet
+            open={appSeasonSheetOpen}
+            onOpenChange={setAppSeasonSheetOpen}
+            title="Season"
+            options={appSeasonOptions}
+            onPick={pickAppSeason}
+          />
+        )}
 
         </div>
       </div>

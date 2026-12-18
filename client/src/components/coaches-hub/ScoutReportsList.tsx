@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import { parseScope, type ScoutScope } from '@shared/scoutScope';
 import { windowLabel, parseWindow, type ScoutWindow } from '@shared/coachNotes';
 import { downloadScout, shareScout, type ExportablePlan } from '@/lib/scoutPlanExport';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Every scout generated for this competition that the signed-in user can open:
@@ -105,7 +106,7 @@ export default function ScoutReportsList({ leagueId, brandColor, onOpen }: Props
   };
 
   if (rows === null) {
-    return <div className="p-5 md:p-6"><div className="h-24 rounded-lg bg-gray-100 dark:bg-neutral-800 animate-pulse" aria-label="Loading scouting reports" /></div>;
+    return <SwishLoader label="Loading scouting reports" className="min-h-[160px]" />;
   }
 
   if (rows.length === 0) {

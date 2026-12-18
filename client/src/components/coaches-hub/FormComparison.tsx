@@ -22,6 +22,7 @@ import {
   type ZoneProfile,
 } from '@/lib/formComparison';
 import type { GameResultRow, StandingRow } from '@/pages/CoachesHub';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface Props {
   leagueId: string;
@@ -398,9 +399,7 @@ export default function FormComparison({
           No other teams in this competition to compare against yet.
         </div>
       ) : loading || !mine || !theirs ? (
-        <div className="py-8 text-center text-sm text-gray-500 dark:text-neutral-400">
-          Loading recent games…
-        </div>
+        <SwishLoader label="Loading recent games" className="min-h-[180px]" />
       ) : !analysis ? (
         <div className="py-8 text-center text-sm text-gray-500 dark:text-neutral-400">
           {mine.games.length === 0 ? 'Your team has' : `${themName} have`} no completed games with box scores in this competition yet.

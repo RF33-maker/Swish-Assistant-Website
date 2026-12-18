@@ -7,6 +7,7 @@ import { usePdfDownload } from '@/hooks/usePdfDownload';
 import { getTeamLogoCached } from '@/utils/teamLogoCache';
 import { createPlaybook, pbBlankPlaybook, type PlaybookHandle, type PlaybookSaveError } from '@/lib/playbook/engine';
 import '@/lib/playbook/playbook.css';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * Playbook tab: draw plays on a half court, step through them, and watch them
@@ -185,7 +186,7 @@ export default function Playbook({ teamName, leagueId = null, brandColor = null,
   return (
     <div className="pb-host">
       {load.kind === 'loading' && (
-        <div className="py-8 text-center text-[13px] text-[color:var(--ch-text-2)]">Opening your playbook…</div>
+        <SwishLoader label="Opening your playbook" className="min-h-[240px]" />
       )}
       {load.kind === 'signedOut' && (
         <div className="py-8 text-center">

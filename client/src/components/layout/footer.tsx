@@ -1,6 +1,9 @@
 import { Link } from "wouter";
+import { isNativeApp } from "@/lib/nativeApp";
 
 export default function Footer() {
+  // Apps don't have footers: the links live at the bottom of the Explore tab.
+  if (isNativeApp) return null;
   return (
     <footer className="bg-white border-t border-neutral-200 py-6 md:py-8 px-4 md:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4 md:gap-0">

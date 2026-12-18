@@ -105,7 +105,7 @@ export const EXPORT_SOURCES: ExportSource[] = [
   { key: "scout_reports_requested", table: "scout_agent_reports", column: "requested_by", match: "user", select: "id, league_id, opponent_name, for_team_name, tier, window, status, edits, created_at, generated_at" },
   { key: "coach_reports_requested", table: "coach_reports", column: "requested_by", match: "user", select: "id, kind, league_id, team_name, game_key, week_start, status, title, created_at" },
   { key: "prep_tip_feedback", table: "prep_tip_feedback", column: "user_id", match: "user", select: "game_key, league_id, opponent, subject, tip_text, vote, created_at, updated_at" },
-  { key: "ask_swish_usage", table: "ask_swish_questions", column: "user_id", match: "user", select: "asked_at, tier, surface, model, status, rounds, input_tokens, output_tokens" },
+  { key: "ask_swish_usage", table: "ask_swish_questions", column: "user_id", match: "user", select: "asked_at, tier, surface, model, status, rounds, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens" },
 
   {
     key: "creator_profile", table: "photographers", column: "user_id", match: "user",

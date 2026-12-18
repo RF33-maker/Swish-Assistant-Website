@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import { prefersReducedMotion } from "@/components/home/motion";
+import { isNativeApp } from "@/lib/nativeApp";
 
 /**
  * The History page's own bar: it sticks to the top once the page scrolls past it, lists
@@ -180,10 +181,13 @@ export default function HistoryNav({
   return (
     <>
       <div ref={sentinel} aria-hidden className={`h-px ${className}`} />
-      {/* Below lg the site's floating menu button sits top right, so the bar stops short of
-          it and lines its links up with the button's middle. */}
-      <div data-history-nav className={`sticky top-0 z-30 -mx-4 md:-mx-6 pl-4 pr-[68px] md:pl-6 lg:px-6 transition-[background-color,box-shadow] duration-200 ${stuck ? "ch-glass shadow-[0_1px_0_var(--ch-border-strong)]" : "shadow-[0_1px_0_var(--ch-border)]"}`}>
-        <div className="flex h-16 pt-3 pb-2 lg:h-14 lg:py-0 items-center gap-3">
+      {/* Below lg the website's floating menu button sits top right, so the bar stops short of
+          it and lines its links up with the button's middle. The app has no such button. */}
+      <div
+        data-history-nav
+        className={`sticky top-0 z-30 -mx-4 md:-mx-6 ${isNativeApp ? "px-4 md:px-6" : "pl-4 pr-[68px] md:pl-6 lg:px-6"} transition-[background-color,box-shadow] duration-200 ${stuck ? "ch-glass shadow-[0_1px_0_var(--ch-border-strong)]" : "shadow-[0_1px_0_var(--ch-border)]"}`}
+      >
+        <div className={`flex items-center gap-3 ${isNativeApp ? "h-14" : "h-16 pt-3 pb-2 lg:h-14 lg:py-0"}`}>
           {stuck && <LeagueMenu leagues={leagues} activeId={activeLeague} onPick={onPickLeague} />}
           <nav aria-label="On this page" className="min-w-0 flex-1">
             {/* The strip scrolls sideways on phones; the fade at its end says there is more. */}

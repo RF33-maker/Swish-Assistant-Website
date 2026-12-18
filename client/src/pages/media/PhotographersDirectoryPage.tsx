@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { Helmet } from "react-helmet-async";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import PhotographerRow from "@/components/media/PhotographerRow";
 import { usePhotographerDirectory } from "@/lib/mediaSpotlight";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
 
@@ -78,7 +79,7 @@ export default function PhotographersDirectoryPage() {
 
         <div className="mt-6">
           {isLoading ? (
-            <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>
+            <SwishLoader size="lg" label="Loading" className="min-h-[40vh]" />
           ) : error ? (
             <p className="py-10 text-sm text-[color:var(--ch-text-2)]">Couldn't load the photographers right now. {String((error as Error).message)}</p>
           ) : shown.length === 0 ? (

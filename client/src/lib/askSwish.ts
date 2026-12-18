@@ -80,6 +80,42 @@ export async function fetchQuota(): Promise<AskQuota | null> {
   return json.quota ?? null;
 }
 
+/**
+ * How much of the allowance is used, for the usage meter: the window closest
+ * to running out (a full one first), shown to free and Swish+ accounts alike.
+ */
+export interface AskUsageMeter {
+  left: number;
+  max: number;
+  /** "today", "this week"... */
+  label: string;
+  free: boolean;
+  /** Share used, 0 to 1. */
+  used: number;
+  /** When the full window frees a question, if it's full. */
+  resetAt: Date | null;
+}
+export function quotaMeter(quota: AskQuota | null): AskUsageMeter | null {
+  if (!quota) return null;
+  const windows = [
+    { key: "hour", label: "this hour", ...quota.hour },
+    ...(quota.day ? [{ key: "day", label: "today", ...quota.day }] : []),
+    { key: "week", label: "this week", ...quota.week },
+    { key: "month", label: "this month", ...quota.month },
+  ].filter((w) => w.max > 0);
+  if (!windows.length) return null;
+  const full = quota.exhausted ? windows.find((w) => w.key === (quota.exhausted as string)) : undefined;
+  const tightest = full ?? [...windows].sort((a, b) => (a.max - a.used) / a.max - (b.max - b.used) / b.max)[0];
+  return {
+    left: Math.max(0, tightest.max - tightest.used),
+    max: tightest.max,
+    label: tightest.label,
+    free: quota.tier === "free",
+    used: Math.min(1, tightest.used / tightest.max),
+    resetAt: full && quota.resetAt ? new Date(quota.resetAt) : null,
+  };
+}
+
 /** A one-line label for the scope chip. */
 export function scopeLabel(scope: AskScope | null): string | null {
   if (!scope) return null;

@@ -14,6 +14,7 @@ import {
   maxDobInputValue,
   redeemClaimCode,
 } from "@/lib/playerClaims";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 // Players never pick which profile to claim: the code we issued decides it,
 // server-side. This page only collects the code and a date of birth, then
@@ -68,9 +69,7 @@ export default function ClaimProfilePage() {
   if (isLoading || (user && emailConfirmed && claim === undefined)) {
     return (
       <AuthShell title="Claim your profile">
-        <div className="flex justify-center py-6">
-          <Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" />
-        </div>
+        <SwishLoader label="Loading your claim" />
       </AuthShell>
     );
   }

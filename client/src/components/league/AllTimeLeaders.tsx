@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { gamePath } from "@shared/seo";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * All-time leaders for a league brand: every public season at once, so a whole
@@ -168,7 +169,8 @@ function ranks(values: number[]): number[] {
 
 export default function AllTimeLeaders({ brandId, gender }: { brandId: string; gender: string }) {
   const [view, setView] = useState<View>("averages");
-  const [scope, setScope] = useState<Scope>("all");
+  // Regular season by default: the way career records are usually counted.
+  const [scope, setScope] = useState<Scope>("league");
   const [minGames, setMinGames] = useState<number | null>(null);
   const [listLength, setListLength] = useState(SHORT_LIST);
   const [data, setData] = useState<AllTimeData | null>(null);
@@ -234,7 +236,7 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
           )}
         </div>
         <div className="ch-seg self-start md:self-auto" role="tablist" aria-label="Games counted">
-          {([["all", "All games"], ["league", "League only"]] as const).map(([key, label]) => (
+          {([["league", "Regular season"], ["all", "All games"]] as const).map(([key, label]) => (
             <button key={key} role="tab" aria-selected={scope === key} data-active={scope === key} onClick={() => setScope(key)} className="px-3 h-8 text-xs font-semibold">
               {label}
             </button>
@@ -266,9 +268,7 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
       </div>
 
       {loading && (
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
-          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="ch-skel h-72 rounded-[10px]" />)}
-        </div>
+        <SwishLoader label="Loading all-time leaders" className="min-h-[320px]" />
       )}
 
       {!loading && failed && (
@@ -332,7 +332,7 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
       {!loading && data && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[11px] text-[color:var(--ch-muted)] max-w-xl">
-            {scope === "league" ? "League games only: cups, trophies and play-offs are left out. " : "Every public game, cups and play-offs included. "}
+            {scope === "league" ? "Regular season only: cups, trophies and play-offs are left out. " : "Every public game, cups and play-offs included. "}
             Careers join a player's seasons under one name; old seasons can carry gaps where the live feed did.
           </p>
           {listLength < maxList ? (
