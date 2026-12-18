@@ -37,9 +37,11 @@ import {
   type PhotoFraming,
 } from "@/lib/generateWeeklyCards";
 import { renderPlayerOfTheWeek } from "@/lib/generatePlayerOfTheWeekCard";
+import { renderPotwScript, SCRIPT_FONTS, type ScriptFont } from "@/lib/generatePotwScriptCard";
 import { PHOTO_LOOKS, renderPotwStack, STACK_READINGS, type PhotoLook, type StackReading } from "@/lib/generatePotwStackCard";
 import { DEFAULT_ACCENT } from "@/lib/generatePerformanceStyles";
 import { renderTeamOfTheWeek, teamPanelIndexAt } from "@/lib/generateTeamOfTheWeekCard";
+import { renderTotwScript } from "@/lib/generateTotwScriptCard";
 import CardStylePicker, { useCardStyle } from "@/components/social/CardStylePicker";
 import { usesLeagueColour } from "@/lib/cardStyle";
 import { shareImageFile, supportsFileSharing } from "@/lib/shareImage";
@@ -77,8 +79,9 @@ const READING_KEY = "weekly-awards-stack-reading";
 const ACCENT_KEY = "weekly-awards-stack-accent";
 const RING_KEY = "weekly-awards-stack-ring";
 const PHOTO_LOOK_KEY = "weekly-awards-stack-photo-look";
+const SCRIPT_FONT_KEY = "weekly-awards-script-font";
 
-type PlayerTemplate = "photo" | "stacked";
+type PlayerTemplate = "photo" | "stacked" | "script";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -132,7 +135,15 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
   const [style, setStyle] = useCardStyle();
   const [clubLogos, setClubLogos] = useState<Record<string, string | null>>({});
   // Player of the Week only: the full-photo card, or the stacked look (the figure, a ladder, a ring).
-  const [template, setTemplate] = useState<PlayerTemplate>(() => (readJson<string>(TEMPLATE_KEY, "photo") === "stacked" ? "stacked" : "photo"));
+  const [template, setTemplate] = useState<PlayerTemplate>(() => {
+    const stored = readJson<string>(TEMPLATE_KEY, "photo");
+    return stored === "stacked" || stored === "script" ? stored : "photo";
+  });
+  // Player of the Week, script look: the brush face for "Player of the" and the name.
+  const [scriptFont, setScriptFont] = useState<ScriptFont>(() => {
+    const stored = readJson<string>(SCRIPT_FONT_KEY, "Mr Dafoe");
+    return (SCRIPT_FONTS as readonly string[]).includes(stored) ? (stored as ScriptFont) : "Mr Dafoe";
+  });
   const [reading, setReading] = useState<StackReading>(() => {
     const stored = readJson<string>(READING_KEY, "box");
     return STACK_READINGS.some((r) => r.id === stored) ? (stored as StackReading) : "box";
@@ -145,7 +156,14 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
     const stored = readJson<string>(PHOTO_LOOK_KEY, "blur");
     return PHOTO_LOOKS.some((l) => l.id === stored) ? (stored as PhotoLook) : "blur";
   });
+  const scriptCard = template === "script" && kind === "player";
+  // Team of the Week's script card: names up the side of each photo, an arch, the league's emblem under it.
+  const teamScript = template === "script" && kind === "team";
   const stacked = template === "stacked";
+  // The cards drawn in the accent colour rather than the league's.
+  const accented = stacked || scriptCard || teamScript;
+  // Team of the Week script card: the sponsor's logo under the arch, kept per competition.
+  const [sponsorLogo, setSponsorLogo] = useState<string | null>(null);
   // Players drawn from their game photo although they have a cut-out (often their profile headshot).
   const [gamePhotoFor, setGamePhotoFor] = useState<Record<string, boolean>>({});
 
@@ -191,6 +209,38 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
     })();
     return () => { cancelled = true; };
   }, [slug]);
+
+  useEffect(() => {
+    try {
+      setSponsorLogo(localStorage.getItem(`weekly-awards-sponsor:${slug}`));
+    } catch {
+      setSponsorLogo(null);
+    }
+  }, [slug]);
+
+  const chooseSponsor = (file: File | null) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const url = typeof reader.result === "string" ? reader.result : null;
+      if (!url) return;
+      setSponsorLogo(url);
+      try {
+        localStorage.setItem(`weekly-awards-sponsor:${slug}`, url);
+      } catch {
+        // too big to remember; it still shows on this card
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+  const clearSponsor = () => {
+    setSponsorLogo(null);
+    try {
+      localStorage.removeItem(`weekly-awards-sponsor:${slug}`);
+    } catch {
+      // nothing to forget
+    }
+  };
 
   const updateColour = (hex: string) => {
     setColorOverride(hex);
@@ -246,7 +296,8 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
   );
   const potw = data?.awards[0] || null;
   // The stacked card draws the cut-out when there is one, unless the game photo was chosen instead.
-  const potwUsesCutout = !!potw?.cutoutUrl && !(potw.photoUrl && gamePhotoFor[potw.player_id]);
+  // The script card starts on the game photo, as it was designed; the cut-out is a choice.
+  const potwUsesCutout = !!potw?.cutoutUrl && !(potw.photoUrl && (gamePhotoFor[potw.player_id] ?? (scriptCard ? true : false)));
   const chooseImage = (useGamePhoto: boolean) => {
     if (!potw) return;
     setGamePhotoFor((prev) => ({ ...prev, [potw.player_id]: useGamePhoto }));
@@ -350,7 +401,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
   const [rendering, setRendering] = useState(false);
   const [hasCard, setHasCard] = useState(false);
   const cardCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const styleSuffix = stacked ? `-stacked-${reading}` : style !== "league" ? `-${style}` : "";
+  const styleSuffix = scriptCard || teamScript ? "-script" : stacked ? `-stacked-${reading}` : style !== "league" ? `-${style}` : "";
   const cardFileName = `${kind === "team" ? "team" : "player"}-of-the-week-${slug}-${weekStart || "latest"}${styleSuffix}.png`;
   const renderToken = useRef(0);
 
@@ -366,10 +417,25 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
     setRendering(true);
     setShareFile(null);
     const draw =
-      kind === "team"
+      teamScript
+        ? renderTotwScript(chosen, brand, {
+            accent,
+            script: scriptFont,
+            framing,
+            heads: headMap,
+            alignHeads: align.on,
+            headLine: align.line,
+            weekLabel: weekStart ? fmtWeek(weekStart) : "",
+            sponsorLogoUrl: sponsorLogo,
+            teamLogoUrls: clubLogos,
+          }).then((result) => {
+            if (token === renderToken.current) setUnaligned(result.unaligned);
+            return result.canvas;
+          })
+        : kind === "team"
         ? renderTeamOfTheWeek(chosen, brand, {
             style,
-            template,
+            template: stacked ? "stacked" : "photo",
             accent,
             weekLabel: weekStart ? fmtWeek(weekStart) : "",
             teamLogoUrls: clubLogos,
@@ -382,6 +448,13 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
             if (token === renderToken.current) setUnaligned(result.unaligned);
             return result.canvas;
           })
+        : scriptCard
+          ? renderPotwScript(potwUsesCutout ? potw! : { ...potw!, cutoutUrl: null }, brand, {
+              accent,
+              script: scriptFont,
+              teamLogoUrl,
+              framing: framing[potw!.player_id],
+            })
         : stacked
           ? renderPotwStack(
               (data?.awards || []).map((a, i) => (i === 0 && !potwUsesCutout ? { ...a, cutoutUrl: null } : a)),
@@ -421,7 +494,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
       })
       .catch((err) => token === renderToken.current && setError(err?.message || "Could not draw the card"))
       .finally(() => token === renderToken.current && setRendering(false));
-  }, [kind, chosen, potw, data, brand, teamLogoUrl, framing, tint, showGameScore, headMap, align, cardFileName, style, clubLogos, weekStart, stacked, template, reading, accent, ring, photoLook, potwUsesCutout]);
+  }, [kind, chosen, potw, data, brand, teamLogoUrl, framing, tint, showGameScore, headMap, align, cardFileName, style, clubLogos, weekStart, stacked, template, reading, accent, ring, photoLook, potwUsesCutout, scriptCard, scriptFont, teamScript, sponsorLogo]);
 
   const toggle = (id: string) =>
     setSelected((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= 5 ? cur : [...cur, id]));
@@ -509,17 +582,22 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
               kind === "team"
                 ? template === "stacked"
                   ? "The five photos as one band on the stacked look's dark ground, poster numerals and grain."
-                  : "The five photos as one band in the shared Swish Social look."
+                  : template === "script"
+                    ? "No numbers: names in script up each photo, an arched base, the league's emblem and a sponsor slot underneath. Put the stats in the caption."
+                    : "The five photos as one band in the shared Swish Social look."
                 : template === "stacked"
                   ? "The player's cut-out right of centre, a ladder of numbers down the left, the winning row ringed."
-                  : "The full photo across the card, the stat line over its lower half."
+                  : template === "script"
+                    ? "The game photo across the card, a brush-script title, the name as a signature and the box score underneath."
+                    : "The full photo across the card, the stat line over its lower half."
             }
           >
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Template">
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Template">
               {(
                 [
                   ["photo", "Photo"],
                   ["stacked", "Stacked"],
+                  ["script", "Script"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -576,7 +654,32 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
           />
         )}
 
-        {stacked && kind === "player" && potw?.cutoutUrl && (
+        {(scriptCard || teamScript) && (
+          <Field label="Script" hint={teamScript ? "The brush face for the title and the players' names." : "The brush face for the title and the player's name."}>
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Script">
+              {SCRIPT_FONTS.map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  role="radio"
+                  aria-checked={scriptFont === f}
+                  data-active={scriptFont === f}
+                  onClick={() => {
+                    setScriptFont(f);
+                    writeJson(SCRIPT_FONT_KEY, f);
+                  }}
+                  className="ch-chip px-3 py-2 text-sm"
+                  style={{ fontFamily: `"${f}", cursive`, fontSize: 18 }}
+                  data-testid={`script-font-${f.replace(/\s+/g, "-").toLowerCase()}`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
+
+        {(stacked || scriptCard) && kind === "player" && potw?.cutoutUrl && (
           <Field
             label="Player image"
             hint={
@@ -636,7 +739,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
           </Field>
         )}
 
-        {stacked ? (
+        {accented ? (
           <ColourField
             value={accent}
             custom={accent.toLowerCase() !== DEFAULT_ACCENT}
@@ -664,6 +767,41 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
           </>
         )}
 
+        {teamScript && (
+          <Field
+            label="Sponsor"
+            hint={
+              sponsorLogo
+                ? "Shown under the arch for this competition. Remove it to leave just the league's emblem."
+                : "Optional. Add a sponsor's logo (a PNG with a clear background looks best) and it sits under the arch. With none, that space shows just the league's emblem."
+            }
+          >
+            <div className="flex items-center gap-2">
+              {sponsorLogo && (
+                <img src={sponsorLogo} alt="Sponsor logo" className="h-10 w-20 flex-none rounded-md bg-[#0e0c11] object-contain p-1" />
+              )}
+              <label className={`${BTN_GHOST} cursor-pointer`} data-testid="button-sponsor-logo">
+                {sponsorLogo ? "Change logo" : "Add sponsor logo"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    chooseSponsor(e.target.files?.[0] ?? null);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {sponsorLogo && (
+                <button type="button" onClick={clearSponsor} className={BTN_GHOST} data-testid="button-remove-sponsor">
+                  Remove
+                </button>
+              )}
+            </div>
+          </Field>
+        )}
+
+        {!teamScript && (
         <Toggle
           checked={showGameScore}
           onChange={onShowGameScoreChange}
@@ -671,6 +809,7 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
           hint="Players are still picked by Swish Score; this only shows or hides the number on the card."
           testId="toggle-game-score"
         />
+        )}
 
         {kind === "team" && (
           <Field label={`Players (${selected.length}/5) — top Swish Scores, untick to swap`}>
@@ -835,17 +974,17 @@ export default function WeeklyAwardsStudio({ kind, showGameScore, onShowGameScor
                 </div>
               )}
 
-              {stacked && kind === "player" && (
+              {(stacked || scriptCard) && kind === "player" && (
                 <p className={HINT}>
                   {potwUsesCutout
-                    ? "The stacked card is using the player's cut-out. Switch Player image to Game photo to use a photo instead."
+                    ? "The card is using the player's cut-out. Switch Player image to Game photo to use a photo instead."
                     : target.cutoutUrl
-                      ? "The stacked card is using the game photo. Switch Player image back to Cut-out for the figure."
+                      ? "The card is using the game photo. Switch Player image back to Cut-out for the figure."
                       : "No cut-out for this player, so the game photo stands in. Add a background-removed photo above to get the figure."}
                 </p>
               )}
 
-              {!(target.photoUrl || (stacked && kind === "player" && potwUsesCutout)) ? (
+              {!(target.photoUrl || ((stacked || scriptCard) && kind === "player" && potwUsesCutout)) ? (
                 <p className={HINT}>Add a photo for {target.full_name} above and the framing controls appear here.</p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-3">
