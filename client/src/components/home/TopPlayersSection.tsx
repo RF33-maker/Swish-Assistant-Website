@@ -6,6 +6,7 @@ import { Trophy } from "lucide-react";
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
 import SectionHeader from "@/components/home/SectionHeader";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface LeagueOption {
   league_id: string;
@@ -39,25 +40,6 @@ const MAX_LEAGUES = 6;
 const ORANGE = "rgb(249, 115, 22)";
 
 type ViewMode = "averages" | "totals";
-
-function LeaderCardSkeleton() {
-  return (
-    <div className="bg-gray-50 dark:bg-neutral-800 rounded-lg p-3 md:p-4 animate-pulse">
-      <div className="h-4 w-32 bg-gray-200 dark:bg-neutral-700 rounded mb-4" />
-      {[0, 1, 2, 3, 4].map((i) => (
-        <div key={i} className="flex items-center gap-2.5 py-2 px-2">
-          <div className="w-5 h-3 bg-gray-200 dark:bg-neutral-700 rounded" />
-          <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-neutral-700 flex-shrink-0" />
-          <div className="flex-1 space-y-1.5">
-            <div className="h-3 w-28 bg-gray-200 dark:bg-neutral-700 rounded" />
-            <div className="h-2.5 w-20 bg-gray-200 dark:bg-neutral-700 rounded" />
-          </div>
-          <div className="h-3 w-12 bg-gray-200 dark:bg-neutral-700 rounded" />
-        </div>
-      ))}
-    </div>
-  );
-}
 
 function LeaderCard({
   title,
@@ -311,11 +293,7 @@ export default function TopPlayersSection() {
 
         {/* Leader cards */}
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[0, 1, 2].map((i) => (
-              <LeaderCardSkeleton key={i} />
-            ))}
-          </div>
+          <SwishLoader label="Loading leaders" className="min-h-[280px]" />
         ) : !hasData ? (
           <div className="py-10 text-center text-[color:var(--ch-text-2)]">
             <Trophy className="h-8 w-8 text-orange-400 mx-auto mb-3" />

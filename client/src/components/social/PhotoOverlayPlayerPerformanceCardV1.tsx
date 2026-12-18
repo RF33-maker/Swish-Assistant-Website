@@ -16,6 +16,12 @@ type Props = {
   /** Seasonal: faint white cobwebs in the stats panel's corners. */
   halloween?: boolean;
   /**
+   * "contain" (the default) shows the whole photo over a blurred copy, and
+   * zoom/position adjust it. "cover" fills the canvas edge to edge, cropping
+   * a little above centre so heads stay in; zoom/position are ignored.
+   */
+  fit?: "contain" | "cover";
+  /**
    * Archive look: monochrome photo and gold accents, a gold band across the top with
    * HISTORIC PERFORMANCE and the date, and the year in gold sitting on the panel.
    */
@@ -304,7 +310,7 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
  * Share-ready, photographic performance card. The fixed canvas is intentional:
  * social-tools captures each variant at its native export dimensions.
  */
-export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, historic = false }: Props) {
+export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, halloween = false, fit = "contain", historic = false }: Props) {
   const accent = historic ? GOLD : ORANGE;
   const photoFilter = historic ? HISTORIC_PHOTO_FILTER : undefined;
   const bannerImage = historic ? bannerStripImage() : null;
@@ -398,14 +404,18 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
             data-testid="photo-overlay-player-layer"
             style={{
               backgroundImage: `url("${photo}")`,
-              backgroundPosition: "center",
               backgroundRepeat: "no-repeat",
-              backgroundSize: "contain",
               filter: photoFilter,
               inset: 0,
               position: "absolute",
-              transform: `translate(${translateX}%, ${translateY}%) scale(${photoZoom})`,
-              transformOrigin: "center",
+              ...(fit === "cover"
+                ? { backgroundPosition: "50% 40%", backgroundSize: "cover" }
+                : {
+                    backgroundPosition: "center",
+                    backgroundSize: "contain",
+                    transform: `translate(${translateX}%, ${translateY}%) scale(${photoZoom})`,
+                    transformOrigin: "center",
+                  }),
             }}
           />
         </>

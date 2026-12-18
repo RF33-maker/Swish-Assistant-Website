@@ -191,7 +191,7 @@ const COUNT_UP_MS = 700;
  * each new total instead of jumping, with a small pop as it lands. The first
  * render shows the real total straight away, and reduced-motion gets no tween.
  */
-function useCountUp(target: number) {
+export function useCountUp(target: number) {
   const [shown, setShown] = useState(target);
   const [pop, setPop] = useState(0);
   const fromRef = useRef(target);

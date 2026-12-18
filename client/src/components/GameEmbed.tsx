@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { parseGameSlug } from "@/lib/gameSlug";
 import { TeamLogo } from "@/components/TeamLogo";
-import { Skeleton } from "@/components/ui/skeleton";
+import { SwishLoader } from "@/components/ui/swish-loader";
 import { Link } from "wouter";
 import { ExternalLink } from "lucide-react";
 
@@ -122,19 +122,7 @@ export default function GameEmbed({ gameKey, slug, href }: GameEmbedProps) {
   if (scheduleLoading) {
     return (
       <div className="my-4 rounded-xl border border-orange-100 dark:border-neutral-800 bg-white dark:bg-neutral-900 overflow-hidden">
-        <div className="p-4 flex items-center gap-4">
-          <Skeleton className="h-10 w-10 rounded-lg flex-shrink-0" />
-          <div className="flex-1 space-y-2">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-          <Skeleton className="h-8 w-16" />
-          <div className="flex-1 space-y-2 text-right flex flex-col items-end">
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-          <Skeleton className="h-10 w-10 rounded-lg flex-shrink-0" />
-        </div>
+        <SwishLoader size="sm" label="Loading game" className="h-[72px] py-0" />
       </div>
     );
   }

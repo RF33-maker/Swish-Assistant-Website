@@ -5,6 +5,9 @@ import { CalendarClock } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import ScoreGameCard from "@/components/scores/ScoreGameCard";
 import { dayLabel, useScores, type ScoreGame } from "@/lib/scores";
+import AppScores from "@/components/scores/AppScores";
+import { isNativeApp } from "@/lib/nativeApp";
+import { SwishLoader } from "@/components/ui/swish-loader";
 import { LiveDot } from "@/components/ui/live-dot";
 
 /**
@@ -51,7 +54,7 @@ function Section({ title, meta, live = false, children }: { title: string; meta?
   );
 }
 
-export default function ScoresPage() {
+function WebScoresPage() {
   const [, setLocation] = useLocation();
   const search = useSearch();
   const leagueParam = new URLSearchParams(search).get("league") || "";
@@ -134,11 +137,7 @@ export default function ScoresPage() {
         )}
 
         {isLoading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-            {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="ch-skel h-[104px] rounded-2xl" />
-            ))}
-          </div>
+          <SwishLoader size="lg" label="Loading games" className="min-h-[40vh]" />
         )}
 
         {isError && !data && (
@@ -196,3 +195,6 @@ export default function ScoresPage() {
     </div>
   );
 }
+
+/** The app's Scores tab has a week calendar and league sections (components/scores/AppScores.tsx); the website keeps the rolling list. */
+export default isNativeApp ? AppScores : WebScoresPage;

@@ -4,6 +4,7 @@ import { Instagram } from "lucide-react";
 import SwishLogo from "@/assets/Swish Assistant Logo.png";
 import { useNavLeagues } from "@/lib/navLeagues";
 import CompanyDetails from "@/components/layout/CompanyDetails";
+import { isNativeApp } from "@/lib/nativeApp";
 
 const PLATFORM_INSTAGRAM_HANDLE = "swishassistant";
 
@@ -24,6 +25,8 @@ const linkClass = "text-white/70 hover:text-white transition-colors";
  */
 export default function HomeFooter() {
   const { data: leagues = [] } = useNavLeagues();
+  // Apps don't have footers: these links live at the bottom of the Explore tab.
+  if (isNativeApp) return null;
 
   return (
     <footer className="relative bg-[#07080a] text-white overflow-hidden">

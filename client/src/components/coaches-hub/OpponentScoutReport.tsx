@@ -20,6 +20,7 @@ import { DEFAULT_SCOPE, type ScoutScope } from '@shared/scoutScope';
 import { brandVars } from '@/lib/brandColor';
 import { num, ordinal, toPlayerLine, type PlayerGameRow, type PlayerLine } from '@/lib/gameReport';
 import type { PlayerSeasonAverage, StandingRow, TeamSeasonAverage } from '@/pages/CoachesHub';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface Props {
   opponentName: string;
@@ -485,7 +486,7 @@ export default function OpponentScoutReport({
         narrative={bodyFor('form')}
       >
         {loading ? (
-          <p className="text-sm text-gray-500 dark:text-neutral-400">Loading recent games…</p>
+          <SwishLoader label="Loading recent games" className="min-h-[160px]" />
         ) : recent.length === 0 ? (
           <p className="text-sm text-gray-500 dark:text-neutral-400 italic">No completed games recorded yet.</p>
         ) : (
@@ -572,7 +573,7 @@ export default function OpponentScoutReport({
             Shot location data isn't available for this competition yet.
           </p>
         ) : loading ? (
-          <p className="text-sm text-gray-500 dark:text-neutral-400">Loading shot data…</p>
+          <SwishLoader label="Loading shots" className="min-h-[260px]" />
         ) : (
           <ShotChart
             shots={shots}

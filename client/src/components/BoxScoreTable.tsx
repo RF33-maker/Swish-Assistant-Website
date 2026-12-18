@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { TeamLogo } from '@/components/TeamLogo';
 import { abbreviatePlayerName } from '@/lib/playerName';
 import EntityLink from '@/components/EntityLink';
@@ -58,6 +59,9 @@ export interface BoxScorePlayer {
   href?: string | null;
   /** In-page handler for a plain click (e.g. the league page opening the player inline). */
   onSelect?: (() => void) | null;
+  /** players.id, so a link (e.g. a tapped notification) can pick out this row. GamePage names it player_id, InlineGameDetail playerId. */
+  player_id?: string | null;
+  playerId?: string | null;
 }
 
 /**
@@ -91,7 +95,18 @@ interface Props {
    * Team Stats tab. Omit it and Totals is just the sum of the rows.
    */
   teamTotals?: BoxScoreTeamTotals | null;
+  /**
+   * players.id of a player to pick out: their row is tinted, marked with an
+   * accent edge and scrolled into view once. Used when a notification about
+   * that player opens the game (…?tab=boxscore&player=<id>).
+   */
+  highlightPlayerId?: string | null;
 }
+
+// Opaque, so the pinned number and name cells still cover the stats sliding under them.
+const HIGHLIGHT_BG = 'color-mix(in srgb, var(--ch-accent) 16%, var(--ch-bg))';
+// Each highlight scrolls into view once, not again on every live refresh.
+const scrolledTo = new Set<string>();
 
 function resolveName(player: BoxScorePlayer): string {
   return (
@@ -171,7 +186,19 @@ export default function BoxScoreTable({
   formatMinutes,
   teamHref,
   teamTotals,
+  highlightPlayerId,
 }: Props) {
+  const highlightRef = useRef<HTMLTableRowElement | null>(null);
+  const highlightIndex = highlightPlayerId ? players.findIndex((p) => (p.player_id ?? p.playerId) === highlightPlayerId) : -1;
+  useEffect(() => {
+    if (highlightIndex < 0 || !highlightPlayerId) return;
+    const key = `${window.location.pathname}|${highlightPlayerId}`;
+    if (scrolledTo.has(key)) return;
+    scrolledTo.add(key);
+    // Wait a frame so the tab has laid out before scrolling.
+    requestAnimationFrame(() => highlightRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+  }, [highlightIndex, highlightPlayerId]);
+
   // Some competitions arrive with no squad numbers at all. Rather than show a
   // permanently blank column — which costs real width on a phone — drop it.
   const anyNumbers = players.some((p) => squadNumber(p) !== '');
@@ -260,24 +287,31 @@ export default function BoxScoreTable({
               {players.map((player, idx) => {
                 const name = resolveName(player);
                 const number = squadNumber(player);
-                const rowBg = stripeBg(idx);
+                const picked = idx === highlightIndex;
+                const rowBg = picked ? '' : stripeBg(idx);
+                const pickedStyle = picked ? { background: HIGHLIGHT_BG } : undefined;
                 const played = clockToSeconds(formatMinutes(player.sminutes == null ? null : String(player.sminutes))) > 0;
                 const plusMinus = player.splusminuspoints;
 
                 return (
                   <tr
                     key={idx}
-                    className={`group border-t border-[color:var(--ch-border)] hover:bg-[color:var(--ch-surface-2)]`}
+                    ref={picked ? highlightRef : undefined}
+                    aria-current={picked ? 'true' : undefined}
+                    style={pickedStyle}
+                    className={`group border-t border-[color:var(--ch-border)] ${picked ? '' : 'hover:bg-[color:var(--ch-surface-2)]'}`}
                   >
                     {anyNumbers && (
                       <td
+                        style={picked ? { ...pickedStyle, boxShadow: 'inset 3px 0 0 var(--ch-accent)' } : undefined}
                         className={`${NO_COL} text-center py-2 px-1 sticky left-0 z-10 ${rowBg} text-xs font-semibold text-[color:var(--ch-muted)] tabular-nums`}
                       >
                         {number}
                       </td>
                     )}
                     <td
-                      className={`${NAME_COL} ${anyNumbers ? NAME_LEFT : 'left-0'} py-2 px-2 sticky z-10 ${rowBg} font-medium border-r border-[color:var(--ch-border)]`}
+                      style={picked ? { ...pickedStyle, ...(anyNumbers ? {} : { boxShadow: 'inset 3px 0 0 var(--ch-accent)' }) } : undefined}
+                      className={`${NAME_COL} ${anyNumbers ? NAME_LEFT : 'left-0'} py-2 px-2 sticky z-10 ${rowBg} ${picked ? 'font-semibold' : 'font-medium'} border-r border-[color:var(--ch-border)]`}
                       title={name}
                     >
                       {player.href ? (

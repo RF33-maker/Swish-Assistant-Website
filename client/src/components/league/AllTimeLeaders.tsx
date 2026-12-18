@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { gamePath } from "@shared/seo";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { getPlayerPhotoUrlCached } from "@/utils/playerPhotoCache";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * All-time leaders for a league brand: every public season at once, so a whole
@@ -266,9 +267,7 @@ export default function AllTimeLeaders({ brandId, gender }: { brandId: string; g
       </div>
 
       {loading && (
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-6">
-          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="ch-skel h-72 rounded-[10px]" />)}
-        </div>
+        <SwishLoader label="Loading all-time leaders" className="min-h-[320px]" />
       )}
 
       {!loading && failed && (

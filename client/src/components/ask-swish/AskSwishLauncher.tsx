@@ -19,7 +19,7 @@ const loadPanel = () => { AskSwishPanel.preload().catch(() => {}); };
  */
 
 // No pill where it would get in the way or make no sense.
-const HIDDEN_ON = ["/auth", "/ask", "/widget", "/embed", "/reset-password", "/r/"];
+const HIDDEN_ON = ["/plus", "/auth", "/ask", "/widget", "/embed", "/reset-password", "/r/"];
 
 export default function AskSwishLauncher() {
   const [location] = useLocation();

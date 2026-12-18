@@ -13,6 +13,8 @@ import { playerNameKey } from '@shared/playerNameKey';
 import { Avatar } from './ScoutRoster';
 import { getTeamLogoCached } from '@/utils/teamLogoCache';
 import { Ed, EditProvider, type EditApi } from './EditableText';
+import { isNativeApp } from '@/lib/nativeApp';
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
  * The scouting agent's game plan, shown at the top of the opponent scout report.
@@ -320,7 +322,7 @@ export default function AgentGamePlan({
   };
 
   if (loading) {
-    return <div className="h-32 rounded-lg bg-gray-100 dark:bg-neutral-800 animate-pulse" aria-label="Loading game plan" />;
+    return <SwishLoader label="Loading game plan" className="min-h-[160px]" />;
   }
   if (!data) return null;
 
@@ -422,9 +424,12 @@ export default function AgentGamePlan({
         <p className="text-sm font-medium text-slate-800 dark:text-white">
           The full game plan (defensive and offensive keys, players to stop, lineup triggers and late-game calls, written for your team) is part of Swish+ Pro.
         </p>
-        <Link href="/coach-access" className="text-sm font-semibold px-4 py-2 rounded-md" style={fill(color)}>
-          Unlock full scouting reports
-        </Link>
+        {/* Apple doesn't allow pointing to a purchase made outside the app, so the app shows no way to buy. */}
+        {!isNativeApp && (
+          <Link href="/coach-access" className="text-sm font-semibold px-4 py-2 rounded-md" style={fill(color)}>
+            Unlock full scouting reports
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -446,9 +451,7 @@ export default function AgentGamePlan({
             </ol>
           </>
         ) : building ? (
-          <p className="text-sm text-gray-600 dark:text-neutral-300 flex items-center gap-2">
-            <RefreshCw className="w-4 h-4 animate-spin" /> Reading {opponentName}'s recent games. This takes under a minute.
-          </p>
+          <SwishLoader note={`Reading ${opponentName}'s recent games. This takes under a minute.`} />
         ) : report?.status === 'no_data' ? (
           <p className="text-sm text-gray-600 dark:text-neutral-300">There aren't enough recorded games for {opponentName} yet.</p>
         ) : data.canPreview ? (
@@ -478,9 +481,7 @@ export default function AgentGamePlan({
       <div>
         {header}
         {building ? (
-          <p className="text-sm text-gray-600 dark:text-neutral-300 flex items-center gap-2">
-            <RefreshCw className="w-4 h-4 animate-spin" /> Analysing {opponentName}'s recent games, lineups and shot charts. This takes a minute or two.
-          </p>
+          <SwishLoader className="min-h-[200px]" note={`Analysing ${opponentName}'s recent games, lineups and shot charts. This takes a minute or two.`} />
         ) : noData ? (
           <p className="text-sm text-gray-600 dark:text-neutral-300">There aren't enough recorded games for {opponentName} to build a game plan yet.</p>
         ) : (

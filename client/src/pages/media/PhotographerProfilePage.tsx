@@ -11,6 +11,7 @@ import { avatarUrl, contactHref, craftTitle, creditLine, photoSrcSet, photoUrl, 
 import { useCreatorTeams, useCreatorUpcoming } from "@/lib/creatorSpace";
 import { FixtureLine, LinkedTeams } from "@/components/creators/CreatorBits";
 import FollowButton from "@/components/FollowButton";
+import { SwishLoader } from "@/components/ui/swish-loader";
 
 const SITE_URL = "https://swishassistant.com";
 
@@ -49,7 +50,7 @@ export default function PhotographerProfilePage({ params }: { params: { slug: st
     return (
       <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
         <SiteHeader />
-        <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--ch-muted)]" /></div>
+        <SwishLoader size="lg" label="Loading" className="min-h-[50vh]" />
       </div>
     );
   }
