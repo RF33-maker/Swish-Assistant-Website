@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { Search, Sparkles } from "lucide-react";
-import AskSwishPanel from "@/components/ask-swish/AskSwishPanel";
+import { AskSwishPanel } from "@/components/ask-swish/lazyPanel";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { HomeGreeting } from "@/components/home/HomeTodayBar";
 import { HOME_DOCKED_BAR } from "@/components/home/HomeDock";
@@ -144,25 +144,27 @@ export function HomeAsk({ mode, onChange }: { mode: HomeMode; onChange: (m: Home
     <main className="ask-page-main">
       {/* No keyboard on arrival, so the questions to try stay in view. */}
       {/* Home's own greeting on top, so the bar doesn't move when you switch. */}
-      <AskSwishPanel
-        size="page"
-        autoFocus={false}
-        barBeam
-        barElsewhere={HOME_DOCKED_BAR}
-        onPullDown={HOME_DOCKED_BAR ? () => onChange("search") : undefined}
-        barLeading={HOME_DOCKED_BAR ? (
-          // One bar on Home now: this takes you back to it, the conversation kept.
-          <button
-            type="button"
-            onClick={() => onChange("search")}
-            aria-label="Back to Home"
-            className="h-10 w-10 shrink-0 self-center rounded-full grid place-items-center bg-orange-500 text-white shadow-[0_1px_4px_rgba(234,88,12,0.4)]"
-          >
-            <Search className="h-[18px] w-[18px]" strokeWidth={2.5} aria-hidden="true" />
-          </button>
-        ) : <HomeModeSwitch mode={mode} onChange={onChange} />}
-        welcomeHeader={<div className="home-still"><HomeGreeting /></div>}
-      />
+      <Suspense fallback={null}>
+        <AskSwishPanel
+          size="page"
+          autoFocus={false}
+          barBeam
+          barElsewhere={HOME_DOCKED_BAR}
+          onPullDown={HOME_DOCKED_BAR ? () => onChange("search") : undefined}
+          barLeading={HOME_DOCKED_BAR ? (
+            // One bar on Home now: this takes you back to it, the conversation kept.
+            <button
+              type="button"
+              onClick={() => onChange("search")}
+              aria-label="Back to Home"
+              className="h-10 w-10 shrink-0 self-center rounded-full grid place-items-center bg-orange-500 text-white shadow-[0_1px_4px_rgba(234,88,12,0.4)]"
+            >
+              <Search className="h-[18px] w-[18px]" strokeWidth={2.5} aria-hidden="true" />
+            </button>
+          ) : <HomeModeSwitch mode={mode} onChange={onChange} />}
+          welcomeHeader={<div className="home-still"><HomeGreeting /></div>}
+        />
+      </Suspense>
     </main>
   );
 }

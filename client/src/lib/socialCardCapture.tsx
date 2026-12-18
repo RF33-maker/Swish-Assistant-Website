@@ -1,5 +1,4 @@
 import { createRoot } from "react-dom/client";
-import html2canvas from "html2canvas";
 import { PlayerPerformanceCardV1 } from "@/components/social/PlayerPerformanceCardV1";
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
 import { ensureFonts, isPerformanceStyle, renderPerformanceStyleBlob } from "@/lib/generatePerformanceStyles";
@@ -129,6 +128,7 @@ export async function renderSocialCardToBlob(
     const card = hiddenContainer.firstElementChild as HTMLElement | null;
     if (!card) return null;
 
+    const { default: html2canvas } = await import("html2canvas");
     const canvas = await html2canvas(card, {
       scale: 1,
       useCORS: true,

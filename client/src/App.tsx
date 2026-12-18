@@ -22,6 +22,7 @@ import { CookieBanner } from "@/components/CookieBanner";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
 import { lazyWithReload } from "@/lib/lazyWithReload";
+import { AskSwishPanel } from "@/components/ask-swish/lazyPanel";
 
 // The homepage (and the 404, which shares its header and search) ship in the
 // main bundle so "/" needs one script. Every other page is its own chunk,
@@ -122,7 +123,11 @@ function usePrefetchPublicPages() {
     const prefetch = () => {
       // One at a time, so they never crowd out the images and scores on screen.
       void (async () => {
-        for (const page of [ScoresPage, GamePage, LeaguePage, PlayerStatsPage, TeamProfile, NewsIndexPage]) {
+        // In the app the pages are files on the phone, so its tabs and the Ask panel get ready first.
+        const pages = isNativeApp
+          ? [AskSwishPanel, FeedPage, ScoresPage, ExplorePage, StatsPage, LeaguePage, PlayerStatsPage, TeamProfile]
+          : [ScoresPage, GamePage, LeaguePage, PlayerStatsPage, TeamProfile, NewsIndexPage];
+        for (const page of pages) {
           if (stopped) return;
           await page.preload().catch(() => {});
         }
