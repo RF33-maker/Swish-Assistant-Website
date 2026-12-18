@@ -384,7 +384,7 @@ export default function GamePage() {
       if (!gameData?.league_id) return null;
       const { data, error } = await db
         .from('competitions')
-        .select('slug, banner_url, logo_url, primary_color, secondary_color, accent_color')
+        .select('slug, banner_url, logo_url, brand_primary_colour')
         .eq('league_id', gameData.league_id)
         .single();
       

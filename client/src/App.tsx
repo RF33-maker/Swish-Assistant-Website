@@ -54,6 +54,7 @@ const SwishScorePage = lazyWithReload(() => import("@/pages/SwishScorePage"));
 const WidgetPage = lazyWithReload(() => import("@/pages/widgets/WidgetPage"));
 const EmbedGuide = lazyWithReload(() => import("@/pages/embed-guide"));
 const GamePage = lazyWithReload(() => import("@/pages/GamePage"));
+const AppGameRedirect = lazyWithReload(() => import("@/pages/AppGameRedirect"));
 const ScoresPage = lazyWithReload(() => import("@/pages/ScoresPage"));
 const PlaybookSharePage = lazyWithReload(() => import("@/pages/PlaybookSharePage"));
 const ResetPassword = lazyWithReload(() => import("./pages/reset-password"));
@@ -207,7 +208,8 @@ function Router() {
       <Route path="/scout" component={PlayerScoutPage} />
       <Route path="/inbox" component={InboxPage} />
       <Route path="/inbox/:id" component={InboxItemPage} />
-      <Route path="/game/:gameKey" component={GamePage} />
+      {/* The app has one game view (inside the competition page); /game/<key> only finds it. */}
+      <Route path="/game/:gameKey" component={isNativeApp ? AppGameRedirect : GamePage} />
       <Route path="/scores" component={ScoresPage} />
       <Route path="/ask" component={AskSwishPage} />
       <Route path="/stats" component={StatsPage} />
