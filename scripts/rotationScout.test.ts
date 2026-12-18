@@ -11,6 +11,7 @@ import {
   lineupsInWindow,
   rotationProfile,
   sharesAtLeast,
+  shotGeometry,
   shotZone,
   shotsByStint,
   tacticalNotes,
@@ -168,20 +169,29 @@ test("matchups: closest position first, then minutes", () => {
   assert.equal(guess[0].playerId, "b");
 });
 
-test("shot zones from the feed's shot type and paint tag", () => {
-  assert.equal(shotZone({ action_type: "2pt", sub_type: "layup", qualifiers: ["pointsinthepaint"] }), "rim");
-  assert.equal(shotZone({ action_type: "2pt", sub_type: "tipinlayup", qualifiers: [] }), "rim");
-  assert.equal(shotZone({ action_type: "2pt", sub_type: "hookshot", qualifiers: ["pointsinthepaint"] }), "paint");
-  assert.equal(shotZone({ action_type: "2pt", sub_type: "jumpshot", qualifiers: [] }), "mid");
-  assert.equal(shotZone({ action_type: "3pt", sub_type: "jumpshot", qualifiers: [] }), "three");
-  assert.equal(shotZone({ action_type: "freethrow", sub_type: "1of2", qualifiers: [] }), null);
+test("shot zones from court position", () => {
+  const z = (type: string, x: number | null, y: number | null, sub = "jumpshot") => shotZone({ action_type: type, sub_type: sub, x, y });
+  assert.equal(z("2pt", 6, 50), "rim"); // under the basket
+  assert.equal(z("2pt", 15, 50), "paint"); // 4.2 m out, in the lane
+  assert.equal(z("2pt", 20, 20), "mid"); // outside the lane
+  assert.equal(z("3pt", 5, 3), "corner3");
+  assert.equal(z("3pt", 95, 97), "corner3"); // the other end, other side
+  assert.equal(z("3pt", 30, 50), "above3");
+  assert.equal(z("3pt", 5, 50), "above3"); // a mis-placed three by the basket is not a corner three
+  assert.equal(z("2pt", null, null, "dunk"), "rim"); // no position: only shots that can't be wrong get a zone
+  assert.equal(z("2pt", null, null, "jumpshot"), null);
+  assert.equal(z("3pt", null, null), null);
+  assert.equal(z("freethrow", 6, 50), null);
+  const g = shotGeometry(5.625, 50);
+  assert.ok(g.dist < 0.01);
 });
 
 test("shots land in the defending unit's stint, and the profile adds up", () => {
   const s1 = stint("G1", STARTERS, 0, 300, { possessions_against: 10, points_against: 14, opp_fg2_made: 4, opp_fg2_attempted: 8, opp_fg3_made: 2, opp_fg3_attempted: 4, opp_oreb: 3, dreb: 3, opp_turnovers: 2 });
   const s2 = stint("G1", BENCH, 300, 600, { possessions_against: 10, points_against: 8 });
   const shot = (action: number, clock: string, sub: string, type: "2pt" | "3pt", ok: boolean, team = "OPP"): ShotRow => ({
-    game_key: "G1", team_id: team, action_number: action, period: 1, clock, action_type: type, sub_type: sub, qualifiers: sub === "layup" ? ["pointsinthepaint"] : [], success: ok,
+    game_key: "G1", team_id: team, action_number: action, period: 1, clock, action_type: type, sub_type: sub, success: ok,
+    x: sub === "layup" ? 6 : 30, y: 50,
   });
   const shots = [
     shot(s1.start_action! + 1, "09:00", "layup", "2pt", true),
@@ -201,7 +211,8 @@ test("shots land in the defending unit's stint, and the profile adds up", () => 
   assert.equal(p.tovPct, 20);
   assert.equal(p.zones.rim.fga, 2);
   assert.equal(p.zones.rim.pct, 50);
-  assert.equal(p.zones.three.share, Math.round((1 / 3) * 1000) / 1000);
+  assert.equal(p.zones.above3.share, Math.round((1 / 3) * 1000) / 1000);
+  assert.equal(p.zones.corner3.fga, 0);
   assert.equal(p.sample, "very small");
 });
 
@@ -212,7 +223,8 @@ test("notes pick out real differences with enough behind them", () => {
       rim: { fga: 30, fgm: 15, share: 0.3, pct: 50 },
       paint: { fga: 10, fgm: 4, share: 0.1, pct: 40 },
       mid: { fga: 10, fgm: 4, share: 0.1, pct: 40 },
-      three: { fga: 30, fgm: 10, share: 0.3, pct: 33.3 },
+      corner3: { fga: 10, fgm: 4, share: 0.1, pct: 40 },
+      above3: { fga: 20, fgm: 6, share: 0.2, pct: 30 },
     },
     sample: "ok" as const,
     ...o,
@@ -243,7 +255,7 @@ test("a note needs the league to agree", () => {
   const z = (pct: number) => ({ fga: 30, fgm: Math.round((30 * pct) / 100), share: 0.25, pct });
   const prof = (mid: number) => ({
     stints: 10, games: 5, secs: 3000, possessions: 100, pointsAllowed: 100, drtg: 100, oppFga: 120, oppEfg: 50, oppFtRate: 25, oppOrebPct: 25, tovPct: 15,
-    zones: { rim: z(55), paint: z(40), mid: z(mid), three: z(33) }, sample: "ok" as const,
+    zones: { rim: z(55), paint: z(40), mid: z(mid), corner3: z(36), above3: z(33) }, sample: "ok" as const,
   });
   const team = prof(17.7), unit = prof(25), league = prof(29);
   // worse than the team but better than the league: no "attack" note

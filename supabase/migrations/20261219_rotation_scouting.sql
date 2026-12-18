@@ -20,21 +20,34 @@
 -- each other on Worcester Wolves (NBL D1 2026-27): see docs/rotation-scouting/README.md.
 
 -- ---------------------------------------------------------------------------
--- Shot zone from the feed's shot type and its "points in the paint" tag. The feed carries no court
--- coordinates for almost every game, so threes can't be split into corner / above the break.
-create or replace function public.rotation_shot_zone(p_action_type text, p_sub_type text, p_qualifiers text[])
+-- Shot zone from court position (shot_chart.x/y: percent of a 28 m x 15 m FIBA court). The stats
+-- worker stores every LiveStats shot there with its position; Scorers Table games too.
+-- rim = restricted area (1.25 m), paint = rest of the lane, corner3 = a three within 3 m of the
+-- baseline and out by the sideline. Shot type decides which side of the arc, as the scorer called
+-- it. With no position, only a dunk, layup or tip-in gets a zone ('rim'). Same rules as shotZone()
+-- in server/rotationScout.ts.
+create or replace function public.rotation_shot_zone(p_shot_type text, p_sub_type text, p_x double precision, p_y double precision)
 returns text
 language sql
 immutable
 as $$
+  with g as (
+    select least(p_x, 100 - p_x) / 100 * 28 as from_baseline,
+           abs(p_y - 50) / 100 * 15 as from_middle
+  )
   select case
-    when p_action_type = '3pt' then 'three'
-    when p_action_type <> '2pt' then null
-    when lower(coalesce(p_sub_type, '')) in ('layup', 'drivinglayup', 'reverselayup', 'dunk', 'alleyoop', 'alleyoopdunk',
-                                             'tipindunk', 'tipinlayup', 'eurostep') then 'rim'
-    when 'pointsinthepaint' = any(coalesce(p_qualifiers, '{}')) then 'paint'
+    when p_shot_type not in ('2pt', '3pt') then null
+    when p_x is null or p_y is null then
+      case when p_shot_type = '2pt'
+            and lower(coalesce(p_sub_type, '')) in ('layup', 'drivinglayup', 'reverselayup', 'dunk', 'alleyoop', 'alleyoopdunk',
+                                                    'tipindunk', 'tipinlayup', 'eurostep') then 'rim' end
+    when p_shot_type = '3pt' then
+      case when g.from_baseline <= 3.0 and g.from_middle >= 5.5 then 'corner3' else 'above3' end
+    when sqrt(power(g.from_baseline - 1.575, 2) + power(g.from_middle, 2)) <= 1.25 then 'rim'
+    when g.from_baseline <= 5.8 and g.from_middle <= 2.45 then 'paint'
     else 'mid'
   end
+  from g
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -205,12 +218,13 @@ $$;
 -- ---------------------------------------------------------------------------
 -- What a unit gives up over a team's last p_n games: every stint whose five shares at least
 -- p_min_shared players with p_player_ids (5 = this exact five, 4 = it and near-identical units).
--- Shots are matched to stints by live_events.action_number inside the stint's action range (the
+-- Shots (shot_chart) are matched to stints by action_number inside the stint's action range (the
 -- TypeScript version also falls back to the clock for late scorer corrections).
 create or replace function public.lineup_defense_profile(p_team_id uuid, p_league_ids uuid[], p_player_ids text[], p_n int default 15, p_min_shared int default 5)
 returns table (stints int, games int, secs int, possessions int, points_allowed int, drtg numeric, opp_fga int,
                opp_efg numeric, opp_ft_rate numeric, opp_oreb_pct numeric, tov_pct numeric,
-               rim_fga int, rim_fgm int, paint_fga int, paint_fgm int, mid_fga int, mid_fgm int, three_fga int, three_fgm int)
+               rim_fga int, rim_fgm int, paint_fga int, paint_fgm int, mid_fga int, mid_fgm int,
+               corner3_fga int, corner3_fgm int, above3_fga int, above3_fgm int)
 language sql
 stable
 as $$
@@ -235,14 +249,13 @@ as $$
     from st
   ),
   shots as (
-    select distinct on (e.id) public.rotation_shot_zone(e.action_type, e.sub_type, e.qualifiers) as zone, e.success
+    select distinct on (c.id) public.rotation_shot_zone(c.shot_type, c.sub_type, c.x, c.y) as zone, c.success
     from st
-    join public.live_events e
-      on e.game_key = st.game_key
-     and e.action_number between st.start_action and st.end_action
-     and e.action_type in ('2pt', '3pt')
-     and e.team_id is distinct from p_team_id
-    order by e.id
+    join public.shot_chart c
+      on c.game_key = st.game_key
+     and c.action_number between st.start_action and st.end_action
+     and c.team_id is distinct from p_team_id
+    order by c.id
   )
   select b.stints, b.games, b.secs, b.poss, b.pts,
          case when b.poss > 0 then round(100.0 * b.pts / b.poss, 1) end,
@@ -254,7 +267,8 @@ as $$
          count(*) filter (where z.zone = 'rim')::int, count(*) filter (where z.zone = 'rim' and z.success)::int,
          count(*) filter (where z.zone = 'paint')::int, count(*) filter (where z.zone = 'paint' and z.success)::int,
          count(*) filter (where z.zone = 'mid')::int, count(*) filter (where z.zone = 'mid' and z.success)::int,
-         count(*) filter (where z.zone = 'three')::int, count(*) filter (where z.zone = 'three' and z.success)::int
+         count(*) filter (where z.zone = 'corner3')::int, count(*) filter (where z.zone = 'corner3' and z.success)::int,
+         count(*) filter (where z.zone = 'above3')::int, count(*) filter (where z.zone = 'above3' and z.success)::int
   from box b
   left join shots z on true
   group by b.stints, b.games, b.secs, b.poss, b.pts, b.f2m, b.f2a, b.f3m, b.f3a, b.fta, b.oreb, b.dreb, b.tov

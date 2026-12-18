@@ -69,17 +69,24 @@ export interface LineupStintRow {
   opp_turnovers: number | null;
 }
 
-/** A shot from live_events, the fields used here. */
+/**
+ * A shot from shot_chart, the fields used here. The stats worker writes every LiveStats shot there
+ * with its court position (the feed keeps positions in its per-team shot list, not on the
+ * play-by-play rows); Scorers Table games land there too.
+ */
 export interface ShotRow {
   game_key: string;
   team_id: string | null;
   action_number: number;
   period: number;
   clock: string | null;
-  action_type: string; // "2pt" | "3pt"
+  action_type: string; // shot_chart.shot_type: "2pt" | "3pt"
   sub_type: string | null;
-  qualifiers: string[] | null;
   success: boolean | null;
+  /** Percent of the court's length (28 m), 0-100. */
+  x: number | null;
+  /** Percent of the court's width (15 m), 0-100. */
+  y: number | null;
 }
 
 const n0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
@@ -504,28 +511,56 @@ export function likelyMatchups(myScale: number | null, unit: MatchupInput[], max
 // ---------------------------------------------------------------------------
 // How a unit defends
 
-export type Zone = "rim" | "paint" | "mid" | "three";
-export const ZONES: Zone[] = ["rim", "paint", "mid", "three"];
+export type Zone = "rim" | "paint" | "mid" | "corner3" | "above3";
+export const ZONES: Zone[] = ["rim", "paint", "mid", "corner3", "above3"];
 export const ZONE_LABEL: Record<Zone, string> = {
   rim: "at the rim",
-  paint: "in the paint (floaters, hooks, short jumpers)",
+  paint: "in the paint away from the rim",
   mid: "from mid-range",
-  three: "from three",
+  corner3: "from the corner three",
+  above3: "from above-the-break three",
 };
 
-const RIM = new Set(["layup", "drivinglayup", "reverselayup", "dunk", "alleyoop", "alleyoopdunk", "tipindunk", "tipinlayup", "eurostep"]);
+// FIBA court, in metres. Checked on NBL D1 2026-27: with these, no two-pointer is more than 6.9 m
+// from the nearer basket and 5 of 7,508 threes are inside 6.6 m.
+const COURT_LENGTH = 28;
+const COURT_WIDTH = 15;
+const RIM_FROM_BASELINE = 1.575;
+/** The restricted-area arc. */
+const RIM_RADIUS = 1.25;
+const LANE_DEPTH = 5.8;
+const LANE_HALF_WIDTH = 2.45;
+/** The three-point line runs straight this far from the baseline, 0.9 m in from the sideline. */
+const CORNER_DEPTH = 3.0;
+/** A corner three is also out by the sideline: this far or more from the court's long axis. */
+const CORNER_MIN_FROM_MIDDLE = 5.5;
+
+/** A shot's distance from the nearer basket, how far it is from the nearer baseline and from the long axis, in metres. */
+export function shotGeometry(x: number, y: number): { dist: number; fromBaseline: number; fromMiddle: number } {
+  const fromBaseline = (Math.min(x, 100 - x) / 100) * COURT_LENGTH;
+  const fromMiddle = (Math.abs(y - 50) / 100) * COURT_WIDTH;
+  return { dist: Math.hypot(fromBaseline - RIM_FROM_BASELINE, fromMiddle), fromBaseline, fromMiddle };
+}
 
 /**
- * A shot's zone from the feed's shot type and the "points in the paint" tag.
- * The feed has no court coordinates for most games, so corner and
- * above-the-break threes can't be told apart: all threes are "three".
+ * A shot's zone from its court position: rim (restricted area), the rest of the paint, mid-range,
+ * corner three, above-the-break three. The shot type (2pt/3pt) decides which side of the arc it
+ * is, as the scorer called it. A shot with no position gets a zone only when it can't be wrong:
+ * a dunk, layup or tip-in is "rim"; anything else is left out of the zone split.
  */
-export function shotZone(s: Pick<ShotRow, "action_type" | "sub_type" | "qualifiers">): Zone | null {
-  if (s.action_type === "3pt") return "three";
-  if (s.action_type !== "2pt") return null;
-  if (RIM.has(String(s.sub_type || "").toLowerCase())) return "rim";
-  return (s.qualifiers || []).includes("pointsinthepaint") ? "paint" : "mid";
+export function shotZone(s: Pick<ShotRow, "action_type" | "sub_type" | "x" | "y">): Zone | null {
+  if (s.action_type !== "2pt" && s.action_type !== "3pt") return null;
+  if (s.x == null || s.y == null) {
+    return s.action_type === "2pt" && RIM.has(String(s.sub_type || "").toLowerCase()) ? "rim" : null;
+  }
+  const g = shotGeometry(s.x, s.y);
+  if (s.action_type === "3pt") return g.fromBaseline <= CORNER_DEPTH && g.fromMiddle >= CORNER_MIN_FROM_MIDDLE ? "corner3" : "above3";
+  if (g.dist <= RIM_RADIUS) return "rim";
+  if (g.fromBaseline <= LANE_DEPTH && g.fromMiddle <= LANE_HALF_WIDTH) return "paint";
+  return "mid";
 }
+
+const RIM = new Set(["layup", "drivinglayup", "reverselayup", "dunk", "alleyoop", "alleyoopdunk", "tipindunk", "tipinlayup", "eurostep"]);
 
 export interface ZoneLine {
   fga: number;
@@ -714,8 +749,8 @@ export function tacticalNotes(unit: DefenseProfile, team: DefenseProfile, league
       push(
         ds > 0 ? "attack" : "respect",
         ds > 0
-          ? `Lets opponents get ${ZONE_LABEL[z]} more: ${Math.round(u.share * 100)}% of shots (team ${Math.round(t.share * 100)}%).`
-          : `Keeps opponents away ${z === "three" ? "from the three-point line" : ZONE_LABEL[z]}: ${Math.round(u.share * 100)}% of shots (team ${Math.round(t.share * 100)}%).`,
+          ? `More shots against them come ${ZONE_LABEL[z]}: ${Math.round(u.share * 100)}% (team ${Math.round(t.share * 100)}%).`
+          : `Fewer shots against them come ${ZONE_LABEL[z]}: ${Math.round(u.share * 100)}% (team ${Math.round(t.share * 100)}%).`,
         round(u.share * 100), round(t.share * 100), l?.share != null ? round(l.share * 100) : null, Math.abs(ds) / 6 * Math.min(1, u.fga / 25), true,
       );
     }

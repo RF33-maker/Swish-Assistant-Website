@@ -10,10 +10,11 @@ The tables the brief asks for mostly exist already. The stats worker (SAB `app/u
 | Brief | What we have | Notes |
 |---|---|---|
 | stints (one row per player stint) | `player_on_court_stints` (one row per player per *lineup* stint) | A player's spell is split every time a team-mate subs. The new view `player_stints_v1` merges these into one row per continuous spell (`time_on`, `time_off`, `quarter`). |
-| lineup stints | `lineup_stints` | One row per five-player unit on court: `lineup_player_ids` (text[] of uuids), `lineup_key`, `start/end_game_secs`, `start/end_action` (the live_events range), and that stint's box score for both sides (points, possessions, FG2/FG3/FT, OREB/DREB, TOV, `opp_*`). |
+| lineup stints | `lineup_stints` | One row per five-player unit on court: `lineup_player_ids` (text[] of uuids), `lineup_key`, `start/end_game_secs`, `start/end_action` (the play-by-play action-number range, which `shot_chart` shares), and that stint's box score for both sides (points, possessions, FG2/FG3/FT, OREB/DREB, TOV, `opp_*`). |
 | link to possessions/events | `start_action` / `end_action` on each stint | Shots are matched by action number, falling back to the clock for late scorer corrections. |
 | rotation profile | not stored; computed | `rotation_profile()` in SQL, `rotationProfile()` in TypeScript. |
-| lineup defensive profile | not stored; computed | From the stint box scores plus zone-tagged shots. |
+| shot locations | `shot_chart` | Every shot with x/y (percent of a 28 x 15 m court), made/missed, `action_number`, clock. The stats worker fills it from the LiveStats feed's per-team shot list (the feed keeps positions there, not on play-by-play rows), so it covers every game with play-by-play: NBL D1 2026-27 136/136 games, 19,502 shots. `live_events.x_coord` is only filled for Scorers Table games. |
+| lineup defensive profile | not stored; computed | From the stint box scores plus zoned shots from `shot_chart`. |
 
 ### How precise the sub timing is
 
@@ -27,7 +28,7 @@ So: second-level precision, good enough for 1-minute slots with room to spare.
 
 ### Gaps found
 
-1. **No shot locations.** 165 of 19,425 NBL D1 2026-27 shots have x/y coordinates; every other 2026-27 competition has none. Corner threes and above-the-break threes **can't be told apart**. Zones come from the shot type and the feed's "points in the paint" tag instead: rim (layups, dunks, tip-ins, alley-oops), other paint (floaters, hooks, short jumpers tagged paint), mid-range (other twos), three. The paint tag is on misses too, so the zone FG% is sound.
+1. **Shot locations: none missing (corrected 2026-12-18).** The overnight draft said only 165 shots had x/y. That counted `live_events`, which only holds positions for Scorers Table games. LiveStats games keep them in `shot_chart`, which has every shot. Zones come from position: rim (restricted area, 1.25 m), other paint, mid-range, **corner three** (within 3 m of the baseline, out by the sideline) and **above-the-break three**. The shot type decides which side of the arc, as the scorer called it. NBL D1 2026-27: rim 5,989 (57.2%), paint 4,201 (39.5%), mid 1,804 (29.3%), corner three 1,146 (30.8%), above the break 6,362 (29.4%). A shot with no position only gets a zone if it's a layup, dunk or tip-in.
 2. **Exact five-player units hardly ever repeat.** In Worcester's games the most common exact five in any one-minute window was out there in at most 3 of 12 games, usually 1. Bench minutes get shared around too much at this level. So the main prediction is the "likely five" (see Decisions), not the most common exact five.
 3. **Duplicate player ids.** Chukwudumekwu "Dume" Okibe (Worcester) has two ids: `db1f035a…` (5 games, to 31 Oct) and `072bba07…` (3 games, since). He shows as two rows and his units are split. Not merged: it's a live data fix for the usual merge procedure.
 4. **Name spellings vary by game** ("Theo"/"Theodore" Bailey, "Finley"/"Finlay" Rennie, "Sterhiopoulos"/"Stergiopoulos"). The ids are the same, so this is display only; the scout uses each id's most common spelling.
@@ -39,7 +40,7 @@ So: second-level precision, good enough for 1-minute slots with room to spare.
 `supabase/migrations/20261219_rotation_scouting.sql`, **not applied**. Additive only: one view and six read-only functions, no new tables, nothing dropped or altered.
 
 - `player_stints_v1` (view, security invoker): one row per player per continuous spell.
-- `rotation_shot_zone(action_type, sub_type, qualifiers)`: rim / paint / mid / three.
+- `rotation_shot_zone(shot_type, sub_type, x, y)`: rim / paint / mid / corner3 / above3 from court position.
 - `rotation_team_games(team, leagues[], n)`: last N complete games, newest first.
 - `rotation_profile(team, leagues[], n)`: per player and slot (0-39), `on_share` over all games and `on_share_when_playing`.
 - `rotation_window_presence(team, leagues[], from_sec, to_sec, n)`: each player's share of a window.
@@ -48,7 +49,7 @@ So: second-level precision, good enough for 1-minute slots with room to spare.
 
 I didn't add a cached `rotation_profiles` table: the whole scout builds in 2-6 seconds from the existing tables, so a cache would only add something to keep fresh. Easy to add if it's needed later.
 
-**How it was checked without applying it:** the functions were created as session-only temporary objects (`pg_temp`), run, and compared with the TypeScript output. Rotation slots, window presence, unit game counts and the defensive box numbers matched exactly. Shot zones differ by 3 shots in 236: the SQL matches by action number only, and the TypeScript also places late scorer corrections by clock.
+**How it was checked without applying it:** the functions were created as session-only temporary objects (`pg_temp`), run, and compared with the TypeScript output. Rotation slots, window presence, unit game counts and the defensive box numbers matched exactly. Shot zones differ by 3 shots in 236: the SQL matches by action number only, and the TypeScript also places late scorer corrections by clock. After the switch to `shot_chart`, the SQL and TypeScript zone rules give identical counts on all 19,502 NBL D1 shots.
 
 ## 3. Queries and functions
 
@@ -74,9 +75,9 @@ Rhys's usual minutes: Q1 4:00 to 3:00, Q1 2:00 to the end, Q2 10:00 to 6:00 and 
 Examples:
 
 - **Q1, 4:00 to 3:00, first check-in.** Expect Robinson, Antonio, Godwin, Rennie, Shaba: four or more of them together in 5 of 12 games (all five never). This group (and units sharing four) gives up 99.2 per 100 (Worcester 92, league 91.5) and forces 19.2 turnovers per 100 (Worcester 24.6): "be patient".
-- **Q1, 2:00 to the end.** Not settled: the likely five (Robinson, Godwin, Ferreira, Shaba, Agbaso) were together, or four of them, in only 4 of 12 games; Marcus Robinson is the constant (86% of the window). When that group is out there it leaks: 125.9 per 100, 66.7% at the rim, 53.7% of their misses rebounded by the opponent. "Crash."
-- **Q3, 7:00 to 3:00.** The most settled window: Robinson, Antonio, Rennie, Shaba, Bailey, four or more of them together in 8 of 12 games (all five in 3). Their best regular group: 89.5 per 100, and opponents shoot 18.8% on floaters and hooks.
-- **Q3, 3:00 to the end and Q4, 10:00 to 7:00.** Robinson, Godwin, Baldwin, Agbaso, Shaba: 102.4 per 100, 38.7% from three, 51% offensive rebounds conceded.
+- **Q1, 2:00 to the end.** Not settled: the likely five (Robinson, Godwin, Ferreira, Shaba, Agbaso) were together, or four of them, in only 4 of 12 games; Marcus Robinson is the constant (86% of the window). When that group is out there it leaks: 125.9 per 100, 75% at the rim (21/28), 45.8% on above-the-break threes, 53.7% of their misses rebounded by the opponent. "Crash."
+- **Q3, 7:00 to 3:00.** The most settled window: Robinson, Antonio, Rennie, Shaba, Bailey, four or more of them together in 8 of 12 games (all five in 3). Their best regular group: 89.5 per 100, and opponents shoot 23.5% from the corners (4/17; league 30.9%): don't settle for corner threes against them.
+- **Q3, 3:00 to the end and Q4, 10:00 to 7:00.** Robinson, Godwin, Baldwin, Agbaso, Shaba: 102.4 per 100, 51% offensive rebounds conceded.
 - Worcester as a team: 92 points per 100 (league 91.5), forces turnovers (24.6 per 100 vs 21.8), concedes offensive boards (42.6% vs 37.1%).
 
 ## 5. UI first pass
@@ -104,7 +105,7 @@ Examples:
 
 ## 7. Open questions
 
-1. **Corner vs above-the-break threes**: we can't split them without shot locations. Is there another source (Genius Sports shot charts, the captured-games app) worth chasing?
+1. **Zone lines**: the corner-three cut (3 m from the baseline) and the rim radius (1.25 m) follow the FIBA court. Happy with these, or would you rather draw zones the way the site's shot chart does?
 2. **Okibe's duplicate id**: merge it the usual way? Are there more in other teams (the same check can run per team)?
 3. **Where it lives**: inside the player scouting report (`/scout`) and the inbox the day before a game, or as its own page? For coaches: in the Coaches Hub Scouting tab, with a team-level view (opponent's full rotation and which units to target before a final)? The data and API already support a team-level view: the opponent rows are the full rotation.
 4. **Which competitions count**: league only, or league + cup? (Cup games may use different team ids for the same club.)

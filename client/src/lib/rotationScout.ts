@@ -7,9 +7,9 @@ import { authHeaders } from "@/lib/billingApi";
  * server/rotationScout.ts.
  */
 
-export type Zone = "rim" | "paint" | "mid" | "three";
-export const ZONES: Zone[] = ["rim", "paint", "mid", "three"];
-export const ZONE_SHORT: Record<Zone, string> = { rim: "Rim", paint: "Paint", mid: "Mid-range", three: "Three" };
+export type Zone = "rim" | "paint" | "mid" | "corner3" | "above3";
+export const ZONES: Zone[] = ["rim", "paint", "mid", "corner3", "above3"];
+export const ZONE_SHORT: Record<Zone, string> = { rim: "Rim", paint: "Paint (not rim)", mid: "Mid-range", corner3: "Corner three", above3: "Above-the-break three" };
 
 export interface RotationProfile {
   playerId: string;

@@ -5,7 +5,7 @@
  *   GET /api/rotation-scout?player=<player id>&opponent=<team id>&league=<competition id>[,<id>...]&n=15
  *
  * Reads only: lineup_stints (built by the stats worker from substitution
- * events), live_events (shots), player_stats and players (positions). Nothing
+ * events), shot_chart (every shot with its court position), player_stats and players (positions). Nothing
  * is written.
  */
 import type { Express, Request, Response } from "express";
@@ -45,7 +45,20 @@ export const STINT_COLS = [
   "opp_ft_attempted", "opp_oreb", "opp_turnovers",
 ].join(",");
 
-const SHOT_COLS = "id,game_key,team_id,action_number,period,clock,action_type,sub_type,qualifiers,success";
+const SHOT_COLS = "id,game_key,team_id,action_number,period,clock,shot_type,sub_type,success,x,y";
+
+const toShot = (r: any): ShotRow => ({
+  game_key: r.game_key,
+  team_id: r.team_id,
+  action_number: r.action_number,
+  period: r.period,
+  clock: r.clock,
+  action_type: r.shot_type,
+  sub_type: r.sub_type,
+  success: r.success,
+  x: r.x,
+  y: r.y,
+});
 
 async function pageAll<T>(build: (last: string | number | null) => any): Promise<T[]> {
   const out: T[] = [];
@@ -69,19 +82,29 @@ export async function loadLeagueStints(leagueIds: string[]): Promise<LineupStint
   });
 }
 
+/** The shots of the given games, from shot_chart. */
 export async function loadShots(gameKeys: string[]): Promise<ShotRow[]> {
   const out: ShotRow[] = [];
   for (let i = 0; i < gameKeys.length; i += 6) {
     const keys = gameKeys.slice(i, i + 6);
-    out.push(
-      ...(await pageAll<ShotRow>((last) => {
-        let q = supabaseAdmin.from("live_events").select(SHOT_COLS).in("game_key", keys).in("action_type", ["2pt", "3pt"]).order("id").limit(1000);
-        if (last != null) q = q.gt("id", last);
-        return q;
-      })),
-    );
+    const rows = await pageAll<any>((last) => {
+      let q = supabaseAdmin.from("shot_chart").select(SHOT_COLS).in("game_key", keys).order("id").limit(1000);
+      if (last != null) q = q.gt("id", last);
+      return q;
+    });
+    out.push(...rows.map(toShot));
   }
   return out;
+}
+
+/** Every shot in the competitions, for the league baseline. */
+async function loadLeagueShots(leagueIds: string[]): Promise<ShotRow[]> {
+  const rows = await pageAll<any>((last) => {
+    let q = supabaseAdmin.from("shot_chart").select(SHOT_COLS).in("league_id", leagueIds).order("id").limit(1000);
+    if (last != null) q = q.gt("id", last);
+    return q;
+  });
+  return rows.map(toShot);
 }
 
 async function loadPlayedAt(gameKeys: string[]): Promise<Map<string, string | null>> {
@@ -241,7 +264,7 @@ export async function buildRotationScout(input: ScoutInput): Promise<RotationSco
   const leagueDefense = await cached(`leaguedef:${leagueKey}`, 10 * 60_000, async () => {
     const all = stints;
     const prof = defenseProfile(all, new Map());
-    const leagueShots = await loadShots(Array.from(new Set(all.map((s) => s.game_key))));
+    const leagueShots = await loadLeagueShots(input.leagueIds);
     for (const s of leagueShots) {
       const z = shotZone(s);
       if (!z) continue;
@@ -329,7 +352,8 @@ export async function buildRotationScout(input: ScoutInput): Promise<RotationSco
   if (!myPos) caveats.push("Your position isn't known, so the matchup is a guess from who plays the most in that window.");
   const unknown = opponents.filter((p) => p.overlap > 0 && !positionOf(p.playerId)).map((p) => p.name);
   if (unknown.length) caveats.push(`No position for ${unknown.join(", ")}: they can't be matched by position.`);
-  caveats.push("Threes can't be split into corner and above-the-break: the feed has no shot locations for these games.");
+  const unplaced = shots.filter((x) => x.x == null || x.y == null).length;
+  if (unplaced) caveats.push(`${unplaced} of ${shots.length} shots in their games have no court position: only layups, dunks and tip-ins among them get a zone.`);
   caveats.push("Overtime is left out.");
 
   return {

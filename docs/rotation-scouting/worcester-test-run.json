@@ -2226,16 +2226,16 @@
           "tovPct": 22.9,
           "zones": {
             "rim": {
-              "fga": 21,
-              "fgm": 14,
-              "share": 0.477,
-              "pct": 66.7
+              "fga": 16,
+              "fgm": 11,
+              "share": 0.364,
+              "pct": 68.8
             },
             "paint": {
-              "fga": 2,
-              "fgm": 0,
-              "share": 0.045,
-              "pct": 0
+              "fga": 7,
+              "fgm": 4,
+              "share": 0.159,
+              "pct": 57.1
             },
             "mid": {
               "fga": 2,
@@ -2243,11 +2243,17 @@
               "share": 0.045,
               "pct": 50
             },
-            "three": {
-              "fga": 19,
+            "corner3": {
+              "fga": 2,
+              "fgm": 0,
+              "share": 0.045,
+              "pct": 0
+            },
+            "above3": {
+              "fga": 17,
               "fgm": 2,
-              "share": 0.432,
-              "pct": 10.5
+              "share": 0.386,
+              "pct": 11.8
             }
           },
           "sample": "small"
@@ -2266,16 +2272,16 @@
           "tovPct": 19.2,
           "zones": {
             "rim": {
-              "fga": 110,
-              "fgm": 58,
-              "share": 0.466,
-              "pct": 52.7
+              "fga": 75,
+              "fgm": 47,
+              "share": 0.318,
+              "pct": 62.7
             },
             "paint": {
-              "fga": 16,
-              "fgm": 5,
-              "share": 0.068,
-              "pct": 31.3
+              "fga": 51,
+              "fgm": 17,
+              "share": 0.216,
+              "pct": 33.3
             },
             "mid": {
               "fga": 20,
@@ -2283,11 +2289,17 @@
               "share": 0.085,
               "pct": 25
             },
-            "three": {
-              "fga": 90,
-              "fgm": 29,
-              "share": 0.381,
-              "pct": 32.2
+            "corner3": {
+              "fga": 18,
+              "fgm": 7,
+              "share": 0.076,
+              "pct": 38.9
+            },
+            "above3": {
+              "fga": 72,
+              "fgm": 22,
+              "share": 0.305,
+              "pct": 30.6
             }
           },
           "sample": "ok"
@@ -2301,6 +2313,14 @@
             "team": 24.6,
             "league": 21.8,
             "weight": 1.3500000000000005
+          },
+          {
+            "kind": "attack",
+            "text": "Gives up 38.9% from the corner three (7/18; team 31.8%, league 30.9%).",
+            "unit": 38.9,
+            "team": 31.8,
+            "league": 30.9,
+            "weight": 0.7302857142857141
           }
         ],
         "sampleNote": "134 min, 265 possessions over 12 games."
@@ -2367,7 +2387,13 @@
                 "share": 0,
                 "pct": null
               },
-              "three": {
+              "corner3": {
+                "fga": 0,
+                "fgm": 0,
+                "share": 0,
+                "pct": null
+              },
+              "above3": {
                 "fga": 2,
                 "fgm": 1,
                 "share": 0.667,
@@ -2390,16 +2416,16 @@
             "tovPct": 35.7,
             "zones": {
               "rim": {
-                "fga": 37,
-                "fgm": 19,
-                "share": 0.597,
-                "pct": 51.4
+                "fga": 28,
+                "fgm": 17,
+                "share": 0.452,
+                "pct": 60.7
               },
               "paint": {
-                "fga": 4,
-                "fgm": 1,
-                "share": 0.065,
-                "pct": 25
+                "fga": 13,
+                "fgm": 3,
+                "share": 0.21,
+                "pct": 23.1
               },
               "mid": {
                 "fga": 3,
@@ -2407,11 +2433,17 @@
                 "share": 0.048,
                 "pct": 0
               },
-              "three": {
-                "fga": 18,
+              "corner3": {
+                "fga": 1,
+                "fgm": 0,
+                "share": 0.016,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 17,
                 "fgm": 8,
-                "share": 0.29,
-                "pct": 44.4
+                "share": 0.274,
+                "pct": 47.1
               }
             },
             "sample": "ok"
@@ -2428,19 +2460,19 @@
             },
             {
               "kind": "attack",
-              "text": "Lets opponents get at the rim more: 60% of shots (team 46%).",
-              "unit": 59.7,
-              "team": 45.6,
-              "league": 39.2,
-              "weight": 2.349999999999999
+              "text": "Gives up 47.1% from above-the-break three (8/17; team 27.8%, league 29.4%).",
+              "unit": 47.1,
+              "team": 27.8,
+              "league": 29.4,
+              "weight": 1.874857142857143
             },
             {
               "kind": "attack",
-              "text": "Gives up 44.4% from three (8/18; team 28.6%, league 29.6%).",
-              "unit": 44.4,
-              "team": 28.6,
-              "league": 29.6,
-              "weight": 1.6251428571428568
+              "text": "More shots against them come at the rim: 45% (team 36%).",
+              "unit": 45.2,
+              "team": 36.2,
+              "league": 30.7,
+              "weight": 1.5000000000000002
             },
             {
               "kind": "respect",
@@ -2497,16 +2529,16 @@
             "tovPct": 0,
             "zones": {
               "rim": {
-                "fga": 2,
-                "fgm": 1,
-                "share": 0.667,
-                "pct": 50
+                "fga": 1,
+                "fgm": 0,
+                "share": 0.333,
+                "pct": 0
               },
               "paint": {
-                "fga": 0,
-                "fgm": 0,
-                "share": 0,
-                "pct": null
+                "fga": 1,
+                "fgm": 1,
+                "share": 0.333,
+                "pct": 100
               },
               "mid": {
                 "fga": 0,
@@ -2514,7 +2546,13 @@
                 "share": 0,
                 "pct": null
               },
-              "three": {
+              "corner3": {
+                "fga": 0,
+                "fgm": 0,
+                "share": 0,
+                "pct": null
+              },
+              "above3": {
                 "fga": 1,
                 "fgm": 0,
                 "share": 0.333,
@@ -2537,16 +2575,16 @@
             "tovPct": 30,
             "zones": {
               "rim": {
-                "fga": 24,
-                "fgm": 13,
-                "share": 0.444,
-                "pct": 54.2
+                "fga": 19,
+                "fgm": 11,
+                "share": 0.352,
+                "pct": 57.9
               },
               "paint": {
-                "fga": 3,
-                "fgm": 2,
-                "share": 0.056,
-                "pct": 66.7
+                "fga": 8,
+                "fgm": 4,
+                "share": 0.148,
+                "pct": 50
               },
               "mid": {
                 "fga": 3,
@@ -2554,17 +2592,31 @@
                 "share": 0.056,
                 "pct": 33.3
               },
-              "three": {
-                "fga": 24,
-                "fgm": 8,
-                "share": 0.444,
-                "pct": 33.3
+              "corner3": {
+                "fga": 2,
+                "fgm": 1,
+                "share": 0.037,
+                "pct": 50
+              },
+              "above3": {
+                "fga": 22,
+                "fgm": 7,
+                "share": 0.407,
+                "pct": 31.8
               }
             },
             "sample": "small"
           },
           "notesFrom": "near",
           "notes": [
+            {
+              "kind": "attack",
+              "text": "More shots against them come from above-the-break three: 41% (team 31%).",
+              "unit": 40.7,
+              "team": 30.7,
+              "league": 32.6,
+              "weight": 1.4666666666666663
+            },
             {
               "kind": "respect",
               "text": "Forces turnovers: 30 per 100 possessions (team 24.6, league 21.8). Value the ball.",
@@ -2802,11 +2854,17 @@
               "share": 0.143,
               "pct": 0
             },
-            "three": {
-              "fga": 3,
-              "fgm": 2,
-              "share": 0.429,
-              "pct": 66.7
+            "corner3": {
+              "fga": 2,
+              "fgm": 1,
+              "share": 0.286,
+              "pct": 50
+            },
+            "above3": {
+              "fga": 1,
+              "fgm": 1,
+              "share": 0.143,
+              "pct": 100
             }
           },
           "sample": "very small"
@@ -2825,16 +2883,16 @@
           "tovPct": 22.4,
           "zones": {
             "rim": {
-              "fga": 30,
-              "fgm": 20,
-              "share": 0.411,
-              "pct": 66.7
+              "fga": 28,
+              "fgm": 21,
+              "share": 0.384,
+              "pct": 75
             },
             "paint": {
-              "fga": 3,
-              "fgm": 2,
-              "share": 0.041,
-              "pct": 66.7
+              "fga": 5,
+              "fgm": 1,
+              "share": 0.068,
+              "pct": 20
             },
             "mid": {
               "fga": 6,
@@ -2842,11 +2900,17 @@
               "share": 0.082,
               "pct": 33.3
             },
-            "three": {
-              "fga": 34,
-              "fgm": 16,
-              "share": 0.466,
-              "pct": 47.1
+            "corner3": {
+              "fga": 10,
+              "fgm": 5,
+              "share": 0.137,
+              "pct": 50
+            },
+            "above3": {
+              "fga": 24,
+              "fgm": 11,
+              "share": 0.329,
+              "pct": 45.8
             }
           },
           "sample": "ok"
@@ -2863,11 +2927,11 @@
           },
           {
             "kind": "attack",
-            "text": "Gives up 47.1% from three (16/34; team 28.6%, league 29.6%).",
-            "unit": 47.1,
-            "team": 28.6,
-            "league": 29.6,
-            "weight": 2.642857142857143
+            "text": "Gives up 45.8% from above-the-break three (11/24; team 27.8%, league 29.4%).",
+            "unit": 45.8,
+            "team": 27.8,
+            "league": 29.4,
+            "weight": 2.468571428571428
           },
           {
             "kind": "attack",
@@ -2879,11 +2943,11 @@
           },
           {
             "kind": "attack",
-            "text": "Gives up 66.7% at the rim (20/30; team 56%, league 53.1%).",
-            "unit": 66.7,
-            "team": 56,
-            "league": 53.1,
-            "weight": 1.528571428571429
+            "text": "Gives up 75% at the rim (21/28; team 61.9%, league 57.2%).",
+            "unit": 75,
+            "team": 61.9,
+            "league": 57.2,
+            "weight": 1.8714285714285717
           }
         ],
         "sampleNote": "43 min, 85 possessions over 6 games."
@@ -2950,11 +3014,17 @@
                 "share": 0,
                 "pct": null
               },
-              "three": {
-                "fga": 3,
+              "corner3": {
+                "fga": 1,
                 "fgm": 1,
-                "share": 0.75,
-                "pct": 33.3
+                "share": 0.25,
+                "pct": 100
+              },
+              "above3": {
+                "fga": 2,
+                "fgm": 0,
+                "share": 0.5,
+                "pct": 0
               }
             },
             "sample": "very small"
@@ -2990,11 +3060,17 @@
                 "share": 0.056,
                 "pct": 0
               },
-              "three": {
-                "fga": 11,
-                "fgm": 5,
-                "share": 0.611,
-                "pct": 45.5
+              "corner3": {
+                "fga": 3,
+                "fgm": 2,
+                "share": 0.167,
+                "pct": 66.7
+              },
+              "above3": {
+                "fga": 8,
+                "fgm": 3,
+                "share": 0.444,
+                "pct": 37.5
               }
             },
             "sample": "very small"
@@ -3048,15 +3124,15 @@
             "zones": {
               "rim": {
                 "fga": 9,
-                "fgm": 5,
+                "fgm": 6,
                 "share": 0.6,
-                "pct": 55.6
+                "pct": 66.7
               },
               "paint": {
                 "fga": 1,
-                "fgm": 1,
+                "fgm": 0,
                 "share": 0.067,
-                "pct": 100
+                "pct": 0
               },
               "mid": {
                 "fga": 2,
@@ -3064,10 +3140,16 @@
                 "share": 0.133,
                 "pct": 0
               },
-              "three": {
-                "fga": 3,
+              "corner3": {
+                "fga": 1,
                 "fgm": 0,
-                "share": 0.2,
+                "share": 0.067,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 2,
+                "fgm": 0,
+                "share": 0.133,
                 "pct": 0
               }
             },
@@ -3087,16 +3169,16 @@
             "tovPct": 15.3,
             "zones": {
               "rim": {
-                "fga": 27,
+                "fga": 24,
                 "fgm": 16,
-                "share": 0.458,
-                "pct": 59.3
+                "share": 0.407,
+                "pct": 66.7
               },
               "paint": {
-                "fga": 4,
+                "fga": 7,
                 "fgm": 2,
-                "share": 0.068,
-                "pct": 50
+                "share": 0.119,
+                "pct": 28.6
               },
               "mid": {
                 "fga": 7,
@@ -3104,11 +3186,17 @@
                 "share": 0.119,
                 "pct": 28.6
               },
-              "three": {
-                "fga": 21,
-                "fgm": 11,
-                "share": 0.356,
-                "pct": 52.4
+              "corner3": {
+                "fga": 7,
+                "fgm": 4,
+                "share": 0.119,
+                "pct": 57.1
+              },
+              "above3": {
+                "fga": 14,
+                "fgm": 7,
+                "share": 0.237,
+                "pct": 50
               }
             },
             "sample": "small"
@@ -3125,19 +3213,19 @@
             },
             {
               "kind": "attack",
-              "text": "Gives up 52.4% from three (11/21; team 28.6%, league 29.6%).",
-              "unit": 52.4,
-              "team": 28.6,
-              "league": 29.6,
-              "weight": 2.8559999999999994
-            },
-            {
-              "kind": "attack",
               "text": "Doesn't force many turnovers: 15.3 per 100 possessions (team 24.6, league 21.8). Be patient.",
               "unit": 15.3,
               "team": 24.6,
               "league": 21.8,
               "weight": 2.325
+            },
+            {
+              "kind": "attack",
+              "text": "Gives up 50% from above-the-break three (7/14; team 27.8%, league 29.4%).",
+              "unit": 50,
+              "team": 27.8,
+              "league": 29.4,
+              "weight": 1.776
             },
             {
               "kind": "attack",
@@ -3351,16 +3439,16 @@
           "tovPct": 41.7,
           "zones": {
             "rim": {
-              "fga": 5,
-              "fgm": 2,
-              "share": 0.5,
-              "pct": 40
+              "fga": 4,
+              "fgm": 1,
+              "share": 0.4,
+              "pct": 25
             },
             "paint": {
-              "fga": 1,
-              "fgm": 0,
-              "share": 0.1,
-              "pct": 0
+              "fga": 2,
+              "fgm": 1,
+              "share": 0.2,
+              "pct": 50
             },
             "mid": {
               "fga": 2,
@@ -3368,7 +3456,13 @@
               "share": 0.2,
               "pct": 0
             },
-            "three": {
+            "corner3": {
+              "fga": 0,
+              "fgm": 0,
+              "share": 0,
+              "pct": null
+            },
+            "above3": {
               "fga": 2,
               "fgm": 0,
               "share": 0.2,
@@ -3391,16 +3485,16 @@
           "tovPct": 22.1,
           "zones": {
             "rim": {
-              "fga": 45,
-              "fgm": 30,
-              "share": 0.437,
-              "pct": 66.7
+              "fga": 36,
+              "fgm": 27,
+              "share": 0.35,
+              "pct": 75
             },
             "paint": {
-              "fga": 10,
-              "fgm": 5,
-              "share": 0.097,
-              "pct": 50
+              "fga": 19,
+              "fgm": 8,
+              "share": 0.184,
+              "pct": 42.1
             },
             "mid": {
               "fga": 9,
@@ -3408,17 +3502,31 @@
               "share": 0.087,
               "pct": 11.1
             },
-            "three": {
-              "fga": 39,
-              "fgm": 13,
-              "share": 0.379,
-              "pct": 33.3
+            "corner3": {
+              "fga": 8,
+              "fgm": 2,
+              "share": 0.078,
+              "pct": 25
+            },
+            "above3": {
+              "fga": 31,
+              "fgm": 11,
+              "share": 0.301,
+              "pct": 35.5
             }
           },
           "sample": "ok"
         },
         "notesFrom": "near",
         "notes": [
+          {
+            "kind": "attack",
+            "text": "Gives up 75% at the rim (27/36; team 61.9%, league 57.2%).",
+            "unit": 75,
+            "team": 61.9,
+            "league": 57.2,
+            "weight": 1.8714285714285717
+          },
           {
             "kind": "attack",
             "text": "Leaky unit: gives up 105.9 points per 100 possessions (team 92, league 91.5).",
@@ -3429,19 +3537,19 @@
           },
           {
             "kind": "attack",
-            "text": "Gives up 66.7% at the rim (30/45; team 56%, league 53.1%).",
-            "unit": 66.7,
-            "team": 56,
-            "league": 53.1,
-            "weight": 1.528571428571429
-          },
-          {
-            "kind": "attack",
             "text": "Fouls: 42.9 free throws per 100 shots (team 31). Get downhill.",
             "unit": 42.9,
             "team": 31,
             "league": 25.6,
             "weight": 1.4874999999999998
+          },
+          {
+            "kind": "attack",
+            "text": "Gives up 35.5% from above-the-break three (11/31; team 27.8%, league 29.4%).",
+            "unit": 35.5,
+            "team": 27.8,
+            "league": 29.4,
+            "weight": 1.0999999999999999
           }
         ],
         "sampleNote": "68 min, 136 possessions over 11 games."
@@ -3491,16 +3599,16 @@
             "tovPct": 7.7,
             "zones": {
               "rim": {
-                "fga": 9,
-                "fgm": 4,
-                "share": 0.45,
-                "pct": 44.4
+                "fga": 5,
+                "fgm": 2,
+                "share": 0.25,
+                "pct": 40
               },
               "paint": {
-                "fga": 0,
-                "fgm": 0,
-                "share": 0,
-                "pct": null
+                "fga": 4,
+                "fgm": 2,
+                "share": 0.2,
+                "pct": 50
               },
               "mid": {
                 "fga": 2,
@@ -3508,11 +3616,17 @@
                 "share": 0.1,
                 "pct": 0
               },
-              "three": {
-                "fga": 9,
-                "fgm": 2,
-                "share": 0.45,
-                "pct": 22.2
+              "corner3": {
+                "fga": 1,
+                "fgm": 1,
+                "share": 0.05,
+                "pct": 100
+              },
+              "above3": {
+                "fga": 8,
+                "fgm": 1,
+                "share": 0.4,
+                "pct": 12.5
               }
             },
             "sample": "very small"
@@ -3531,16 +3645,16 @@
             "tovPct": 24.2,
             "zones": {
               "rim": {
-                "fga": 71,
-                "fgm": 39,
-                "share": 0.433,
-                "pct": 54.9
+                "fga": 51,
+                "fgm": 31,
+                "share": 0.311,
+                "pct": 60.8
               },
               "paint": {
-                "fga": 11,
-                "fgm": 4,
-                "share": 0.067,
-                "pct": 36.4
+                "fga": 31,
+                "fgm": 13,
+                "share": 0.189,
+                "pct": 41.9
               },
               "mid": {
                 "fga": 17,
@@ -3548,17 +3662,32 @@
                 "share": 0.104,
                 "pct": 17.6
               },
-              "three": {
-                "fga": 65,
-                "fgm": 19,
-                "share": 0.396,
-                "pct": 29.2
+              "corner3": {
+                "fga": 8,
+                "fgm": 4,
+                "share": 0.049,
+                "pct": 50
+              },
+              "above3": {
+                "fga": 57,
+                "fgm": 15,
+                "share": 0.348,
+                "pct": 26.3
               }
             },
             "sample": "ok"
           },
           "notesFrom": "near",
-          "notes": [],
+          "notes": [
+            {
+              "kind": "attack",
+              "text": "Gives up 41.9% in the paint away from the rim (13/31; team 34.3%, league 39.5%).",
+              "unit": 41.9,
+              "team": 34.3,
+              "league": 39.5,
+              "weight": 1.0857142857142859
+            }
+          ],
           "sampleNote": "95 min, 190 possessions over 10 games."
         },
         {
@@ -3622,11 +3751,17 @@
                 "share": 0,
                 "pct": null
               },
-              "three": {
-                "fga": 4,
-                "fgm": 3,
-                "share": 0.8,
-                "pct": 75
+              "corner3": {
+                "fga": 2,
+                "fgm": 1,
+                "share": 0.4,
+                "pct": 50
+              },
+              "above3": {
+                "fga": 2,
+                "fgm": 2,
+                "share": 0.4,
+                "pct": 100
               }
             },
             "sample": "very small"
@@ -3645,16 +3780,16 @@
             "tovPct": 30.2,
             "zones": {
               "rim": {
-                "fga": 16,
-                "fgm": 9,
-                "share": 0.444,
-                "pct": 56.3
+                "fga": 13,
+                "fgm": 7,
+                "share": 0.361,
+                "pct": 53.8
               },
               "paint": {
-                "fga": 3,
-                "fgm": 1,
-                "share": 0.083,
-                "pct": 33.3
+                "fga": 6,
+                "fgm": 3,
+                "share": 0.167,
+                "pct": 50
               },
               "mid": {
                 "fga": 2,
@@ -3662,11 +3797,17 @@
                 "share": 0.056,
                 "pct": 0
               },
-              "three": {
-                "fga": 15,
-                "fgm": 6,
-                "share": 0.417,
-                "pct": 40
+              "corner3": {
+                "fga": 3,
+                "fgm": 2,
+                "share": 0.083,
+                "pct": 66.7
+              },
+              "above3": {
+                "fga": 12,
+                "fgm": 4,
+                "share": 0.333,
+                "pct": 33.3
               }
             },
             "sample": "small"
@@ -3682,12 +3823,12 @@
               "weight": 1.3999999999999995
             },
             {
-              "kind": "attack",
-              "text": "Gives up 40% from three (6/15; team 28.6%, league 29.6%).",
-              "unit": 40,
-              "team": 28.6,
-              "league": 29.6,
-              "weight": 0.977142857142857
+              "kind": "respect",
+              "text": "Tough at the rim: opponents shoot 53.8% (7/13; team 61.9%, league 57.2%).",
+              "unit": 53.8,
+              "team": 61.9,
+              "league": 57.2,
+              "weight": 0.6017142857142858
             }
           ],
           "sampleNote": "22 min, 43 possessions over 5 games. Small sample."
@@ -3895,15 +4036,15 @@
           "tovPct": 23.1,
           "zones": {
             "rim": {
-              "fga": 3,
+              "fga": 2,
               "fgm": 2,
-              "share": 0.333,
-              "pct": 66.7
+              "share": 0.222,
+              "pct": 100
             },
             "paint": {
-              "fga": 1,
+              "fga": 2,
               "fgm": 0,
-              "share": 0.111,
+              "share": 0.222,
               "pct": 0
             },
             "mid": {
@@ -3912,7 +4053,13 @@
               "share": 0.111,
               "pct": 0
             },
-            "three": {
+            "corner3": {
+              "fga": 0,
+              "fgm": 0,
+              "share": 0,
+              "pct": null
+            },
+            "above3": {
               "fga": 4,
               "fgm": 2,
               "share": 0.444,
@@ -3935,42 +4082,40 @@
           "tovPct": 20.2,
           "zones": {
             "rim": {
-              "fga": 141,
-              "fgm": 82,
-              "share": 0.481,
-              "pct": 58.2
+              "fga": 112,
+              "fgm": 70,
+              "share": 0.382,
+              "pct": 62.5
             },
             "paint": {
-              "fga": 22,
-              "fgm": 5,
-              "share": 0.075,
-              "pct": 22.7
+              "fga": 52,
+              "fgm": 18,
+              "share": 0.177,
+              "pct": 34.6
             },
             "mid": {
-              "fga": 25,
+              "fga": 24,
               "fgm": 6,
-              "share": 0.085,
-              "pct": 24
+              "share": 0.082,
+              "pct": 25
             },
-            "three": {
-              "fga": 105,
-              "fgm": 26,
-              "share": 0.358,
-              "pct": 24.8
+            "corner3": {
+              "fga": 25,
+              "fgm": 7,
+              "share": 0.085,
+              "pct": 28
+            },
+            "above3": {
+              "fga": 80,
+              "fgm": 19,
+              "share": 0.273,
+              "pct": 23.8
             }
           },
           "sample": "ok"
         },
         "notesFrom": "near",
         "notes": [
-          {
-            "kind": "respect",
-            "text": "Tough in the paint (floaters, hooks, short jumpers): opponents shoot 22.7% (5/22; team 35.5%, league 40.7%).",
-            "unit": 22.7,
-            "team": 35.5,
-            "league": 40.7,
-            "weight": 1.6091428571428572
-          },
           {
             "kind": "attack",
             "text": "Doesn't force many turnovers: 20.2 per 100 possessions (team 24.6, league 21.8). Be patient.",
@@ -4027,16 +4172,16 @@
             "tovPct": 22.9,
             "zones": {
               "rim": {
-                "fga": 21,
-                "fgm": 14,
-                "share": 0.477,
-                "pct": 66.7
+                "fga": 16,
+                "fgm": 11,
+                "share": 0.364,
+                "pct": 68.8
               },
               "paint": {
-                "fga": 2,
-                "fgm": 0,
-                "share": 0.045,
-                "pct": 0
+                "fga": 7,
+                "fgm": 4,
+                "share": 0.159,
+                "pct": 57.1
               },
               "mid": {
                 "fga": 2,
@@ -4044,11 +4189,17 @@
                 "share": 0.045,
                 "pct": 50
               },
-              "three": {
-                "fga": 19,
+              "corner3": {
+                "fga": 2,
+                "fgm": 0,
+                "share": 0.045,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 17,
                 "fgm": 2,
-                "share": 0.432,
-                "pct": 10.5
+                "share": 0.386,
+                "pct": 11.8
               }
             },
             "sample": "small"
@@ -4067,16 +4218,16 @@
             "tovPct": 19.2,
             "zones": {
               "rim": {
-                "fga": 110,
-                "fgm": 58,
-                "share": 0.466,
-                "pct": 52.7
+                "fga": 75,
+                "fgm": 47,
+                "share": 0.318,
+                "pct": 62.7
               },
               "paint": {
-                "fga": 16,
-                "fgm": 5,
-                "share": 0.068,
-                "pct": 31.3
+                "fga": 51,
+                "fgm": 17,
+                "share": 0.216,
+                "pct": 33.3
               },
               "mid": {
                 "fga": 20,
@@ -4084,11 +4235,17 @@
                 "share": 0.085,
                 "pct": 25
               },
-              "three": {
-                "fga": 90,
-                "fgm": 29,
-                "share": 0.381,
-                "pct": 32.2
+              "corner3": {
+                "fga": 18,
+                "fgm": 7,
+                "share": 0.076,
+                "pct": 38.9
+              },
+              "above3": {
+                "fga": 72,
+                "fgm": 22,
+                "share": 0.305,
+                "pct": 30.6
               }
             },
             "sample": "ok"
@@ -4102,6 +4259,14 @@
               "team": 24.6,
               "league": 21.8,
               "weight": 1.3500000000000005
+            },
+            {
+              "kind": "attack",
+              "text": "Gives up 38.9% from the corner three (7/18; team 31.8%, league 30.9%).",
+              "unit": 38.9,
+              "team": 31.8,
+              "league": 30.9,
+              "weight": 0.7302857142857141
             }
           ],
           "sampleNote": "134 min, 265 possessions over 12 games."
@@ -4150,16 +4315,16 @@
             "tovPct": 30.8,
             "zones": {
               "rim": {
-                "fga": 5,
-                "fgm": 3,
-                "share": 0.556,
-                "pct": 60
+                "fga": 3,
+                "fgm": 2,
+                "share": 0.333,
+                "pct": 66.7
               },
               "paint": {
-                "fga": 0,
-                "fgm": 0,
-                "share": 0,
-                "pct": null
+                "fga": 2,
+                "fgm": 1,
+                "share": 0.222,
+                "pct": 50
               },
               "mid": {
                 "fga": 2,
@@ -4167,7 +4332,13 @@
                 "share": 0.222,
                 "pct": 50
               },
-              "three": {
+              "corner3": {
+                "fga": 0,
+                "fgm": 0,
+                "share": 0,
+                "pct": null
+              },
+              "above3": {
                 "fga": 2,
                 "fgm": 0,
                 "share": 0.222,
@@ -4190,28 +4361,34 @@
             "tovPct": 18.5,
             "zones": {
               "rim": {
-                "fga": 65,
-                "fgm": 38,
-                "share": 0.436,
-                "pct": 58.5
+                "fga": 48,
+                "fgm": 32,
+                "share": 0.322,
+                "pct": 66.7
               },
               "paint": {
-                "fga": 8,
-                "fgm": 3,
-                "share": 0.054,
-                "pct": 37.5
+                "fga": 24,
+                "fgm": 10,
+                "share": 0.161,
+                "pct": 41.7
               },
               "mid": {
-                "fga": 13,
+                "fga": 14,
                 "fgm": 4,
-                "share": 0.087,
-                "pct": 30.8
+                "share": 0.094,
+                "pct": 28.6
               },
-              "three": {
-                "fga": 63,
-                "fgm": 20,
-                "share": 0.423,
-                "pct": 31.7
+              "corner3": {
+                "fga": 12,
+                "fgm": 6,
+                "share": 0.081,
+                "pct": 50
+              },
+              "above3": {
+                "fga": 51,
+                "fgm": 14,
+                "share": 0.342,
+                "pct": 27.5
               }
             },
             "sample": "ok"
@@ -4236,19 +4413,19 @@
             },
             {
               "kind": "attack",
+              "text": "Gives up 50% from the corner three (6/12; team 31.8%, league 30.9%).",
+              "unit": 50,
+              "team": 31.8,
+              "league": 30.9,
+              "weight": 1.248
+            },
+            {
+              "kind": "attack",
               "text": "Concedes offensive boards: opponents get 48.4% of their misses back (team 42.6%, league 37.1%). Crash.",
               "unit": 48.4,
               "team": 42.6,
               "league": 37.1,
               "weight": 1.1599999999999995
-            },
-            {
-              "kind": "attack",
-              "text": "Gives up 30.8% from mid-range (4/13; team 17.7%, league 29%).",
-              "unit": 30.8,
-              "team": 17.7,
-              "league": 29,
-              "weight": 0.9731428571428573
             }
           ],
           "sampleNote": "83 min, 162 possessions over 12 games."
@@ -4464,16 +4641,16 @@
           "tovPct": 11.9,
           "zones": {
             "rim": {
-              "fga": 26,
-              "fgm": 11,
-              "share": 0.491,
-              "pct": 42.3
+              "fga": 19,
+              "fgm": 9,
+              "share": 0.358,
+              "pct": 47.4
             },
             "paint": {
-              "fga": 5,
-              "fgm": 1,
-              "share": 0.094,
-              "pct": 20
+              "fga": 12,
+              "fgm": 3,
+              "share": 0.226,
+              "pct": 25
             },
             "mid": {
               "fga": 5,
@@ -4481,11 +4658,17 @@
               "share": 0.094,
               "pct": 40
             },
-            "three": {
-              "fga": 17,
-              "fgm": 5,
-              "share": 0.321,
-              "pct": 29.4
+            "corner3": {
+              "fga": 6,
+              "fgm": 2,
+              "share": 0.113,
+              "pct": 33.3
+            },
+            "above3": {
+              "fga": 11,
+              "fgm": 3,
+              "share": 0.208,
+              "pct": 27.3
             }
           },
           "sample": "small"
@@ -4504,28 +4687,34 @@
           "tovPct": 22.9,
           "zones": {
             "rim": {
-              "fga": 112,
-              "fgm": 62,
-              "share": 0.505,
-              "pct": 55.4
+              "fga": 79,
+              "fgm": 49,
+              "share": 0.356,
+              "pct": 62
             },
             "paint": {
-              "fga": 16,
-              "fgm": 3,
-              "share": 0.072,
-              "pct": 18.8
+              "fga": 48,
+              "fgm": 17,
+              "share": 0.216,
+              "pct": 35.4
             },
             "mid": {
-              "fga": 18,
+              "fga": 19,
               "fgm": 5,
-              "share": 0.081,
-              "pct": 27.8
+              "share": 0.086,
+              "pct": 26.3
             },
-            "three": {
-              "fga": 76,
-              "fgm": 21,
-              "share": 0.342,
-              "pct": 27.6
+            "corner3": {
+              "fga": 17,
+              "fgm": 4,
+              "share": 0.077,
+              "pct": 23.5
+            },
+            "above3": {
+              "fga": 59,
+              "fgm": 17,
+              "share": 0.266,
+              "pct": 28.8
             }
           },
           "sample": "ok"
@@ -4534,11 +4723,11 @@
         "notes": [
           {
             "kind": "respect",
-            "text": "Tough in the paint (floaters, hooks, short jumpers): opponents shoot 18.8% (3/16; team 35.5%, league 40.7%).",
-            "unit": 18.8,
-            "team": 35.5,
-            "league": 40.7,
-            "weight": 1.526857142857143
+            "text": "Tough from the corner three: opponents shoot 23.5% (4/17; team 31.8%, league 30.9%).",
+            "unit": 23.5,
+            "team": 31.8,
+            "league": 30.9,
+            "weight": 0.8062857142857144
           }
         ],
         "sampleNote": "134 min, 266 possessions over 11 games."
@@ -4589,15 +4778,15 @@
             "zones": {
               "rim": {
                 "fga": 3,
-                "fgm": 1,
+                "fgm": 2,
                 "share": 0.25,
-                "pct": 33.3
+                "pct": 66.7
               },
               "paint": {
                 "fga": 1,
-                "fgm": 1,
+                "fgm": 0,
                 "share": 0.083,
-                "pct": 100
+                "pct": 0
               },
               "mid": {
                 "fga": 1,
@@ -4605,11 +4794,17 @@
                 "share": 0.083,
                 "pct": 0
               },
-              "three": {
-                "fga": 7,
+              "corner3": {
+                "fga": 1,
+                "fgm": 0,
+                "share": 0.083,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 6,
                 "fgm": 5,
-                "share": 0.583,
-                "pct": 71.4
+                "share": 0.5,
+                "pct": 83.3
               }
             },
             "sample": "very small"
@@ -4628,16 +4823,16 @@
             "tovPct": 21.4,
             "zones": {
               "rim": {
-                "fga": 73,
-                "fgm": 44,
-                "share": 0.429,
-                "pct": 60.3
+                "fga": 54,
+                "fgm": 36,
+                "share": 0.318,
+                "pct": 66.7
               },
               "paint": {
-                "fga": 9,
-                "fgm": 5,
-                "share": 0.053,
-                "pct": 55.6
+                "fga": 28,
+                "fgm": 14,
+                "share": 0.165,
+                "pct": 50
               },
               "mid": {
                 "fga": 13,
@@ -4645,17 +4840,31 @@
                 "share": 0.076,
                 "pct": 30.8
               },
-              "three": {
-                "fga": 75,
-                "fgm": 23,
-                "share": 0.441,
-                "pct": 30.7
+              "corner3": {
+                "fga": 16,
+                "fgm": 7,
+                "share": 0.094,
+                "pct": 43.8
+              },
+              "above3": {
+                "fga": 59,
+                "fgm": 16,
+                "share": 0.347,
+                "pct": 27.1
               }
             },
             "sample": "ok"
           },
           "notesFrom": "near",
           "notes": [
+            {
+              "kind": "attack",
+              "text": "Gives up 50% in the paint away from the rim (14/28; team 34.3%, league 39.5%).",
+              "unit": 50,
+              "team": 34.3,
+              "league": 39.5,
+              "weight": 2.2428571428571433
+            },
             {
               "kind": "attack",
               "text": "Leaky unit: gives up 103.6 points per 100 possessions (team 92, league 91.5).",
@@ -4666,19 +4875,19 @@
             },
             {
               "kind": "attack",
+              "text": "Gives up 43.8% from the corner three (7/16; team 31.8%, league 30.9%).",
+              "unit": 43.8,
+              "team": 31.8,
+              "league": 30.9,
+              "weight": 1.0971428571428568
+            },
+            {
+              "kind": "attack",
               "text": "Concedes offensive boards: opponents get 47.7% of their misses back (team 42.6%, league 37.1%). Crash.",
               "unit": 47.7,
               "team": 42.6,
               "league": 37.1,
               "weight": 1.0200000000000002
-            },
-            {
-              "kind": "attack",
-              "text": "Gives up 30.8% from mid-range (4/13; team 17.7%, league 29%).",
-              "unit": 30.8,
-              "team": 17.7,
-              "league": 29,
-              "weight": 0.9731428571428573
             }
           ],
           "sampleNote": "96 min, 192 possessions over 12 games."
@@ -4744,7 +4953,13 @@
                 "share": 0.111,
                 "pct": 0
               },
-              "three": {
+              "corner3": {
+                "fga": 0,
+                "fgm": 0,
+                "share": 0,
+                "pct": null
+              },
+              "above3": {
                 "fga": 3,
                 "fgm": 1,
                 "share": 0.333,
@@ -4767,16 +4982,16 @@
             "tovPct": 30.5,
             "zones": {
               "rim": {
-                "fga": 33,
-                "fgm": 16,
-                "share": 0.413,
-                "pct": 48.5
+                "fga": 24,
+                "fgm": 12,
+                "share": 0.3,
+                "pct": 50
               },
               "paint": {
-                "fga": 3,
-                "fgm": 2,
-                "share": 0.038,
-                "pct": 66.7
+                "fga": 12,
+                "fgm": 6,
+                "share": 0.15,
+                "pct": 50
               },
               "mid": {
                 "fga": 7,
@@ -4784,17 +4999,39 @@
                 "share": 0.088,
                 "pct": 0
               },
-              "three": {
-                "fga": 37,
-                "fgm": 12,
-                "share": 0.463,
-                "pct": 32.4
+              "corner3": {
+                "fga": 5,
+                "fgm": 3,
+                "share": 0.063,
+                "pct": 60
+              },
+              "above3": {
+                "fga": 32,
+                "fgm": 9,
+                "share": 0.4,
+                "pct": 28.1
               }
             },
             "sample": "ok"
           },
           "notesFrom": "near",
           "notes": [
+            {
+              "kind": "respect",
+              "text": "Tough at the rim: opponents shoot 50% (12/24; team 61.9%, league 57.2%).",
+              "unit": 50,
+              "team": 61.9,
+              "league": 57.2,
+              "weight": 1.6319999999999997
+            },
+            {
+              "kind": "attack",
+              "text": "More shots against them come from above-the-break three: 40% (team 31%).",
+              "unit": 40,
+              "team": 30.7,
+              "league": 32.6,
+              "weight": 1.5500000000000005
+            },
             {
               "kind": "respect",
               "text": "Forces turnovers: 30.5 per 100 possessions (team 24.6, league 21.8). Value the ball.",
@@ -4805,19 +5042,11 @@
             },
             {
               "kind": "attack",
-              "text": "Lets opponents get from three more: 46% of shots (team 39%).",
-              "unit": 46.3,
-              "team": 38.9,
-              "league": 38.5,
-              "weight": 1.2333333333333336
-            },
-            {
-              "kind": "respect",
-              "text": "Tough at the rim: opponents shoot 48.5% (16/33; team 56%, league 53.1%).",
-              "unit": 48.5,
-              "team": 56,
-              "league": 53.1,
-              "weight": 1.0714285714285714
+              "text": "Gives up 50% in the paint away from the rim (6/12; team 34.3%, league 39.5%).",
+              "unit": 50,
+              "team": 34.3,
+              "league": 39.5,
+              "weight": 1.0765714285714287
             }
           ],
           "sampleNote": "46 min, 95 possessions over 11 games."
@@ -5048,11 +5277,17 @@
               "share": 0.083,
               "pct": 100
             },
-            "three": {
-              "fga": 5,
+            "corner3": {
+              "fga": 3,
               "fgm": 2,
-              "share": 0.417,
-              "pct": 40
+              "share": 0.25,
+              "pct": 66.7
+            },
+            "above3": {
+              "fga": 2,
+              "fgm": 0,
+              "share": 0.167,
+              "pct": 0
             }
           },
           "sample": "very small"
@@ -5071,16 +5306,16 @@
           "tovPct": 23.5,
           "zones": {
             "rim": {
-              "fga": 27,
+              "fga": 24,
               "fgm": 16,
-              "share": 0.409,
-              "pct": 59.3
+              "share": 0.364,
+              "pct": 66.7
             },
             "paint": {
-              "fga": 3,
+              "fga": 6,
               "fgm": 1,
-              "share": 0.045,
-              "pct": 33.3
+              "share": 0.091,
+              "pct": 16.7
             },
             "mid": {
               "fga": 5,
@@ -5088,11 +5323,17 @@
               "share": 0.076,
               "pct": 40
             },
-            "three": {
-              "fga": 31,
-              "fgm": 12,
-              "share": 0.47,
-              "pct": 38.7
+            "corner3": {
+              "fga": 9,
+              "fgm": 4,
+              "share": 0.136,
+              "pct": 44.4
+            },
+            "above3": {
+              "fga": 22,
+              "fgm": 8,
+              "share": 0.333,
+              "pct": 36.4
             }
           },
           "sample": "ok"
@@ -5109,19 +5350,19 @@
           },
           {
             "kind": "attack",
-            "text": "Gives up 38.7% from three (12/31; team 28.6%, league 29.6%).",
-            "unit": 38.7,
-            "team": 28.6,
-            "league": 29.6,
-            "weight": 1.442857142857143
-          },
-          {
-            "kind": "attack",
             "text": "Leaky unit: gives up 102.4 points per 100 possessions (team 92, league 91.5).",
             "unit": 102.4,
             "team": 92,
             "league": 91.5,
             "weight": 1.3000000000000007
+          },
+          {
+            "kind": "attack",
+            "text": "Gives up 36.4% from above-the-break three (8/22; team 27.8%, league 29.4%).",
+            "unit": 36.4,
+            "team": 27.8,
+            "league": 29.4,
+            "weight": 1.0811428571428567
           }
         ],
         "sampleNote": "43 min, 85 possessions over 7 games."
@@ -5171,16 +5412,16 @@
             "tovPct": 0,
             "zones": {
               "rim": {
-                "fga": 5,
+                "fga": 4,
                 "fgm": 3,
-                "share": 0.455,
-                "pct": 60
+                "share": 0.364,
+                "pct": 75
               },
               "paint": {
-                "fga": 0,
+                "fga": 1,
                 "fgm": 0,
-                "share": 0,
-                "pct": null
+                "share": 0.091,
+                "pct": 0
               },
               "mid": {
                 "fga": 0,
@@ -5188,11 +5429,17 @@
                 "share": 0,
                 "pct": null
               },
-              "three": {
-                "fga": 6,
+              "corner3": {
+                "fga": 1,
+                "fgm": 0,
+                "share": 0.091,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 5,
                 "fgm": 1,
-                "share": 0.545,
-                "pct": 16.7
+                "share": 0.455,
+                "pct": 20
               }
             },
             "sample": "very small"
@@ -5211,16 +5458,16 @@
             "tovPct": 24.2,
             "zones": {
               "rim": {
-                "fga": 24,
-                "fgm": 15,
-                "share": 0.453,
-                "pct": 62.5
+                "fga": 20,
+                "fgm": 14,
+                "share": 0.377,
+                "pct": 70
               },
               "paint": {
-                "fga": 2,
-                "fgm": 0,
-                "share": 0.038,
-                "pct": 0
+                "fga": 6,
+                "fgm": 1,
+                "share": 0.113,
+                "pct": 16.7
               },
               "mid": {
                 "fga": 4,
@@ -5228,11 +5475,17 @@
                 "share": 0.075,
                 "pct": 50
               },
-              "three": {
-                "fga": 23,
-                "fgm": 6,
-                "share": 0.434,
-                "pct": 26.1
+              "corner3": {
+                "fga": 8,
+                "fgm": 4,
+                "share": 0.151,
+                "pct": 50
+              },
+              "above3": {
+                "fga": 15,
+                "fgm": 2,
+                "share": 0.283,
+                "pct": 13.3
               }
             },
             "sample": "small"
@@ -5246,6 +5499,22 @@
               "team": 42.6,
               "league": 37.1,
               "weight": 1.4799999999999998
+            },
+            {
+              "kind": "respect",
+              "text": "Tough from above-the-break three: opponents shoot 13.3% (2/15; team 27.8%, league 29.4%).",
+              "unit": 13.3,
+              "team": 27.8,
+              "league": 29.4,
+              "weight": 1.2428571428571429
+            },
+            {
+              "kind": "attack",
+              "text": "Gives up 70% at the rim (14/20; team 61.9%, league 57.2%).",
+              "unit": 70,
+              "team": 61.9,
+              "league": 57.2,
+              "weight": 0.9257142857142858
             }
           ],
           "sampleNote": "33 min, 66 possessions over 7 games. Small sample."
@@ -5294,27 +5563,33 @@
             "tovPct": 22.2,
             "zones": {
               "rim": {
-                "fga": 11,
-                "fgm": 7,
-                "share": 0.647,
-                "pct": 63.6
+                "fga": 9,
+                "fgm": 5,
+                "share": 0.529,
+                "pct": 55.6
               },
               "paint": {
-                "fga": 0,
-                "fgm": 0,
-                "share": 0,
-                "pct": null
+                "fga": 3,
+                "fgm": 2,
+                "share": 0.176,
+                "pct": 66.7
               },
               "mid": {
-                "fga": 2,
+                "fga": 1,
                 "fgm": 0,
-                "share": 0.118,
+                "share": 0.059,
                 "pct": 0
               },
-              "three": {
-                "fga": 4,
+              "corner3": {
+                "fga": 1,
                 "fgm": 0,
-                "share": 0.235,
+                "share": 0.059,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 3,
+                "fgm": 0,
+                "share": 0.176,
                 "pct": 0
               }
             },
@@ -5334,28 +5609,34 @@
             "tovPct": 26.3,
             "zones": {
               "rim": {
-                "fga": 45,
-                "fgm": 23,
-                "share": 0.6,
-                "pct": 51.1
+                "fga": 34,
+                "fgm": 19,
+                "share": 0.453,
+                "pct": 55.9
               },
               "paint": {
+                "fga": 17,
+                "fgm": 5,
+                "share": 0.227,
+                "pct": 29.4
+              },
+              "mid": {
+                "fga": 4,
+                "fgm": 0,
+                "share": 0.053,
+                "pct": 0
+              },
+              "corner3": {
                 "fga": 5,
                 "fgm": 1,
                 "share": 0.067,
                 "pct": 20
               },
-              "mid": {
-                "fga": 5,
-                "fgm": 0,
-                "share": 0.067,
-                "pct": 0
-              },
-              "three": {
-                "fga": 20,
-                "fgm": 5,
-                "share": 0.267,
-                "pct": 25
+              "above3": {
+                "fga": 15,
+                "fgm": 4,
+                "share": 0.2,
+                "pct": 26.7
               }
             },
             "sample": "ok"
@@ -5364,19 +5645,11 @@
           "notes": [
             {
               "kind": "attack",
-              "text": "Lets opponents get at the rim more: 60% of shots (team 46%).",
-              "unit": 60,
-              "team": 45.6,
-              "league": 39.2,
-              "weight": 2.3999999999999995
-            },
-            {
-              "kind": "respect",
-              "text": "Keeps opponents away from the three-point line: 27% of shots (team 39%).",
-              "unit": 26.7,
-              "team": 38.9,
-              "league": 38.5,
-              "weight": 1.6266666666666667
+              "text": "More shots against them come at the rim: 45% (team 36%).",
+              "unit": 45.3,
+              "team": 36.2,
+              "league": 30.7,
+              "weight": 1.5166666666666673
             },
             {
               "kind": "attack",
@@ -5393,6 +5666,14 @@
               "team": 92,
               "league": 91.5,
               "weight": 1.0999999999999996
+            },
+            {
+              "kind": "respect",
+              "text": "Fewer shots against them come from above-the-break three: 20% (team 31%).",
+              "unit": 20,
+              "team": 30.7,
+              "league": 32.6,
+              "weight": 1.0699999999999998
             }
           ],
           "sampleNote": "46 min, 95 possessions over 9 games."
@@ -5629,11 +5910,17 @@
               "share": 0.083,
               "pct": 100
             },
-            "three": {
-              "fga": 5,
+            "corner3": {
+              "fga": 3,
               "fgm": 2,
-              "share": 0.417,
-              "pct": 40
+              "share": 0.25,
+              "pct": 66.7
+            },
+            "above3": {
+              "fga": 2,
+              "fgm": 0,
+              "share": 0.167,
+              "pct": 0
             }
           },
           "sample": "very small"
@@ -5652,16 +5939,16 @@
           "tovPct": 23.5,
           "zones": {
             "rim": {
-              "fga": 27,
+              "fga": 24,
               "fgm": 16,
-              "share": 0.409,
-              "pct": 59.3
+              "share": 0.364,
+              "pct": 66.7
             },
             "paint": {
-              "fga": 3,
+              "fga": 6,
               "fgm": 1,
-              "share": 0.045,
-              "pct": 33.3
+              "share": 0.091,
+              "pct": 16.7
             },
             "mid": {
               "fga": 5,
@@ -5669,11 +5956,17 @@
               "share": 0.076,
               "pct": 40
             },
-            "three": {
-              "fga": 31,
-              "fgm": 12,
-              "share": 0.47,
-              "pct": 38.7
+            "corner3": {
+              "fga": 9,
+              "fgm": 4,
+              "share": 0.136,
+              "pct": 44.4
+            },
+            "above3": {
+              "fga": 22,
+              "fgm": 8,
+              "share": 0.333,
+              "pct": 36.4
             }
           },
           "sample": "ok"
@@ -5690,19 +5983,19 @@
           },
           {
             "kind": "attack",
-            "text": "Gives up 38.7% from three (12/31; team 28.6%, league 29.6%).",
-            "unit": 38.7,
-            "team": 28.6,
-            "league": 29.6,
-            "weight": 1.442857142857143
-          },
-          {
-            "kind": "attack",
             "text": "Leaky unit: gives up 102.4 points per 100 possessions (team 92, league 91.5).",
             "unit": 102.4,
             "team": 92,
             "league": 91.5,
             "weight": 1.3000000000000007
+          },
+          {
+            "kind": "attack",
+            "text": "Gives up 36.4% from above-the-break three (8/22; team 27.8%, league 29.4%).",
+            "unit": 36.4,
+            "team": 27.8,
+            "league": 29.4,
+            "weight": 1.0811428571428567
           }
         ],
         "sampleNote": "43 min, 85 possessions over 7 games."
@@ -5752,27 +6045,33 @@
             "tovPct": 22.2,
             "zones": {
               "rim": {
-                "fga": 11,
-                "fgm": 7,
-                "share": 0.647,
-                "pct": 63.6
+                "fga": 9,
+                "fgm": 5,
+                "share": 0.529,
+                "pct": 55.6
               },
               "paint": {
-                "fga": 0,
-                "fgm": 0,
-                "share": 0,
-                "pct": null
+                "fga": 3,
+                "fgm": 2,
+                "share": 0.176,
+                "pct": 66.7
               },
               "mid": {
-                "fga": 2,
+                "fga": 1,
                 "fgm": 0,
-                "share": 0.118,
+                "share": 0.059,
                 "pct": 0
               },
-              "three": {
-                "fga": 4,
+              "corner3": {
+                "fga": 1,
                 "fgm": 0,
-                "share": 0.235,
+                "share": 0.059,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 3,
+                "fgm": 0,
+                "share": 0.176,
                 "pct": 0
               }
             },
@@ -5792,28 +6091,34 @@
             "tovPct": 26.3,
             "zones": {
               "rim": {
-                "fga": 45,
-                "fgm": 23,
-                "share": 0.6,
-                "pct": 51.1
+                "fga": 34,
+                "fgm": 19,
+                "share": 0.453,
+                "pct": 55.9
               },
               "paint": {
+                "fga": 17,
+                "fgm": 5,
+                "share": 0.227,
+                "pct": 29.4
+              },
+              "mid": {
+                "fga": 4,
+                "fgm": 0,
+                "share": 0.053,
+                "pct": 0
+              },
+              "corner3": {
                 "fga": 5,
                 "fgm": 1,
                 "share": 0.067,
                 "pct": 20
               },
-              "mid": {
-                "fga": 5,
-                "fgm": 0,
-                "share": 0.067,
-                "pct": 0
-              },
-              "three": {
-                "fga": 20,
-                "fgm": 5,
-                "share": 0.267,
-                "pct": 25
+              "above3": {
+                "fga": 15,
+                "fgm": 4,
+                "share": 0.2,
+                "pct": 26.7
               }
             },
             "sample": "ok"
@@ -5822,19 +6127,11 @@
           "notes": [
             {
               "kind": "attack",
-              "text": "Lets opponents get at the rim more: 60% of shots (team 46%).",
-              "unit": 60,
-              "team": 45.6,
-              "league": 39.2,
-              "weight": 2.3999999999999995
-            },
-            {
-              "kind": "respect",
-              "text": "Keeps opponents away from the three-point line: 27% of shots (team 39%).",
-              "unit": 26.7,
-              "team": 38.9,
-              "league": 38.5,
-              "weight": 1.6266666666666667
+              "text": "More shots against them come at the rim: 45% (team 36%).",
+              "unit": 45.3,
+              "team": 36.2,
+              "league": 30.7,
+              "weight": 1.5166666666666673
             },
             {
               "kind": "attack",
@@ -5851,6 +6148,14 @@
               "team": 92,
               "league": 91.5,
               "weight": 1.0999999999999996
+            },
+            {
+              "kind": "respect",
+              "text": "Fewer shots against them come from above-the-break three: 20% (team 31%).",
+              "unit": 20,
+              "team": 30.7,
+              "league": 32.6,
+              "weight": 1.0699999999999998
             }
           ],
           "sampleNote": "46 min, 95 possessions over 9 games."
@@ -5899,15 +6204,15 @@
             "tovPct": 0,
             "zones": {
               "rim": {
-                "fga": 2,
-                "fgm": 2,
-                "share": 0.182,
+                "fga": 3,
+                "fgm": 3,
+                "share": 0.273,
                 "pct": 100
               },
               "paint": {
-                "fga": 2,
-                "fgm": 2,
-                "share": 0.182,
+                "fga": 1,
+                "fgm": 1,
+                "share": 0.091,
                 "pct": 100
               },
               "mid": {
@@ -5916,11 +6221,17 @@
                 "share": 0.091,
                 "pct": 0
               },
-              "three": {
-                "fga": 6,
+              "corner3": {
+                "fga": 2,
+                "fgm": 0,
+                "share": 0.182,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 4,
                 "fgm": 1,
-                "share": 0.545,
-                "pct": 16.7
+                "share": 0.364,
+                "pct": 25
               }
             },
             "sample": "very small"
@@ -5939,16 +6250,16 @@
             "tovPct": 19.8,
             "zones": {
               "rim": {
-                "fga": 32,
-                "fgm": 21,
-                "share": 0.4,
-                "pct": 65.6
+                "fga": 29,
+                "fgm": 22,
+                "share": 0.363,
+                "pct": 75.9
               },
               "paint": {
-                "fga": 8,
-                "fgm": 3,
-                "share": 0.1,
-                "pct": 37.5
+                "fga": 11,
+                "fgm": 2,
+                "share": 0.138,
+                "pct": 18.2
               },
               "mid": {
                 "fga": 10,
@@ -5956,11 +6267,17 @@
                 "share": 0.125,
                 "pct": 10
               },
-              "three": {
-                "fga": 30,
-                "fgm": 9,
-                "share": 0.375,
-                "pct": 30
+              "corner3": {
+                "fga": 6,
+                "fgm": 2,
+                "share": 0.075,
+                "pct": 33.3
+              },
+              "above3": {
+                "fga": 24,
+                "fgm": 7,
+                "share": 0.3,
+                "pct": 29.2
               }
             },
             "sample": "ok"
@@ -5969,19 +6286,19 @@
           "notes": [
             {
               "kind": "attack",
+              "text": "Gives up 75.9% at the rim (22/29; team 61.9%, league 57.2%).",
+              "unit": 75.9,
+              "team": 61.9,
+              "league": 57.2,
+              "weight": 2.000000000000001
+            },
+            {
+              "kind": "attack",
               "text": "Leaky unit: gives up 104 points per 100 possessions (team 92, league 91.5).",
               "unit": 104,
               "team": 92,
               "league": 91.5,
               "weight": 1.5
-            },
-            {
-              "kind": "attack",
-              "text": "Gives up 65.6% at the rim (21/32; team 56%, league 53.1%).",
-              "unit": 65.6,
-              "team": 56,
-              "league": 53.1,
-              "weight": 1.3714285714285706
             },
             {
               "kind": "attack",
@@ -6215,15 +6532,15 @@
           "tovPct": 23.1,
           "zones": {
             "rim": {
-              "fga": 3,
+              "fga": 2,
               "fgm": 2,
-              "share": 0.333,
-              "pct": 66.7
+              "share": 0.222,
+              "pct": 100
             },
             "paint": {
-              "fga": 1,
+              "fga": 2,
               "fgm": 0,
-              "share": 0.111,
+              "share": 0.222,
               "pct": 0
             },
             "mid": {
@@ -6232,7 +6549,13 @@
               "share": 0.111,
               "pct": 0
             },
-            "three": {
+            "corner3": {
+              "fga": 0,
+              "fgm": 0,
+              "share": 0,
+              "pct": null
+            },
+            "above3": {
               "fga": 4,
               "fgm": 2,
               "share": 0.444,
@@ -6255,42 +6578,40 @@
           "tovPct": 20.2,
           "zones": {
             "rim": {
-              "fga": 141,
-              "fgm": 82,
-              "share": 0.481,
-              "pct": 58.2
+              "fga": 112,
+              "fgm": 70,
+              "share": 0.382,
+              "pct": 62.5
             },
             "paint": {
-              "fga": 22,
-              "fgm": 5,
-              "share": 0.075,
-              "pct": 22.7
+              "fga": 52,
+              "fgm": 18,
+              "share": 0.177,
+              "pct": 34.6
             },
             "mid": {
-              "fga": 25,
+              "fga": 24,
               "fgm": 6,
-              "share": 0.085,
-              "pct": 24
+              "share": 0.082,
+              "pct": 25
             },
-            "three": {
-              "fga": 105,
-              "fgm": 26,
-              "share": 0.358,
-              "pct": 24.8
+            "corner3": {
+              "fga": 25,
+              "fgm": 7,
+              "share": 0.085,
+              "pct": 28
+            },
+            "above3": {
+              "fga": 80,
+              "fgm": 19,
+              "share": 0.273,
+              "pct": 23.8
             }
           },
           "sample": "ok"
         },
         "notesFrom": "near",
         "notes": [
-          {
-            "kind": "respect",
-            "text": "Tough in the paint (floaters, hooks, short jumpers): opponents shoot 22.7% (5/22; team 35.5%, league 40.7%).",
-            "unit": 22.7,
-            "team": 35.5,
-            "league": 40.7,
-            "weight": 1.6091428571428572
-          },
           {
             "kind": "attack",
             "text": "Doesn't force many turnovers: 20.2 per 100 possessions (team 24.6, league 21.8). Be patient.",
@@ -6347,16 +6668,16 @@
             "tovPct": 23.3,
             "zones": {
               "rim": {
-                "fga": 19,
-                "fgm": 9,
-                "share": 0.731,
-                "pct": 47.4
+                "fga": 12,
+                "fgm": 7,
+                "share": 0.462,
+                "pct": 58.3
               },
               "paint": {
-                "fga": 2,
-                "fgm": 0,
-                "share": 0.077,
-                "pct": 0
+                "fga": 9,
+                "fgm": 2,
+                "share": 0.346,
+                "pct": 22.2
               },
               "mid": {
                 "fga": 1,
@@ -6364,7 +6685,13 @@
                 "share": 0.038,
                 "pct": 0
               },
-              "three": {
+              "corner3": {
+                "fga": 0,
+                "fgm": 0,
+                "share": 0,
+                "pct": null
+              },
+              "above3": {
                 "fga": 4,
                 "fgm": 2,
                 "share": 0.154,
@@ -6387,43 +6714,40 @@
             "tovPct": 23.5,
             "zones": {
               "rim": {
-                "fga": 85,
-                "fgm": 43,
-                "share": 0.512,
-                "pct": 50.6
+                "fga": 63,
+                "fgm": 36,
+                "share": 0.38,
+                "pct": 57.1
               },
               "paint": {
-                "fga": 12,
-                "fgm": 3,
-                "share": 0.072,
-                "pct": 25
+                "fga": 35,
+                "fgm": 10,
+                "share": 0.211,
+                "pct": 28.6
               },
               "mid": {
-                "fga": 14,
+                "fga": 13,
                 "fgm": 3,
-                "share": 0.084,
-                "pct": 21.4
+                "share": 0.078,
+                "pct": 23.1
               },
-              "three": {
-                "fga": 55,
-                "fgm": 17,
-                "share": 0.331,
-                "pct": 30.9
+              "corner3": {
+                "fga": 11,
+                "fgm": 3,
+                "share": 0.066,
+                "pct": 27.3
+              },
+              "above3": {
+                "fga": 44,
+                "fgm": 14,
+                "share": 0.265,
+                "pct": 31.8
               }
             },
             "sample": "ok"
           },
           "notesFrom": "near",
-          "notes": [
-            {
-              "kind": "respect",
-              "text": "Tough in the paint (floaters, hooks, short jumpers): opponents shoot 25% (3/12; team 35.5%, league 40.7%).",
-              "unit": 25,
-              "team": 35.5,
-              "league": 40.7,
-              "weight": 0.72
-            }
-          ],
+          "notes": [],
           "sampleNote": "105 min, 200 possessions over 11 games."
         },
         {
@@ -6470,16 +6794,16 @@
             "tovPct": 22.9,
             "zones": {
               "rim": {
-                "fga": 21,
-                "fgm": 14,
-                "share": 0.477,
-                "pct": 66.7
+                "fga": 16,
+                "fgm": 11,
+                "share": 0.364,
+                "pct": 68.8
               },
               "paint": {
-                "fga": 2,
-                "fgm": 0,
-                "share": 0.045,
-                "pct": 0
+                "fga": 7,
+                "fgm": 4,
+                "share": 0.159,
+                "pct": 57.1
               },
               "mid": {
                 "fga": 2,
@@ -6487,11 +6811,17 @@
                 "share": 0.045,
                 "pct": 50
               },
-              "three": {
-                "fga": 19,
+              "corner3": {
+                "fga": 2,
+                "fgm": 0,
+                "share": 0.045,
+                "pct": 0
+              },
+              "above3": {
+                "fga": 17,
                 "fgm": 2,
-                "share": 0.432,
-                "pct": 10.5
+                "share": 0.386,
+                "pct": 11.8
               }
             },
             "sample": "small"
@@ -6510,16 +6840,16 @@
             "tovPct": 19.2,
             "zones": {
               "rim": {
-                "fga": 110,
-                "fgm": 58,
-                "share": 0.466,
-                "pct": 52.7
+                "fga": 75,
+                "fgm": 47,
+                "share": 0.318,
+                "pct": 62.7
               },
               "paint": {
-                "fga": 16,
-                "fgm": 5,
-                "share": 0.068,
-                "pct": 31.3
+                "fga": 51,
+                "fgm": 17,
+                "share": 0.216,
+                "pct": 33.3
               },
               "mid": {
                 "fga": 20,
@@ -6527,11 +6857,17 @@
                 "share": 0.085,
                 "pct": 25
               },
-              "three": {
-                "fga": 90,
-                "fgm": 29,
-                "share": 0.381,
-                "pct": 32.2
+              "corner3": {
+                "fga": 18,
+                "fgm": 7,
+                "share": 0.076,
+                "pct": 38.9
+              },
+              "above3": {
+                "fga": 72,
+                "fgm": 22,
+                "share": 0.305,
+                "pct": 30.6
               }
             },
             "sample": "ok"
@@ -6545,6 +6881,14 @@
               "team": 24.6,
               "league": 21.8,
               "weight": 1.3500000000000005
+            },
+            {
+              "kind": "attack",
+              "text": "Gives up 38.9% from the corner three (7/18; team 31.8%, league 30.9%).",
+              "unit": 38.9,
+              "team": 31.8,
+              "league": 30.9,
+              "weight": 0.7302857142857141
             }
           ],
           "sampleNote": "134 min, 265 possessions over 12 games."
@@ -6718,16 +7062,16 @@
     "tovPct": 24.6,
     "zones": {
       "rim": {
-        "fga": 364,
-        "fgm": 204,
-        "share": 0.456,
-        "pct": 56
+        "fga": 289,
+        "fgm": 179,
+        "share": 0.362,
+        "pct": 61.9
       },
       "paint": {
-        "fga": 62,
-        "fgm": 22,
-        "share": 0.078,
-        "pct": 35.5
+        "fga": 137,
+        "fgm": 47,
+        "share": 0.171,
+        "pct": 34.3
       },
       "mid": {
         "fga": 62,
@@ -6735,11 +7079,17 @@
         "share": 0.078,
         "pct": 17.7
       },
-      "three": {
-        "fga": 311,
-        "fgm": 89,
-        "share": 0.389,
-        "pct": 28.6
+      "corner3": {
+        "fga": 66,
+        "fgm": 21,
+        "share": 0.083,
+        "pct": 31.8
+      },
+      "above3": {
+        "fga": 245,
+        "fgm": 68,
+        "share": 0.307,
+        "pct": 27.8
       }
     },
     "sample": "ok"
@@ -6758,35 +7108,40 @@
     "tovPct": 21.8,
     "zones": {
       "rim": {
-        "fga": 7617,
-        "fgm": 4044,
-        "share": 0.392,
-        "pct": 53.1
+        "fga": 5989,
+        "fgm": 3426,
+        "share": 0.307,
+        "pct": 57.2
       },
       "paint": {
-        "fga": 2491,
-        "fgm": 1015,
-        "share": 0.128,
-        "pct": 40.7
+        "fga": 4201,
+        "fgm": 1660,
+        "share": 0.215,
+        "pct": 39.5
       },
       "mid": {
-        "fga": 1841,
-        "fgm": 534,
-        "share": 0.095,
-        "pct": 29
+        "fga": 1804,
+        "fgm": 529,
+        "share": 0.093,
+        "pct": 29.3
       },
-      "three": {
-        "fga": 7476,
-        "fgm": 2215,
-        "share": 0.385,
-        "pct": 29.6
+      "corner3": {
+        "fga": 1144,
+        "fgm": 353,
+        "share": 0.059,
+        "pct": 30.9
+      },
+      "above3": {
+        "fga": 6364,
+        "fgm": 1871,
+        "share": 0.326,
+        "pct": 29.4
       }
     },
     "sample": "ok"
   },
   "caveats": [
     "Only 12 opponent games with lineup data (asked for 15).",
-    "Threes can't be split into corner and above-the-break: the feed has no shot locations for these games.",
     "Overtime is left out."
   ]
 }
