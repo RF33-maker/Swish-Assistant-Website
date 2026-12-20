@@ -21,6 +21,7 @@ import { AdminRoute, ProtectedRoute, TeamRoute } from "./lib/protected-route";
 import { CookieBanner } from "@/components/CookieBanner";
 import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
+import { TeamWidgetSync } from "@/lib/teamWidget";
 import { lazyWithReload } from "@/lib/lazyWithReload";
 import { AskSwishPanel } from "@/components/ask-swish/lazyPanel";
 
@@ -302,6 +303,8 @@ function App() {
                   {/* The app needs an account; the first sign-in gets a short tour of Home. */}
                   {isNativeApp && <AppAuthGate />}
                   {isNativeApp && <AppTour />}
+                  {/* The home-screen Team widget offers the teams you follow. */}
+                  {isNativeApp && <TeamWidgetSync />}
                   {intro && <AppIntro />}
                   <ConditionalAnalytics />
                   {/* The app sets essential storage only, so it has nothing to ask. */}
