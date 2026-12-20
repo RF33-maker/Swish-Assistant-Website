@@ -1021,7 +1021,7 @@ export default function ShareableCard({
 
         {/* Auth gate dialog — shown when a non-member clicks the download button */}
         <Dialog open={authOpen} onOpenChange={setAuthOpen}>
-          <DialogContent className="max-w-sm p-0 overflow-hidden rounded-2xl border-0 shadow-2xl dark:bg-neutral-900">
+          <DialogContent overlayClassName="z-[70]" className="z-[70] max-w-sm p-0 overflow-hidden rounded-2xl border-0 shadow-2xl dark:bg-neutral-900">
             <DialogTitle className="sr-only">Free membership</DialogTitle>
             <DialogDescription className="sr-only">
               Create a free account to unlock card downloads and more.
@@ -1105,7 +1105,9 @@ export default function ShareableCard({
 
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent
-            className={`w-[calc(100vw-16px)] ${wide ? "max-w-[540px]" : "max-w-lg"} p-0 bg-transparent border-none shadow-none max-h-[92vh] overflow-hidden flex flex-col [&>button]:bg-white/95 [&>button]:rounded-full [&>button]:p-1.5 [&>button]:right-2 [&>button]:top-2 [&>button]:text-slate-700 [&>button]:shadow-md [&>button]:z-20`}
+            // Above an expanded trading card (z-[60]), still under toasts.
+            overlayClassName="z-[70]"
+            className={`z-[70] w-[calc(100vw-16px)] ${wide ? "max-w-[540px]" : "max-w-lg"} p-0 bg-transparent border-none shadow-none max-h-[92vh] overflow-hidden flex flex-col [&>button]:bg-white/95 [&>button]:rounded-full [&>button]:p-1.5 [&>button]:right-2 [&>button]:top-2 [&>button]:text-slate-700 [&>button]:shadow-md [&>button]:z-20`}
           >
             <DialogTitle className="sr-only">
               Share {title} for {player.name}
