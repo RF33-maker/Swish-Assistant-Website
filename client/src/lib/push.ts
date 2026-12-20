@@ -2,10 +2,15 @@ import { useCallback, useEffect, useState } from "react";
 import { registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "@/lib/supabase";
-import { isNativeApp } from "@/lib/nativeApp";
+import { toast } from "@/hooks/use-toast";
+import { isNativeApp, nativePlatform } from "@/lib/nativeApp";
 
 /**
- * Push notifications in the iOS app.
+ * Push notifications in the app.
+ *
+ * - Android goes through Firebase: android/app/google-services.json in the
+ *   build, FCM_SERVICE_ACCOUNT on the server (server/fcm.ts). A build without
+ *   that file treats push as unsupported, since registering would crash it.
  *
  * - The phone's token is saved with register_push_token
  *   (supabase/migrations/20261209_push_tokens.sql), against whoever is signed
@@ -21,13 +26,25 @@ import { isNativeApp } from "@/lib/nativeApp";
 
 export type PushPermission = "unsupported" | "prompt" | "granted" | "denied";
 
-// The app's own plugin, in ios/App/App/AppViewController.swift.
+// The app's own plugin (AppViewController.swift / DevicePlugin.java).
 const Device = registerPlugin<{
   pushEnvironment(): Promise<{ environment: "development" | "production" }>;
   openSettings(): Promise<void>;
+  pushAvailable(): Promise<{ available: boolean }>;
 }>("Device");
 
 const TOKEN_KEY = "swish.pushToken";
+
+let supportedCheck: Promise<boolean> | null = null;
+/** iPhones always; Android only when the build has Firebase. */
+function pushSupported(): Promise<boolean> {
+  if (!isNativeApp) return Promise.resolve(false);
+  if (nativePlatform === "ios") return Promise.resolve(true);
+  supportedCheck ??= Device.pushAvailable()
+    .then((r) => r.available)
+    .catch(() => false);
+  return supportedCheck;
+}
 let currentToken: string | null = localStorage.getItem(TOKEN_KEY);
 let installed = false;
 
@@ -37,7 +54,7 @@ async function saveToken(token: string) {
   const { data } = await supabase.auth.getSession();
   if (!data.session) return; // saved when they sign in
   const { environment } = await Device.pushEnvironment().catch(() => ({ environment: "production" as const }));
-  const { error } = await supabase.rpc("register_push_token", { p_token: token, p_platform: "ios", p_environment: environment });
+  const { error } = await supabase.rpc("register_push_token", { p_token: token, p_platform: nativePlatform, p_environment: environment });
   if (error) console.error("[push] saving the device token failed", error);
 }
 
@@ -47,7 +64,7 @@ async function forgetToken(token: string) {
 }
 
 export async function getPushPermission(): Promise<PushPermission> {
-  if (!isNativeApp) return "unsupported";
+  if (!(await pushSupported())) return "unsupported";
   const { receive } = await PushNotifications.checkPermissions();
   if (receive === "granted") return "granted";
   if (receive === "denied") return "denied";
@@ -59,7 +76,7 @@ export async function getPushPermission(): Promise<PushPermission> {
  * phone. Safe to call often: once answered, iOS never shows the prompt again.
  */
 export async function enablePush(): Promise<PushPermission> {
-  if (!isNativeApp) return "unsupported";
+  if (!(await pushSupported())) return "unsupported";
   let permission = await getPushPermission();
   if (permission === "prompt") {
     const { receive } = await PushNotifications.requestPermissions();
@@ -74,9 +91,26 @@ export function openAppSettings() {
 }
 
 /** Run once at start-up, in the app only. */
-export function installPush() {
-  if (!isNativeApp || installed) return;
+export async function installPush() {
+  if (installed || !(await pushSupported())) return;
   installed = true;
+
+  if (nativePlatform === "android") {
+    // Android 8+ files every alert under a channel, which people can mute in Settings.
+    // server/fcm.ts sends to "alerts".
+    void PushNotifications.createChannel({
+      id: "alerts",
+      name: "Game alerts",
+      description: "Scores, finals and big games for who you follow",
+      importance: 4,
+      visibility: 1,
+      sound: "default",
+    }).catch(() => {});
+    // Android doesn't show an alert while the app is open, so say it in the app.
+    void PushNotifications.addListener("pushNotificationReceived", (n) => {
+      if (n.title || n.body) toast({ title: n.title ?? "Swish Assistant", description: n.body });
+    });
+  }
 
   void PushNotifications.addListener("registration", ({ value }) => void saveToken(value));
   void PushNotifications.addListener("registrationError", (err) => console.error("[push] registration failed", err));
