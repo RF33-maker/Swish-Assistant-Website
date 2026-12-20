@@ -12,6 +12,7 @@ import { generateMaskedPhoto } from "@/lib/photoMasking";
 import { photoChangeReaches, playerPhotoUrl, usePlayerPhotoChange } from "@/lib/playerPhotos";
 import { HALLOWEEN_SUFFIX, isReelTemplate, renderSocialCardToBlob } from "@/lib/socialCardCapture";
 import { isHalloweenSeason } from "@/lib/cardStyle";
+import { CHRISTMAS_SUFFIX, isChristmasSeason } from "@/lib/christmasSnow";
 import { shareImageFile, supportsFileSharing } from "@/lib/shareImage";
 import { DEFAULT_ACCENT, PERFORMANCE_STYLES, isPerformanceStyle } from "@/lib/generatePerformanceStyles";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
@@ -487,7 +488,13 @@ export default function TopPerformancesStudio() {
   // Seasonal: a light Halloween layer (cobweb, bats, a spider) over whichever template is picked.
   const halloweenSeason = isHalloweenSeason();
   const [halloweenTouch, setHalloweenTouch] = useStoredState<boolean>(`${STORE}:halloween`, true);
-  const cardTemplate = halloweenSeason && halloweenTouch ? `${selectedTemplate}${HALLOWEEN_SUFFIX}` : selectedTemplate;
+  // Seasonal: snow falling in from the top of the card, through December into early January.
+  const christmasSeason = isChristmasSeason();
+  const [christmasSnow, setChristmasSnow] = useStoredState<boolean>(`${STORE}:christmas`, true);
+  const cardTemplate =
+    selectedTemplate +
+    (halloweenSeason && halloweenTouch ? HALLOWEEN_SUFFIX : "") +
+    (christmasSeason && christmasSnow ? CHRISTMAS_SUFFIX : "");
   const [hierarchyReady, setHierarchyReady] = useState(false);
   const [queueIds, setQueueIds] = useState<string[]>([]);
   const [queueCardCache, setQueueCardCache] = useState<Record<string, PlayerPerformanceV1Data>>({});
@@ -1685,6 +1692,18 @@ export default function TopPerformancesStudio() {
                   className="h-4 w-4 accent-[#f97316]"
                 />
                 🎃 Halloween touch <span className="opacity-70">(cobweb and bats, until 7 Nov)</span>
+              </label>
+            )}
+
+            {christmasSeason && (
+              <label className="flex cursor-pointer items-center justify-center gap-2 text-[13px] text-[color:var(--ch-text-2)]" data-testid="toggle-christmas">
+                <input
+                  type="checkbox"
+                  checked={christmasSnow}
+                  onChange={(e) => setChristmasSnow(e.target.checked)}
+                  className="h-4 w-4 accent-[#f97316]"
+                />
+                ❄️ Christmas snow <span className="opacity-70">(falling from the top, until 6 Jan)</span>
               </label>
             )}
 
