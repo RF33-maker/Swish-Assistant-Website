@@ -12,6 +12,7 @@ import AppTabBar from "@/components/layout/AppTabBar";
 import AppIntro, { shouldPlayIntro } from "@/components/AppIntro";
 import AppAuthGate from "@/components/app/AppAuthGate";
 import AppTour from "@/components/app/AppTour";
+import AppOnboarding from "@/components/app/AppOnboarding";
 import { isNativeApp } from "@/lib/nativeApp";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import NotFound from "@/pages/not-found";
@@ -288,6 +289,7 @@ function App() {
                   {/* The app needs an account; the first sign-in gets a short tour of Home. */}
                   {isNativeApp && <AppAuthGate />}
                   {isNativeApp && <AppTour />}
+                  {isNativeApp && <AppOnboarding />}
                   {/* The home-screen Team widget offers the teams you follow. */}
                   {isNativeApp && <TeamWidgetSync />}
                   {intro && <AppIntro />}
