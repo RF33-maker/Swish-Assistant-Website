@@ -5,6 +5,7 @@ import { BarChart3, Compass, Home, Radio, Rss } from "lucide-react"
 import { useScores } from "@/lib/scores"
 import { useFeedUnread } from "@/lib/feed"
 import { EXPLORE_PATHS, TAB_ROUTES, goBack, isTabRoot } from "@/lib/appHistory"
+import { nativePlatform } from "@/lib/nativeApp"
 
 const tabClass = (active: boolean) =>
   `relative z-10 flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors duration-300 active:scale-95 ${
@@ -54,6 +55,23 @@ export default function AppTabBar() {
     }
   }, [setLocation])
 
+  const here = useRef(location)
+  here.current = location
+  // Android's back button and gesture: back one screen, as the header's arrow
+  // does; on Home it leaves the app, from another tab's root it goes to Home.
+  useEffect(() => {
+    if (nativePlatform !== "android") return
+    const listener = CapacitorApp.addListener("backButton", () => {
+      const path = here.current
+      if (path === "/") void CapacitorApp.minimizeApp()
+      else if (isTabRoot(path)) setLocation("/")
+      else goBack(path, setLocation)
+    })
+    return () => {
+      void listener.then((l) => l.remove())
+    }
+  }, [setLocation])
+
   // A new screen starts at the top; going back keeps the place you left.
   const wentBack = useRef(false)
   useEffect(() => {
@@ -69,10 +87,10 @@ export default function AppTabBar() {
   }, [location])
 
   // An iPhone has no back button, so a swipe in from the left edge goes back,
-  // the same way as the header's back arrow.
-  const here = useRef(location)
-  here.current = location
+  // the same way as the header's back arrow. Android has its own back gesture
+  // from that edge, so doing it here too would go back twice.
   useEffect(() => {
+    if (nativePlatform === "android") return
     let start: { x: number; y: number } | null = null
     const onStart = (e: TouchEvent) => {
       const touch = e.touches[0]

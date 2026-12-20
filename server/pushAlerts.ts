@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import { supabaseAdmin } from "./supabaseServiceClient";
 import { runLiveActivities } from "./liveActivities";
-import { apnsConfigured, sendPushes, type ApnsEnvironment } from "./apns";
+import { pushConfigured, sendPushes, PUSH_NOT_CONFIGURED, type PushPhone } from "./push";
 import {
   detectGameAlerts,
   type AlertEventRow,
@@ -324,7 +324,7 @@ export async function gameMoments(opts: RunOptions = {}): Promise<GameMoments[]>
 
 export interface Person {
   userId: string;
-  tokens: Array<{ token: string; environment: ApnsEnvironment }>;
+  tokens: PushPhone[];
   enabled: boolean;
   following: string[];
   leagues: string[];
@@ -390,7 +390,9 @@ async function plusHolders(userIds: string[]): Promise<Set<string>> {
 }
 
 async function loadPeople({ checkPlus = true }: { checkPlus?: boolean } = {}): Promise<Person[]> {
-  const { data: tokens, error } = await supabaseAdmin.from("push_tokens").select("token, user_id, environment");
+  const { data: tokens, error } = await supabaseAdmin
+    .from("push_tokens")
+    .select("token, user_id, environment, platform");
   if (error) throw error;
   if (!tokens?.length) return [];
   const userIds = Array.from(new Set(tokens.map((t: any) => t.user_id as string)));
@@ -401,8 +403,8 @@ async function loadPeople({ checkPlus = true }: { checkPlus?: boolean } = {}): P
   const settingsBy = new Map(settings.map((r) => [r.user_id as string, r]));
   const followsBy = new Map<string, any[]>();
   for (const f of follows) followsBy.set(f.user_id, [...(followsBy.get(f.user_id) ?? []), f]);
-  const tokensBy = new Map<string, Array<{ token: string; environment: ApnsEnvironment }>>();
-  for (const t of tokens as any[]) tokensBy.set(t.user_id, [...(tokensBy.get(t.user_id) ?? []), { token: t.token, environment: t.environment }]);
+  const tokensBy = new Map<string, PushPhone[]>();
+  for (const t of tokens as any[]) tokensBy.set(t.user_id, [...(tokensBy.get(t.user_id) ?? []), { token: t.token, environment: t.environment, platform: t.platform }]);
 
   const people = userIds.map((userId) => {
     const s = settingsBy.get(userId);
@@ -463,7 +465,7 @@ export function wants(person: Person, game: GameMoments, alert: DetectedAlert): 
 
 export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> {
   const summary: RunSummary = { games: 0, moments: 0, people: 0, planned: [], sent: 0, failed: 0, removedTokens: 0 };
-  if (!opts.dryRun && !apnsConfigured()) return { ...summary, skipped: "APNS_KEY isn't set." };
+  if (!opts.dryRun && !pushConfigured()) return { ...summary, skipped: PUSH_NOT_CONFIGURED };
 
   // Games first: most minutes have none, and then there is nothing else to load.
   const games = await gameMoments(opts);
@@ -550,7 +552,7 @@ export async function runPushAlerts(opts: RunOptions = {}): Promise<RunSummary> 
 export async function removeDeadTokens(results: Awaited<ReturnType<typeof sendPushes>>): Promise<number> {
   const dead = results.filter((r) => r.unregistered).map((r) => r.token);
   if (dead.length) await supabaseAdmin.from("push_tokens").delete().in("token", dead);
-  for (const r of results.filter((x) => !x.ok && !x.unregistered)) console.error(`[PushAlerts] APNs ${r.status} ${r.reason ?? ""}`);
+  for (const r of results.filter((x) => !x.ok && !x.unregistered)) console.error(`[PushAlerts] push ${r.status} ${r.reason ?? ""}`);
   return dead.length;
 }
 
@@ -657,7 +659,7 @@ export async function runPickemReminder(opts: ReminderOptions = {}): Promise<Rem
   const summary: ReminderSummary = { week, audience, games: 0, openGames: 0, people: 0, planned: [], sent: 0, failed: 0, removedTokens: 0 };
   if (!opts.force && !isReminderTime(now)) return { ...summary, skipped: "Not 9am on a Monday in the UK." };
   if (audience === "off") return { ...summary, skipped: "The Pick'em reminder is off (PICKEM_REMINDER)." };
-  if (!opts.dryRun && !apnsConfigured()) return { ...summary, skipped: "APNS_KEY isn't set." };
+  if (!opts.dryRun && !pushConfigured()) return { ...summary, skipped: PUSH_NOT_CONFIGURED };
 
   const { games, logos } = await pickemWeekGames(week);
   summary.games = games.length;
@@ -827,7 +829,7 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
     const userId = await requireAdmin(req, res);
     if (!userId) return;
     try {
-      if (!apnsConfigured()) return res.status(503).json({ error: "APNS_KEY isn't set." });
+      if (!pushConfigured()) return res.status(503).json({ error: PUSH_NOT_CONFIGURED });
       const gameKey = String(req.body?.game ?? "").trim();
       const alertKey = String(req.body?.alert ?? "final").trim();
       if (!gameKey) return res.status(400).json({ error: "Say which game: { game: \"<game key>\" }." });
@@ -835,7 +837,7 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
       const [moments] = await gameMoments({ gameKeys: [gameKey], ignoreFreshness: true });
       const alert = moments?.alerts.find((a) => a.alertKey === alertKey);
       if (!moments || !alert) return res.status(404).json({ error: `That game has no ${alertKey} moment.`, found: moments?.alerts.map((a) => a.alertKey) ?? [] });
-      const { data: tokens } = await supabaseAdmin.from("push_tokens").select("token, environment").eq("user_id", userId);
+      const { data: tokens } = await supabaseAdmin.from("push_tokens").select("token, environment, platform").eq("user_id", userId);
       if (!tokens?.length) return res.status(404).json({ error: "Your account has no phone with notifications allowed." });
       const msg = {
         title: alert.title,
@@ -844,7 +846,7 @@ export function registerPushAlertRoutes(app: Express, { requireAdmin }: { requir
         threadId: `game-${gameKey}`,
         imageUrl: imageFor({ teamKeys: new Set<string>() } as Person, moments, alert) ?? undefined,
       };
-      const results = await sendPushes(tokens.map((t: any) => ({ token: t.token, environment: t.environment, message: msg })));
+      const results = await sendPushes(tokens.map((t: any) => ({ token: t.token, environment: t.environment, platform: t.platform, message: msg })));
       res.json({ message: msg, results: results.map((r) => ({ ok: r.ok, status: r.status, reason: r.reason })) });
     } catch (err: any) {
       console.error("[PushAlerts] test failed", err?.message);

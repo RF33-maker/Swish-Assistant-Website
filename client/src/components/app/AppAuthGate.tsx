@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/supabase";
 import { queryClient } from "@/lib/queryClient";
 import { SITE_ORIGIN } from "@/lib/nativeApp";
-import { queueAppTour } from "@/lib/appTour";
+import { queueAppOnboarding } from "@/lib/appOnboarding";
 import { PASSWORD_REQUIREMENTS, validatePassword } from "@shared/passwordPolicy";
 import SwishMark from "@/assets/swish-mark-512.png";
 
@@ -20,7 +20,7 @@ import SwishMark from "@/assets/swish-mark-512.png";
  * Sign in, create an account (the website's own registration, with the same
  * consent boxes), or reset a password. A new account confirms its email
  * before it can sign in, as on the website. Signing in here queues the
- * first-time walkthrough (lib/appTour.ts).
+ * first-run setup (lib/appOnboarding.ts), then the Home walkthrough.
  *
  * The pages its consent text links to, and the email links' landing pages,
  * stay reachable while signed out; the screen keeps what's typed while one
@@ -84,7 +84,7 @@ function GateScreen({ hidden }: { hidden: boolean }) {
       if (/not confirmed/i.test(failed.message)) return setUnconfirmed(true);
       return setError(/invalid login/i.test(failed.message) ? "That email and password don't match an account." : failed.message);
     }
-    queueAppTour();
+    queueAppOnboarding(data.user);
     setLocation("/");
     queryClient.setQueryData(["user"], data.user);
     // Anything fetched while signed out (follows, the Feed) loads again as this account.

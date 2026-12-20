@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { appTourQueued, finishAppTour } from "@/lib/appTour";
+import { appOnboardingQueued, ONBOARDING_DONE_EVENT } from "@/lib/appOnboarding";
 
 /**
  * The first-time walkthrough: after the first sign-in on a phone, Home dims
@@ -70,13 +71,20 @@ export default function AppTour() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
   const [open, setOpen] = useState(false);
+  // The first-run setup (AppOnboarding) goes first; this starts when it ends.
+  const [setupDone, setSetupDone] = useState(0);
+  useEffect(() => {
+    const done = () => setSetupDone((n) => n + 1);
+    window.addEventListener(ONBOARDING_DONE_EVENT, done);
+    return () => window.removeEventListener(ONBOARDING_DONE_EVENT, done);
+  }, []);
 
   // Starts on Home, once signed in: queued by a first sign-in, or asked for
   // with ?tour (Explore's "App tour" row). Holds off while the opening plays.
   useEffect(() => {
     if (open || !user || location !== "/") return;
     const asked = new URLSearchParams(window.location.search).has("tour");
-    if (!asked && !appTourQueued()) return;
+    if (!asked && (!appTourQueued() || appOnboardingQueued())) return;
     if (asked) window.history.replaceState(window.history.state, "", "/");
     const root = document.documentElement;
     let timer = 0;
@@ -92,7 +100,7 @@ export default function AppTour() {
       observer.disconnect();
       window.clearTimeout(timer);
     };
-  }, [open, user, location]);
+  }, [open, user, location, setupDone]);
 
   // Leaving Home some other way (a notification opened, say) ends it.
   useEffect(() => {

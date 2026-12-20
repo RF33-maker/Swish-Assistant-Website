@@ -13,7 +13,11 @@ export const SITE_ORIGIN = import.meta.env.VITE_NATIVE_SITE_ORIGIN || "https://s
 
 export const isNativeApp = Capacitor.isNativePlatform();
 
-// The app's own plugin, in ios/App/App/AppViewController.swift.
+/** "ios" or "android" in the app, "web" in a browser. */
+export const nativePlatform = Capacitor.getPlatform() as "ios" | "android" | "web";
+
+// The app's own plugins: ios/App/App/AppViewController.swift and
+// android/app/src/main/java/com/swishassistant/app/.
 const Photos = registerPlugin<{ saveImage(options: { data: string }): Promise<void> }>("Photos");
 const Device = registerPlugin<{ setAppearance(options: { dark: boolean }): Promise<void> }>("Device");
 
@@ -60,7 +64,10 @@ async function saveInApp(blob: Blob, fileName: string): Promise<"photos" | "shar
       if ((err as { code?: string }).code === "DENIED") {
         toast({
           title: "Photos access is off",
-          description: "Turn it on in Settings › Swish Assistant › Photos, or save from the share sheet.",
+          description:
+            nativePlatform === "android"
+              ? "Allow storage for Swish Assistant in your phone's Settings, or save from the share sheet."
+              : "Turn it on in Settings › Swish Assistant › Photos, or save from the share sheet.",
         });
       } else {
         console.error("[nativeApp] saving to Photos failed", err);
@@ -175,7 +182,8 @@ export function installNativeApp() {
     { capture: true, passive: true },
   );
 
-  void Keyboard.setAccessoryBarVisible({ isVisible: false });
+  // iOS only: Android has no accessory bar.
+  if (nativePlatform === "ios") void Keyboard.setAccessoryBarVisible({ isVisible: false }).catch(() => {});
   void Keyboard.addListener("keyboardWillShow", (info) => {
     // For Home's docked bar: the full screen height (taken before the page
     // shrinks) and the keyboard's, so it can ride up with the keyboard.

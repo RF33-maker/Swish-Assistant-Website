@@ -236,7 +236,7 @@ export default function NotificationsPage() {
               <div className="mt-6 flex items-center gap-3 py-3 border-t border-[color:var(--ch-border)]">
                 <div className="flex-1 min-w-0">
                   <div className="text-[15px] font-semibold text-[color:var(--ch-text)]">
-                    {permission === "prompt" ? "Allow notifications on this iPhone" : "Notifications are off on this iPhone"}
+                    {permission === "prompt" ? "Allow notifications on this phone" : "Notifications are off on this phone"}
                   </div>
                   <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">
                     {permission === "prompt"

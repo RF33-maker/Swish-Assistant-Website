@@ -4,7 +4,7 @@ import { supabaseAdmin } from "../supabaseServiceClient";
 import { getLeagueSides } from "../teamSides";
 import { isSameTeam } from "@shared/teamIdentity";
 import { planFor } from "../billing/entitlements";
-import { apnsConfigured, sendPushes, type ApnsEnvironment } from "../apns";
+import { pushConfigured, sendPushes, type PushPhone } from "../push";
 import { removeDeadTokens } from "../pushAlerts";
 import { deliverToInboxWithId, inboxBody, inboxHas } from "../inbox";
 import { callerOf, claimContext, claimForSlug, claimForUser, upcomingSchedule } from "./prepRoutes";
@@ -74,10 +74,10 @@ export interface ScoutResult {
 
 const RUN_BUDGET_MS = 45_000;
 
-async function phonesOf(userId: string): Promise<Array<{ token: string; environment: ApnsEnvironment }>> {
+async function phonesOf(userId: string): Promise<PushPhone[]> {
   const [{ data: settings }, { data: tokens }] = await Promise.all([
     supabaseAdmin.from("notification_settings").select("enabled").eq("user_id", userId).maybeSingle(),
-    supabaseAdmin.from("push_tokens").select("token, environment").eq("user_id", userId),
+    supabaseAdmin.from("push_tokens").select("token, environment, platform").eq("user_id", userId),
   ]);
   if (settings && (settings as any).enabled === false) return [];
   return (tokens || []) as any;
@@ -85,7 +85,7 @@ async function phonesOf(userId: string): Promise<Array<{ token: string; environm
 
 /** Sends the push once per person and game (push_alert_log), to every phone they have. */
 async function pushOnce(userId: string, report: PlayerScoutReport, itemId: string): Promise<number> {
-  if (!apnsConfigured()) return 0;
+  if (!pushConfigured()) return 0;
   const phones = await phonesOf(userId);
   if (!phones.length) return 0;
   const eventKey = `player_scout:${report.fixture.gameKey}`;
@@ -261,7 +261,7 @@ export function registerPlayerReportRoutes(app: Express) {
       const item = playerScoutInboxItem(report);
       const itemId = await deliverToInboxWithId(caller.id, { ...item, title: `[Test] ${item.title}`, dedupeKey: `test:${item.dedupeKey}:${Date.now()}` });
       let pushed = 0;
-      if (itemId && apnsConfigured()) {
+      if (itemId && pushConfigured()) {
         const phones = await phonesOf(caller.id);
         const results = await sendPushes(phones.map((p) => ({ ...p, message: { ...playerScoutPush(report, itemId), title: `[Test] ${playerScoutPush(report, itemId).title}` } })));
         await removeDeadTokens(results);

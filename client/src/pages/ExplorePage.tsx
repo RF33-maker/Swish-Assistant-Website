@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
   Bell, Camera, CircleUserRound, ChevronRight, Clock3, Cookie, Crosshair, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Inbox, ListChecks, Mail,
-  MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Trophy, UserCheck, UserRound, Users,
+  MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Sparkles, Trophy, UserCheck, UserRound, Users,
 } from "lucide-react";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { fixtureWhen, usePrep } from "@/lib/prep";
@@ -233,6 +233,7 @@ export default function ExplorePage() {
 
         {/* What the website keeps in its footer. Apps don't have footers, so it lives here. */}
         <Section title="More">
+          {isNativeApp && <Row href="/?welcome" icon={icon(Sparkles)} label="Set up again" detail="Look, leagues, players and notifications." />}
           {isNativeApp && <Row href="/?tour" icon={icon(Signpost)} label="App tour" detail="A quick look at where everything is." />}
           <Row href="/swish-score" icon={icon(Gauge)} label="How Swish Score works" />
           <Row href="/contact-sales" icon={icon(Mail)} label="Contact us" />
