@@ -1,6 +1,7 @@
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
 import { PhotoOverlayPlayerPerformanceCardV1 } from "./PhotoOverlayPlayerPerformanceCardV1";
 import { HalloweenCardOverlay } from "./HalloweenCardOverlay";
+import { ChristmasSnowOverlay } from "./ChristmasSnowOverlay";
 import { parseCardTemplate } from "@/lib/socialCardCapture";
 import { isPerformanceStyle } from "@/lib/generatePerformanceStyles";
 import { PerformanceStyleCard } from "./PerformanceStyleCard";
@@ -23,18 +24,28 @@ const TEMPLATES: Record<string, string> = {
 };
 
 export function PlayerPerformanceCardV1({ data, template: templateKey = "default" }: Props) {
-  const { base: template, halloween } = parseCardTemplate(templateKey);
-  if (isPerformanceStyle(template)) return <PerformanceStyleCard data={data} style={template} />;
+  const { base: template, halloween, christmas } = parseCardTemplate(templateKey);
+  if (isPerformanceStyle(template)) {
+    const card = <PerformanceStyleCard data={data} style={template} />;
+    if (!christmas) return card;
+    return (
+      <div style={{ position: "relative", width: 1080, height: 1350, overflow: "hidden" }}>
+        {card}
+        <ChristmasSnowOverlay height={1350} />
+      </div>
+    );
+  }
   if (template.startsWith("photo-overlay")) {
     const reel = template.endsWith("-reel");
     const historic = template.startsWith("photo-overlay-historic");
     const card = <PhotoOverlayPlayerPerformanceCardV1 data={data} reel={reel} historic={historic} halloween={halloween} />;
-    if (!halloween) return card;
+    if (!halloween && !christmas) return card;
     // Same outer size as the card itself, so the capture still takes the card's first child.
     return (
       <div style={{ position: "relative", width: 1080, height: reel ? 1920 : 1350, overflow: "hidden" }}>
         {card}
-        <HalloweenCardOverlay height={reel ? 1920 : 1350} />
+        {halloween && <HalloweenCardOverlay height={reel ? 1920 : 1350} />}
+        {christmas && <ChristmasSnowOverlay height={reel ? 1920 : 1350} />}
       </div>
     );
   }
@@ -241,6 +252,7 @@ export function PlayerPerformanceCardV1({ data, template: templateKey = "default
       </div>
 
       {halloween && <HalloweenCardOverlay height={1350} />}
+      {christmas && <ChristmasSnowOverlay height={1350} />}
     </div>
   );
 }

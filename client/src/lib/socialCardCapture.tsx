@@ -1,8 +1,9 @@
 import { createRoot } from "react-dom/client";
 import { PlayerPerformanceCardV1 } from "@/components/social/PlayerPerformanceCardV1";
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
-import { ensureFonts, isPerformanceStyle, renderPerformanceStyleBlob } from "@/lib/generatePerformanceStyles";
+import { ensureFonts, isPerformanceStyle, renderPerformanceStyle, renderPerformanceStyleBlob } from "@/lib/generatePerformanceStyles";
 import { bakeArchivePhoto } from "@/lib/archivePhoto";
+import { CHRISTMAS_SUFFIX, drawSnow } from "@/lib/christmasSnow";
 
 /** Seasonal layers ride along on the template key ("photo-overlay+halloween"), so every
  *  caller that already passes a template carries them through untouched. */
@@ -14,9 +15,21 @@ export function isReelTemplate(template: string): boolean {
   return base.startsWith("photo-overlay") && base.endsWith("-reel");
 }
 
-export function parseCardTemplate(template: string): { base: string; halloween: boolean } {
-  const halloween = template.endsWith(HALLOWEEN_SUFFIX);
-  return { base: halloween ? template.slice(0, -HALLOWEEN_SUFFIX.length) : template, halloween };
+export function parseCardTemplate(template: string): { base: string; halloween: boolean; christmas: boolean } {
+  let base = template;
+  let halloween = false;
+  let christmas = false;
+  for (;;) {
+    if (base.endsWith(HALLOWEEN_SUFFIX)) {
+      halloween = true;
+      base = base.slice(0, -HALLOWEEN_SUFFIX.length);
+    } else if (base.endsWith(CHRISTMAS_SUFFIX)) {
+      christmas = true;
+      base = base.slice(0, -CHRISTMAS_SUFFIX.length);
+    } else {
+      return { base, halloween, christmas };
+    }
+  }
 }
 
 const CARD_WIDTH = 1080;
@@ -86,9 +99,14 @@ export async function renderSocialCardToBlob(
   data: PlayerPerformanceV1Data,
   template: string,
 ): Promise<Blob | null> {
-  const { base } = parseCardTemplate(template);
+  const { base, christmas } = parseCardTemplate(template);
   // The canvas styles draw their own pixels; nothing to capture.
-  if (isPerformanceStyle(base)) return renderPerformanceStyleBlob(data, base);
+  if (isPerformanceStyle(base)) {
+    if (!christmas) return renderPerformanceStyleBlob(data, base);
+    const canvas = await renderPerformanceStyle(data, base);
+    drawSnow(canvas.getContext("2d")!, canvas.width, canvas.height);
+    return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  }
   const height = isReelTemplate(base) ? REEL_CARD_HEIGHT : CARD_HEIGHT;
   if (base.startsWith("photo-overlay-historic")) {
     // html2canvas ignores CSS filters, so bake the archive look into the photo itself.
