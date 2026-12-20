@@ -83,7 +83,7 @@ function ordinal(rank: number): string {
   return `${rank}${suffix}-BEST`;
 }
 
-function shortDate(iso: string | null): string {
+export function shortDate(iso: string | null): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -125,7 +125,7 @@ export function competitionShort(name: string): string {
 }
 
 /** "W 128-127" → [128, 127, true]. */
-function scores(result: string | null): [number, number, boolean] | null {
+export function scores(result: string | null): [number, number, boolean] | null {
   const m = /^([WLT])\s+(\d+)-(\d+)/.exec(result || "");
   return m ? [Number(m[2]), Number(m[3]), m[1] === "W"] : null;
 }
@@ -233,7 +233,7 @@ function drawRing(ctx: CanvasRenderingContext2D, right: number, cy: number, w: n
 }
 
 /** A glow in the accent that hugs the figure's silhouette, then its cast shadow, then the figure. */
-function drawFigure(ctx: CanvasRenderingContext2D, img: HTMLImageElement, placement: { left: number; top: number; dw: number; dh: number }, accent: string) {
+export function drawFigure(ctx: CanvasRenderingContext2D, img: HTMLImageElement, placement: { left: number; top: number; dw: number; dh: number }, accent: string) {
   const { left, top, dw, dh } = placement;
   const off = 10000;
   const glow = (blur: number, alpha: number) => {
@@ -462,7 +462,7 @@ export function drawMottle(ctx: CanvasRenderingContext2D) {
   ctx.restore();
 }
 
-function framingOf(fr: PhotoFraming | undefined): Framing {
+export function framingOf(fr: PhotoFraming | undefined): Framing {
   return {
     zoom: Math.max(0.4, Math.min(3, fr?.zoom ?? 1)),
     x: Math.max(0, Math.min(100, 50 + (fr?.x ?? 0))),

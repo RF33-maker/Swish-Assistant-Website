@@ -24,6 +24,7 @@ import { AskSwishProvider } from "@/components/ask-swish/AskSwishProvider";
 import AskSwishLauncher from "@/components/ask-swish/AskSwishLauncher";
 import { TeamWidgetSync } from "@/lib/teamWidget";
 import { lazyWithReload } from "@/lib/lazyWithReload";
+import { AskSwishPanel } from "@/components/ask-swish/lazyPanel";
 
 // The homepage (and the 404, which shares its header and search) ship in the
 // main bundle so "/" needs one script. Every other page is its own chunk,
@@ -121,18 +122,32 @@ function usePrefetchPublicPages() {
     if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? "")) return;
 
     let timer: number | undefined;
+    let stopped = false;
     const prefetch = () => {
-      for (const page of [LeaguePage, PlayerStatsPage, TeamProfile, GamePage, ScoresPage, NewsIndexPage]) {
-        page.preload().catch(() => {});
-      }
+      // One at a time, so they never crowd out the images and scores on screen.
+      void (async () => {
+        // In the app the pages are files on the phone, so its tabs and the Ask panel get ready first.
+        const pages = isNativeApp
+          ? [AskSwishPanel, FeedPage, ScoresPage, ExplorePage, StatsPage, LeaguePage, PlayerStatsPage, TeamProfile]
+          : [ScoresPage, GamePage, LeaguePage, PlayerStatsPage, TeamProfile, NewsIndexPage];
+        for (const page of pages) {
+          if (stopped) return;
+          await page.preload().catch(() => {});
+        }
+      })();
     };
+    // "load" fires before the page has fetched its scores and photos, so give
+    // those a few seconds' head start.
     const whenIdle = () => {
-      if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prefetch, { timeout: 5000 });
-      else timer = window.setTimeout(prefetch, 2000);
+      timer = window.setTimeout(() => {
+        if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(prefetch, { timeout: 5000 });
+        else prefetch();
+      }, 4000);
     };
     if (document.readyState === "complete") whenIdle();
     else window.addEventListener("load", whenIdle, { once: true });
     return () => {
+      stopped = true;
       window.removeEventListener("load", whenIdle);
       if (timer) window.clearTimeout(timer);
     };

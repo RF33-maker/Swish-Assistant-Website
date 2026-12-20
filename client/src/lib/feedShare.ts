@@ -1,4 +1,3 @@
-import html2canvas from "html2canvas";
 import SwishMark from "@/assets/swish-mark-512.png";
 
 /**
@@ -245,6 +244,7 @@ export async function postImage(el: HTMLElement): Promise<Blob> {
   const ink = legacyColour(themeColour(el, "var(--ch-text-2, #475569)", "color"));
   const fontFamily = getComputedStyle(el).fontFamily;
 
+  const { default: html2canvas } = await import("html2canvas");
   const [shot, mark] = await Promise.all([
     withCondensedNumbers(() =>
       html2canvas(el, {

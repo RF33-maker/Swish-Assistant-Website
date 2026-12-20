@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Search, Trophy } from "lucide-react";
 import { useGlobalSearch, type SearchSuggestion } from "@/hooks/useGlobalSearch";
@@ -72,7 +73,7 @@ export default function HomeSearch({ leading }: { leading?: ReactNode } = {}) {
               {item.type === "league" || item.type === "competition" ? (
                 item.logo_url ? (
                   <span className="h-9 w-9 rounded-lg bg-white ring-1 ring-black/5 flex items-center justify-center overflow-hidden shrink-0">
-                    <img src={compactLogoUrl(item.logo_url)} alt="" className="h-7 w-7 object-contain" />
+                    <SizedImage src={compactLogoUrl(item.logo_url)} px={28} alt="" className="h-7 w-7 object-contain" />
                   </span>
                 ) : (
                   <span className="h-9 w-9 rounded-lg ch-tile flex items-center justify-center shrink-0">

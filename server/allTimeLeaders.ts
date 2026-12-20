@@ -3,6 +3,7 @@
  * every public season of the brand at once, so a player's whole career counts.
  *
  * GET /api/leagues/:brandId/all-time?gender=Women&scope=all|league
+ * POST /api/admin/all-time/rebuild { brandId } (admin): rebuild a brand's stored boards now
  *
  * Returns
  *  - `careers`: one row per player (totals over every game played) for anyone with
@@ -12,7 +13,7 @@
  *  - `seasons`: each league season's per-game leaders and best record (for the History page).
  *
  * A player is grouped across seasons by their identity group when they have one,
- * otherwise by name (the same way profiles join a career together). "League only"
+ * otherwise by name (the same way profiles join a career together). "Regular season"
  * leaves out cups, trophies, shields and play-offs.
  */
 
@@ -227,8 +228,9 @@ async function teamRecords(leagueId: string): Promise<Map<string, { wins: number
   return out;
 }
 
-async function identityGroups(playerIds: string[]): Promise<Map<string, string>> {
+async function identityGroups(playerIds: string[]): Promise<{ byPlayer: Map<string, string>; names: Map<string, string> }> {
   const byPlayer = new Map<string, string>();
+  const names = new Map<string, string>();
   for (let i = 0; i < playerIds.length; i += 300) {
     const { data, error } = await supabaseAdmin
       .from("player_identity_members")
@@ -237,7 +239,22 @@ async function identityGroups(playerIds: string[]): Promise<Map<string, string>>
     if (error) break; // table missing or unreadable: names alone still group careers
     for (const r of data || []) byPlayer.set(r.player_id, `id:${r.identity_id}`);
   }
-  return byPlayer;
+  // The name an admin gave the person, e.g. a married name over the one most of
+  // their old games were recorded under.
+  const identityIds = Array.from(new Set(Array.from(byPlayer.values()).map((k) => k.slice(3))));
+  for (let i = 0; i < identityIds.length; i += 300) {
+    const { data, error } = await supabaseAdmin
+      .from("player_identities")
+      .select("id, canonical_name")
+      .in("id", identityIds.slice(i, i + 300));
+    if (error) break;
+    for (const r of data || []) {
+      const name = String(r.canonical_name || "").replace(/\s+/g, " ").trim();
+      const key = nameKey(name);
+      if (key.includes(" ") && !isInitialForm(key)) names.set(`id:${r.id}`, name);
+    }
+  }
+  return { byPlayer, names };
 }
 
 const STANDINGS_SHOWN = 5;
@@ -304,8 +321,11 @@ export async function buildAllTime(brandId: string, gender: string, scope: "all"
     .eq("is_public", true);
   if (error) throw new Error(error.message);
   let comps = (compRows || []) as Comp[];
-  const hasGenders = comps.some((c) => c.gender);
-  if (hasGenders && gender) comps = comps.filter((c) => !c.gender || c.gender === gender);
+  const genders = new Set(comps.map((c) => c.gender).filter(Boolean));
+  // A brand with both men's and women's competitions needs a gender: without one
+  // the board would mix them. (A brand tagged with one gender, like BCB, doesn't.)
+  if (genders.size > 1 && !gender) return null;
+  if (genders.size && gender) comps = comps.filter((c) => !c.gender || c.gender === gender);
   if (scope === "league") comps = comps.filter((c) => !KNOCKOUT_NAME.test(c.name));
   if (comps.length === 0) return null;
   const compById = new Map(comps.map((c) => [c.league_id, c]));
@@ -314,7 +334,7 @@ export async function buildAllTime(brandId: string, gender: string, scope: "all"
 
   // Group each row into a career: identity group first, else the player's name.
   // An initial-only name ("J. Smith") joins the one full name it can only mean.
-  const identity = await identityGroups(Array.from(new Set(rows.map((r) => r.player_id).filter(Boolean))));
+  const { byPlayer: identity, names: identityNames } = await identityGroups(Array.from(new Set(rows.map((r) => r.player_id).filter(Boolean))));
   const fullBySurname = new Map<string, Set<string>>();
   for (const r of rows) {
     const k = nameKey(cleanName(r));
@@ -393,15 +413,15 @@ export async function buildAllTime(brandId: string, gender: string, scope: "all"
     recordRows.push(r);
   }
 
-  // A career's display name: its full name used most often (never an initial form
-  // when a full one exists).
+  // A career's display name: the identity group's name when it has one, else its
+  // full name used most often (never an initial form when a full one exists).
   for (const c of Array.from(careers.values())) {
     const names = Array.from(c.names.entries()).sort((a, b) => {
       const ai = isInitialForm(nameKey(a[0])) ? 1 : 0;
       const bi = isInitialForm(nameKey(b[0])) ? 1 : 0;
       return ai - bi || b[1] - a[1];
     });
-    c.name = names[0]?.[0] || "Unknown player";
+    c.name = identityNames.get(c.key) || names[0]?.[0] || "Unknown player";
     c.teams = Array.from(c.teamLast.entries()).sort((a, b) => (a[1] < b[1] ? 1 : -1)).map(([t]) => t);
     const seasons = Array.from(c.seasonSet).sort();
     c.seasons = seasons.length;
@@ -691,7 +711,12 @@ function rebuild(cacheKey: string): Promise<Stored | null> {
   const { brandId, gender, scope } = parseKey(cacheKey);
   const job = (async () => {
     const data = await buildAllTime(brandId, gender, scope);
-    if (!data) return null;
+    if (!data) {
+      // Nothing to show any more (e.g. a mixed men's + women's board): drop the stored copy.
+      await supabaseAdmin.from("all_time_boards").delete().eq("cache_key", cacheKey);
+      cache.delete(cacheKey);
+      return null;
+    }
     const builtAt = Date.now();
     const { error } = await supabaseAdmin
       .from("all_time_boards")
@@ -753,6 +778,61 @@ function forBoards(data: AllTimeResponse): AllTimeResponse {
   return { ...data, careers: careers.filter((c) => keep.has(c)) };
 }
 
+/** Only the genders competitions use, so a made-up value can't store a board of its own. */
+function normaliseGender(value: unknown): string {
+  const g = String(value || "").trim().toLowerCase();
+  return g === "men" ? "Men" : g === "women" ? "Women" : "";
+}
+
+/** Rebuild every stored board of these brands, oldest first, stopping new builds after budgetMs. */
+async function rebuildBrands(brandIds: string[], budgetMs: number): Promise<Array<{ key: string; ok: boolean }>> {
+  const started = Date.now();
+  for (const key of Array.from(cache.keys())) {
+    if (brandIds.some((b) => key.startsWith(`${b}|`))) cache.delete(key);
+  }
+  const keys: string[] = [];
+  for (const b of brandIds) {
+    const { data } = await supabaseAdmin.from("all_time_boards").select("cache_key").like("cache_key", `${b}|%`).order("built_at", { ascending: true });
+    for (const r of data ?? []) keys.push(r.cache_key);
+  }
+  const done: Array<{ key: string; ok: boolean }> = [];
+  for (const key of keys) {
+    if (Date.now() - started > budgetMs) break;
+    const ok = await rebuild(key).then((r) => !!r).catch((err) => {
+      console.error("[AllTime] rebuild failed", key, err?.message);
+      return false;
+    });
+    done.push({ key, ok });
+  }
+  return done;
+}
+
+/**
+ * After an admin links or unlinks players: rebuild the stored boards of every brand
+ * those players have played in. Waits up to timeoutMs so the admin's next look shows
+ * the change; anything slower carries on, and the nightly run catches what's left.
+ */
+export async function refreshAllTimeForPlayers(playerIds: string[], timeoutMs = 20_000): Promise<void> {
+  const ids = Array.from(new Set(playerIds.filter(Boolean)));
+  if (ids.length === 0) return;
+  try {
+    const leagueIds = new Set<string>();
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data } = await supabaseAdmin.from("players").select("league_id").in("id", ids.slice(i, i + 200));
+      for (const p of data || []) if (p.league_id) leagueIds.add(p.league_id);
+    }
+    if (leagueIds.size === 0) return;
+    const { data: comps } = await supabaseAdmin.from("competitions").select("competition_id").in("league_id", Array.from(leagueIds));
+    const brandIds = Array.from(new Set((comps || []).map((c: any) => c.competition_id).filter(Boolean))) as string[];
+    if (brandIds.length === 0) return;
+    const job = rebuildBrands(brandIds, timeoutMs);
+    job.catch((err) => console.warn("[AllTime] rebuild after identity change failed", err?.message));
+    await Promise.race([job, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+  } catch (err: any) {
+    console.warn("[AllTime] rebuild after identity change failed", err?.message);
+  }
+}
+
 function cronAuthorised(req: Request): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
@@ -761,11 +841,13 @@ function cronAuthorised(req: Request): boolean {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-export function registerAllTimeLeaderRoutes(app: Express) {
+type Deps = { requireAdmin: (req: Request, res: Response) => Promise<string | null> };
+
+export function registerAllTimeLeaderRoutes(app: Express, { requireAdmin }: Deps) {
   app.get("/api/leagues/:brandId/all-time", async (req: Request, res: Response) => {
     const brandId = String(req.params.brandId || "");
     if (!/^[0-9a-f-]{36}$/i.test(brandId)) return res.status(400).json({ error: "Unknown league" });
-    const gender = String(req.query.gender || "").slice(0, 20);
+    const gender = normaliseGender(req.query.gender);
     const scope = req.query.scope === "league" ? "league" : "all";
     const cacheKey = `${brandId}|${gender}|${scope}`;
     try {
@@ -802,5 +884,17 @@ export function registerAllTimeLeaderRoutes(app: Express) {
       rebuilt.push({ key: row.cache_key, ms: Date.now() - t, ok });
     }
     res.json({ stale: data?.length ?? 0, rebuilt });
+  });
+
+  // POST /api/admin/all-time/rebuild { brandId } — rebuild a brand's boards now, e.g. after merging players by hand.
+  app.post("/api/admin/all-time/rebuild", async (req: Request, res: Response) => {
+    if (!(await requireAdmin(req, res))) return;
+    const brandId = typeof req.body?.brandId === "string" ? req.body.brandId : "";
+    if (!/^[0-9a-f-]{36}$/i.test(brandId)) return res.status(400).json({ error: "Give the league's brandId." });
+    try {
+      res.json({ rebuilt: await rebuildBrands([brandId], 50 * 1000) });
+    } catch (err: any) {
+      res.status(502).json({ error: err?.message || "Couldn't rebuild the all-time boards." });
+    }
   });
 }

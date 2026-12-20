@@ -373,7 +373,7 @@ export default function TradingCard({
             <div className="mt-[1.8cqw] flex items-center gap-[1.8cqw] min-w-0 text-[max(10px,3.5cqw)] text-[color:var(--ch-text-2)]">
               {perf.teamName && (
                 <>
-                  <TeamLogo teamName={perf.teamName} leagueId={perf.leagueId || ""} size="xs" className="!w-[max(14px,4.8cqw)] !h-[max(14px,4.8cqw)] shrink-0" />
+                  <TeamLogo teamName={perf.teamName} leagueId={perf.leagueId || ""} fullSize size="xs" className="!w-[max(14px,4.8cqw)] !h-[max(14px,4.8cqw)] shrink-0" />
                   <span className="sr-only">{perf.teamName}</span>
                 </>
               )}

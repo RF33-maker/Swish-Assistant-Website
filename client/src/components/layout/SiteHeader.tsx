@@ -1,3 +1,4 @@
+import { SizedImage } from "@/components/SizedImage";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useLocation } from "wouter"
 import SwishLogo from "@/assets/Swish Assistant Logo.png"
@@ -217,7 +218,7 @@ export default function SiteHeader({
                       {item.type === 'competition' ? (
                         item.logo_url ? (
                           <div className="h-8 w-8 rounded-full bg-white dark:bg-neutral-800 border border-orange-200 dark:border-neutral-600 flex items-center justify-center overflow-hidden flex-shrink-0">
-                            <img src={compactLogoUrl(item.logo_url)} alt={item.name} className="h-7 w-7 object-contain" />
+                            <SizedImage src={compactLogoUrl(item.logo_url)} px={28} alt={item.name} className="h-7 w-7 object-contain" />
                           </div>
                         ) : (
                           <div className="h-8 w-8 rounded-full bg-gradient-to-br from-orange-400 to-amber-400 flex items-center justify-center flex-shrink-0">
@@ -227,7 +228,7 @@ export default function SiteHeader({
                       ) : item.type === 'league' ? (
                         item.logo_url ? (
                           <div className="h-8 w-8 rounded-full bg-white dark:bg-neutral-800 border border-orange-200 dark:border-neutral-600 flex items-center justify-center overflow-hidden flex-shrink-0">
-                            <img src={compactLogoUrl(item.logo_url)} alt={item.name} className="h-7 w-7 object-contain" />
+                            <SizedImage src={compactLogoUrl(item.logo_url)} px={28} alt={item.name} className="h-7 w-7 object-contain" />
                           </div>
                         ) : (
                           <div className="h-8 w-8 rounded-full bg-gradient-to-br from-orange-300 to-orange-400 flex items-center justify-center flex-shrink-0">

@@ -18,6 +18,7 @@ import { isSameTeam } from "@shared/teamIdentity";
 import { leagueReel, readGames, teamDive, type ReelEvent, type ReelMeta, type ReelTopic, type TeamGame } from "@shared/reelGames";
 import { registerScoutAgentRoutes } from "./scoutAgentRoutes";
 import { registerAskSwishRoutes } from "./askSwishRoutes";
+import { registerTeamWidgetRoutes } from "./teamWidget";
 import { registerPlaybookRoutes } from "./playbookRoutes";
 import { registerFeedCommentRoutes } from "./feedComments";
 import { registerMediaSpotlightRoutes } from "./mediaSpotlight";
@@ -33,7 +34,7 @@ import { registerNewsArticleRoutes } from "./newsArticles";
 import { registerWeekendReportRoutes } from "./weekendReports";
 import { registerPushAlertRoutes } from "./pushAlerts";
 import { registerNblScoreRoutes } from "./nblScores";
-import { registerAllTimeLeaderRoutes } from "./allTimeLeaders";
+import { registerAllTimeLeaderRoutes, refreshAllTimeForPlayers } from "./allTimeLeaders";
 import { registerNationalCupRoutes } from "./nationalCup";
 import { registerPreferredNameRoutes } from "./preferredNames";
 import { registerClaimEmailRoutes } from "./claimEmail";
@@ -478,6 +479,7 @@ async function fetchLatestPodcast(): Promise<PodcastResponse> {
 export async function registerRoutes(app: Express): Promise<Server> {
   registerScoutAgentRoutes(app);
   registerAskSwishRoutes(app);
+  registerTeamWidgetRoutes(app);
   registerPlaybookRoutes(app);
   registerFeedCommentRoutes(app);
   registerMediaSpotlightRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser });
@@ -2594,6 +2596,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       photoFallbackCache = null;
+      await refreshAllTimeForPlayers(playerIds);
       res.json({ id: identity.id, canonicalName, playerIds });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -2644,6 +2647,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       photoFallbackCache = null;
+      await refreshAllTimeForPlayers([playerId]);
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -2678,6 +2682,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       photoFallbackCache = null;
+      await refreshAllTimeForPlayers([playerId, ...(remaining || []).map((r: any) => r.player_id)]);
       res.json({ success: true, deleted });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -2692,6 +2697,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!userId) return;
 
       const { identityId } = req.params;
+      // The members go with the group (cascade), so note them first for the all-time rebuild.
+      const { data: members } = await supabaseAdmin
+        .from('player_identity_members')
+        .select('player_id')
+        .eq('identity_id', identityId);
       const { error } = await supabaseAdmin
         .from('player_identities')
         .delete()
@@ -2699,6 +2709,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (error) return res.status(500).json({ error: error.message });
 
       photoFallbackCache = null;
+      await refreshAllTimeForPlayers((members || []).map((r: any) => r.player_id));
       res.json({ success: true });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -2750,7 +2761,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerWeekendReportRoutes(app, { requireAdmin, formatName: formatCanonicalPlayerName });
   registerPushAlertRoutes(app, { requireAdmin });
   registerNblScoreRoutes(app, { requireAdmin });
-  registerAllTimeLeaderRoutes(app);
+  registerAllTimeLeaderRoutes(app, { requireAdmin });
   registerNationalCupRoutes(app, { requireAdmin });
   registerClaimEmailRoutes(app, { requireAdmin });
   registerGameTimeReviewRoutes(app, { requireAdmin });
