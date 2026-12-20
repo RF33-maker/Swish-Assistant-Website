@@ -27,9 +27,21 @@ export async function sendPushes(jobs: Array<PushPhone & { message: PushMessage 
   const ios = jobs.filter((j) => j.platform !== "android");
   const skipped = (list: typeof jobs, reason: string): PushResult[] =>
     list.map((j) => ({ token: j.token, ok: false, status: 0, reason, unregistered: false }));
+  // A service that fails as a whole (bad key, no access token) fails only its
+  // own phones. It must not throw: the other platform's alerts may already be
+  // on their way, and a throw makes the sender unclaim them and send them again
+  // the next minute (iPhones got the same final every minute on 2026-12-20).
+  const guard = async (list: typeof jobs, send: () => Promise<PushResult[]>, label: string): Promise<PushResult[]> => {
+    try {
+      return await send();
+    } catch (err: any) {
+      console.error(`[Push] ${label} failed:`, err?.message ?? err);
+      return skipped(list, err?.message ?? `${label} failed`);
+    }
+  };
   const [a, b] = await Promise.all([
-    ios.length ? (apnsConfigured() ? sendApnsPushes(ios) : skipped(ios, "APNS_KEY isn't set.")) : [],
-    android.length ? (fcmConfigured() ? sendFcmPushes(android) : skipped(android, "FCM_SERVICE_ACCOUNT isn't set.")) : [],
+    ios.length ? (apnsConfigured() ? guard(ios, () => sendApnsPushes(ios), "APNs") : skipped(ios, "APNS_KEY isn't set.")) : [],
+    android.length ? (fcmConfigured() ? guard(android, () => sendFcmPushes(android), "FCM") : skipped(android, "FCM_SERVICE_ACCOUNT isn't set.")) : [],
   ]);
   return [...a, ...b];
 }
