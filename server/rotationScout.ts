@@ -77,6 +77,7 @@ export interface LineupStintRow {
 export interface ShotRow {
   game_key: string;
   team_id: string | null;
+  player_id?: string | null;
   action_number: number;
   period: number;
   clock: string | null;
@@ -298,6 +299,60 @@ export function usualWindows(slots: number[], threshold = 0.5, maxSlots = MAX_WI
     k = end + 1;
   }
   return out;
+}
+
+/**
+ * The same minutes as a player would describe them: a single quieter minute inside a run is bridged
+ * (when they're still on for 35%+ of it), and a lone minute on its own is dropped. Without this one
+ * spell reads as three. Runs still break at quarters and are split evenly past `maxSlots`.
+ */
+export function usualSpells(slots: number[], threshold = 0.5, maxSlots = 6): UsualWindow[] {
+  const perQ = PERIOD_SECS / SLOT_SECS;
+  const on = slots.map((v) => v >= threshold);
+  const filled = on.map((v, k) => v || (k % perQ !== 0 && k % perQ !== perQ - 1 && on[k - 1] && on[k + 1] && slots[k] >= 0.35));
+  const out: UsualWindow[] = [];
+  for (let k = 0; k < slots.length; k++) {
+    if (!filled[k]) continue;
+    let end = k;
+    while (end + 1 < slots.length && filled[end + 1] && (end + 1) % perQ !== 0) end++;
+    const len = end - k + 1;
+    if (len >= 2) {
+      const pieces = Math.ceil(len / maxSlots);
+      for (let i = 0; i < pieces; i++) {
+        const a = k + Math.round((i * len) / pieces);
+        const b = k + Math.round(((i + 1) * len) / pieces) - 1;
+        const part = slots.slice(a, b + 1);
+        out.push({
+          fromSlot: a, toSlot: b, fromSec: a * SLOT_SECS, toSec: (b + 1) * SLOT_SECS, label: windowLabel(a, b),
+          share: round(part.reduce((x, y) => x + y, 0) / part.length, 2), starts: a % perQ === 0,
+        });
+      }
+    }
+    k = end;
+  }
+  return out;
+}
+
+/** Minutes two players would share the floor when both play: slot by slot, the two on-court shares multiplied. */
+export function sharedMinutes(mine: number[], theirs: number[]): number {
+  return round(mine.reduce((a, v, k) => a + v * (theirs[k] ?? 0), 0) * (SLOT_SECS / 60), 1);
+}
+
+/** Shots by zone, with share of attempts and FG%. */
+export function shotZones(shots: ShotRow[]): Record<Zone, ZoneLine> {
+  const zones = Object.fromEntries(ZONES.map((z) => [z, { fga: 0, fgm: 0, share: null, pct: null }])) as Record<Zone, ZoneLine>;
+  for (const s of shots) {
+    const z = shotZone(s);
+    if (!z) continue;
+    zones[z].fga += 1;
+    if (s.success) zones[z].fgm += 1;
+  }
+  const total = ZONES.reduce((a, z) => a + zones[z].fga, 0);
+  for (const z of ZONES) {
+    zones[z].share = total ? round(zones[z].fga / total, 3) : null;
+    zones[z].pct = pct(zones[z].fgm, zones[z].fga);
+  }
+  return zones;
 }
 
 // ---------------------------------------------------------------------------

@@ -25,7 +25,9 @@ import {
   shotsByStint,
   stintsOfUnit,
   tacticalNotes,
+  shotZones,
   teamGames,
+  usualSpells,
   usualWindows,
   SMALL_POSS,
   type DefenseProfile,
@@ -36,6 +38,8 @@ import {
   type UsualWindow,
   type WindowPresence,
   type WindowUnit,
+  type Zone,
+  type ZoneLine,
 } from "./rotationScout";
 
 export const STINT_COLS = [
@@ -45,11 +49,12 @@ export const STINT_COLS = [
   "opp_ft_attempted", "opp_oreb", "opp_turnovers",
 ].join(",");
 
-const SHOT_COLS = "id,game_key,team_id,action_number,period,clock,shot_type,sub_type,success,x,y";
+const SHOT_COLS = "id,game_key,team_id,player_id,action_number,period,clock,shot_type,sub_type,success,x,y";
 
 const toShot = (r: any): ShotRow => ({
   game_key: r.game_key,
   team_id: r.team_id,
+  player_id: r.player_id,
   action_number: r.action_number,
   period: r.period,
   clock: r.clock,
@@ -60,11 +65,19 @@ const toShot = (r: any): ShotRow => ({
   y: r.y,
 });
 
+/** There is nothing to build from, as opposed to a read that failed. */
+export class NoRotationData extends Error {}
+
 async function pageAll<T>(build: (last: string | number | null) => any): Promise<T[]> {
   const out: T[] = [];
   let last: string | number | null = null;
   for (;;) {
-    const { data, error } = await build(last);
+    // A page can be cancelled while the database is busy: twice more, after a pause, before giving up.
+    let { data, error } = await build(last);
+    for (let i = 1; error && i <= 2; i++) {
+      await new Promise((r) => setTimeout(r, 700 * i));
+      ({ data, error } = await build(last));
+    }
     if (error) throw new Error(error.message);
     const page = (data || []) as (T & { id: string | number })[];
     out.push(...page);
@@ -168,6 +181,10 @@ export interface RotationScout {
   windows: StintCard[];
   teamDefense: DefenseProfile;
   leagueDefense: DefenseProfile;
+  /** My own shots by zone, over every game in these competitions. */
+  myZones: Record<Zone, ZoneLine>;
+  /** Each opponent's own shots by zone, over the games looked at. */
+  opponentZones: Record<string, Record<Zone, ZoneLine>>;
   caveats: string[];
 }
 
@@ -180,6 +197,10 @@ export interface ScoutInput {
   n?: number;
   threshold?: number;
   topUnits?: number;
+  /** Cut my minutes the way a player would describe them (usualSpells), for the individual report. */
+  spells?: boolean;
+  /** Games to leave out: a report built as of an earlier date must not see later games. */
+  exclude?: Set<string>;
 }
 
 const memo = new Map<string, { at: number; value: Promise<any> }>();
@@ -193,19 +214,32 @@ function cached<T>(key: string, ttlMs: number, make: () => Promise<T>): Promise<
   return value;
 }
 
+/** Starts the competition's big loads early, so they run beside the caller's own. Failures show up in buildRotationScout. */
+export function warmRotation(leagueIds: string[]): void {
+  const key = [...leagueIds].sort().join(",");
+  void cached(`stints:${key}`, 10 * 60_000, () => loadLeagueStints(leagueIds)).catch(() => {});
+  void cached(`box:${key}`, 10 * 60_000, () => loadBox(leagueIds)).catch(() => {});
+  void cached(`leagueshots:${key}`, 10 * 60_000, () => loadLeagueShots(leagueIds)).catch(() => {});
+}
+
 export async function buildRotationScout(input: ScoutInput): Promise<RotationScout> {
   const n = Math.max(3, Math.min(40, input.n ?? 15));
   const threshold = input.threshold ?? 0.5;
   const topUnits = input.topUnits ?? 3;
   const leagueKey = [...input.leagueIds].sort().join(",");
-  const [stints, box] = await Promise.all([
+  const [allStints, allBox, allShots] = await Promise.all([
     cached(`stints:${leagueKey}`, 10 * 60_000, () => loadLeagueStints(input.leagueIds)),
     cached(`box:${leagueKey}`, 10 * 60_000, () => loadBox(input.leagueIds)),
+    cached(`leagueshots:${leagueKey}`, 10 * 60_000, () => loadLeagueShots(input.leagueIds)),
   ]);
+
+  const exclude = input.exclude?.size ? input.exclude : null;
+  const stints = exclude ? allStints.filter((s) => !exclude.has(s.game_key)) : allStints;
+  const box = exclude ? allBox.filter((b) => !b.game_key || !exclude.has(b.game_key)) : allBox;
 
   const myRows = box.filter((b) => b.player_id === input.playerId);
   const myTeamId = myRows.map((b) => b.team_id).find(Boolean) ?? stints.find((s) => (s.lineup_player_ids || []).includes(input.playerId))?.team_id;
-  if (!myTeamId) throw new Error("That player has no games in these competitions");
+  if (!myTeamId) throw new NoRotationData("That player has no games in these competitions");
   const teamName = (id: string) => box.find((b) => b.team_id === id && b.team_name)?.team_name ?? "";
 
   const playedAt = await loadPlayedAt(Array.from(new Set(stints.map((s) => s.game_key))));
@@ -213,7 +247,7 @@ export async function buildRotationScout(input: ScoutInput): Promise<RotationSco
   const theirAll = teamGames(stints, input.opponentTeamId, playedAt);
   const myGames = lastGames(myAll, n).map((g) => g.gameKey);
   const theirGames = lastGames(theirAll, n).map((g) => g.gameKey);
-  if (!theirGames.length) throw new Error("No complete lineup data for that opponent in these competitions");
+  if (!theirGames.length) throw new NoRotationData("No complete lineup data for that opponent in these competitions");
 
   const myProfiles = rotationProfile(stints, myTeamId, myGames);
   const me = myProfiles.find((p) => p.playerId === input.playerId) ?? null;
@@ -257,14 +291,15 @@ export async function buildRotationScout(input: ScoutInput): Promise<RotationSco
   const myPos = positionOf(input.playerId);
 
   // shots and defence
-  const shots = await loadShots(theirGames);
+  const theirKeys = new Set(theirGames);
+  const shots = allShots.filter((s) => theirKeys.has(s.game_key));
   const shotsFor = shotsByStint(stints, shots, input.opponentTeamId);
   const theirGameSet = new Set(theirGames);
   const teamDefense = defenseProfile(stints.filter((s) => s.team_id === input.opponentTeamId && theirGameSet.has(s.game_key)), shotsFor);
-  const leagueDefense = await cached(`leaguedef:${leagueKey}`, 10 * 60_000, async () => {
+  const leagueShots = exclude ? allShots.filter((s) => !exclude.has(s.game_key)) : allShots;
+  const leagueDefense = await cached(`leaguedef:${leagueKey}:${exclude ? Array.from(exclude).sort().join("|") : ""}`, 10 * 60_000, async () => {
     const all = stints;
     const prof = defenseProfile(all, new Map());
-    const leagueShots = await loadLeagueShots(input.leagueIds);
     for (const s of leagueShots) {
       const z = shotZone(s);
       if (!z) continue;
@@ -295,7 +330,7 @@ export async function buildRotationScout(input: ScoutInput): Promise<RotationSco
     return unit;
   };
 
-  const myWindows = me ? usualWindows(me.slotsWhenPlaying, threshold) : [];
+  const myWindows = me ? (input.spells ? usualSpells : usualWindows)(me.slotsWhenPlaying, threshold) : [];
   const windows: StintCard[] = myWindows.map((w) => {
     const read = lineupsInWindow(stints, input.opponentTeamId, theirGames, w.fromSec, w.toSec);
     const lk = read.likely;
@@ -375,6 +410,8 @@ export async function buildRotationScout(input: ScoutInput): Promise<RotationSco
     windows,
     teamDefense,
     leagueDefense,
+    myZones: shotZones(leagueShots.filter((s) => s.player_id === input.playerId)),
+    opponentZones: Object.fromEntries(theirProfiles.map((p) => [p.playerId, shotZones(shots.filter((s) => s.player_id === p.playerId))])),
     caveats,
   };
 }

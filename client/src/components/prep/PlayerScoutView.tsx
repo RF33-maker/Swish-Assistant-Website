@@ -3,6 +3,7 @@ import { TeamLogo } from "@/components/TeamLogo";
 import { fixtureWhen } from "@/lib/prep";
 import { positionText, type MatchupPoint, type PlayerScoutReport, type ReportLine, type ReportMatchup } from "@/lib/playerScout";
 import { clubDisplayName } from "@shared/teamIdentity";
+import { PlayerPlanSections } from "./PlayerPlanSections";
 
 /**
  * The individual scouting report, as the /scout page and the inbox item show it.
@@ -92,6 +93,7 @@ function Matchup({ m, rank, cues }: { m: ReportMatchup; rank: number; cues: Play
 export function PlayerScoutView({ report, sentAt }: { report: PlayerScoutReport; sentAt?: string | null }) {
   const f = report.fixture;
   const me = report.player;
+  const plan = report.matchups.length ? report.plan : null;
   const played = new Date(f.matchtime).getTime() < Date.now() - 3 * 3_600_000;
   return (
     <article data-testid="player-scout">
@@ -108,6 +110,7 @@ export function PlayerScoutView({ report, sentAt }: { report: PlayerScoutReport;
         <p className="mt-2 text-[14px] text-[color:var(--ch-text-2)]">{f.home ? "Home" : "Away"} · {fixtureWhen(f.matchtime)}</p>
       </header>
 
+      {plan ? <PlayerPlanSections report={report} plan={plan} /> : <>
       <section className="mt-8">
         <h2 className="ch-section-title">You</h2>
         <p className="mt-2 text-[15px] font-semibold text-[color:var(--ch-text)]">{me.name} · {positionText(me.position)}</p>
@@ -151,6 +154,7 @@ export function PlayerScoutView({ report, sentAt }: { report: PlayerScoutReport;
           <p className="mt-2 text-[14px] text-[color:var(--ch-text-2)]" data-testid="scout-empty">{report.empty}</p>
         )}
       </section>
+      </>}
 
       {played && (
         <div className="mt-6">
@@ -161,6 +165,7 @@ export function PlayerScoutView({ report, sentAt }: { report: PlayerScoutReport;
       <p className="mt-8 border-t border-[color:var(--ch-border)] pt-4 text-[12.5px] text-[color:var(--ch-text-2)]">
         {sentAt ? `Sent ${new Date(sentAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}. ` : ""}
         {report.comparedWith ? `${report.comparedWith} ` : ""}
+        {plan?.rotation ? "Matchups come from positions and shared minutes: the play-by-play doesn't record who guards whom. A group's numbers count it and near-identical groups with four of the same five. " : ""}
         Under 4 games is marked as a small sample: those numbers move a lot from game to game. {report.positionsNote}
         {report.cuesBy === "ai" ? ` ${AI_CUES_NOTE}` : ""}
       </p>

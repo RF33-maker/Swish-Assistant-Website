@@ -6,6 +6,7 @@
 
 import type { PlayerBaseline, PrepNote } from "./playerScout";
 import { cleanTip } from "./prepTips";
+import type { PlayerPlan } from "./playerPlan";
 import {
   availabilityNote,
   playerCues,
@@ -69,6 +70,8 @@ export interface PlayerScoutReport {
   comparedWith: string | null;
   /** How positions were read, for the footnote. */
   positionsNote: string;
+  /** The four-part plan (playerPlan.ts). Reports sent before it existed don't have one. */
+  plan?: PlayerPlan | null;
   /** Why there's no matchup list, when there isn't one. */
   empty: string | null;
   builtAt: string;
@@ -83,7 +86,7 @@ export const POSITIONS_NOTE =
   "Positions come from the player's profile where it has one. Anywhere else they are a likely position, worked out from assists, three-point share, rebounds and blocks against the league's regulars (and height where we have it); they are not saved to anyone's profile.";
 
 export function assemblePlayerReport(input: {
-  me: { playerId: string; name: string; card: PlayerCard | null; position: PositionRead | null };
+  me: { playerId: string; name: string; card: PlayerCard | null; position: PositionRead | null; scale?: number; rotationMins?: number | null };
   fixture: PlayerScoutReport["fixture"];
   opponents: MatchupCandidate[];
   baseline: PlayerBaseline | null;
@@ -117,7 +120,7 @@ export function assemblePlayerReport(input: {
   if (!input.opponents.length) {
     return { ...base, player, matchups: [], cues: [], empty: "There are no recorded games for the opponent in this competition yet." };
   }
-  const ranked = rankMatchups({ position: me.position, mpg: me.card.mpg }, input.opponents);
+  const ranked = rankMatchups({ position: me.position, mpg: me.card.mpg, scale: me.scale, rotationMins: me.rotationMins }, input.opponents);
   const matchups: ReportMatchup[] = ranked.map((o) => {
     const scout = scoutCard(o.card, baseline);
     const points = matchupPoints(me.card!, o.card, baseline);
