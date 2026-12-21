@@ -6,6 +6,7 @@ import { useScores } from "@/lib/scores"
 import { useFeedUnread } from "@/lib/feed"
 import { EXPLORE_PATHS, TAB_ROUTES, goBack, isTabRoot } from "@/lib/appHistory"
 import { nativePlatform } from "@/lib/nativeApp"
+import { dismissTopLayer } from "@/lib/backDismiss"
 
 const tabClass = (active: boolean) =>
   `relative z-10 flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-colors duration-300 active:scale-95 ${
@@ -59,9 +60,12 @@ export default function AppTabBar() {
   here.current = location
   // Android's back button and gesture: back one screen, as the header's arrow
   // does; on Home it leaves the app, from another tab's root it goes to Home.
+  // A sheet or dialog open on top closes first.
   useEffect(() => {
     if (nativePlatform !== "android") return
     const listener = CapacitorApp.addListener("backButton", () => {
+      // An open sheet or dialog closes first; the screen stays where it was.
+      if (dismissTopLayer()) return
       const path = here.current
       if (path === "/") void CapacitorApp.minimizeApp()
       else if (isTabRoot(path)) setLocation("/")
