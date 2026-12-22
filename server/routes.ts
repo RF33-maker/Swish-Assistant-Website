@@ -15,6 +15,7 @@ import { getTeamCompetitions } from "./teamCompetitions";
 import { getLeagueSides } from "./teamSides";
 import { clubLeagueIds, clubSearchCore } from "@shared/clubLeagues";
 import { isSameTeam } from "@shared/teamIdentity";
+import { newestSeasonFirst } from "@shared/competitionSeason";
 import { leagueReel, readGames, teamDive, type ReelEvent, type ReelMeta, type ReelTopic, type TeamGame } from "@shared/reelGames";
 import { registerScoutAgentRoutes } from "./scoutAgentRoutes";
 import { registerAskSwishRoutes } from "./askSwishRoutes";
@@ -1165,14 +1166,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .from("competitions")
         .select("league_id, competition_id, parent_league_id, age_group, stop, is_public, name, slug, season, gender, division")
         .eq("competition_id", leagueId)
-        .order("season", { ascending: false });
+        .order("name");
 
       if (error) {
         console.error("league competitions error:", error);
         return res.status(500).json({ error: "Failed to fetch competitions" });
       }
 
-      res.json(data || []);
+      res.json((data || []).sort(newestSeasonFirst));
     } catch (err: any) {
       console.error("Error fetching league competitions:", err.message);
       res.status(500).json({ error: "Internal server error" });
