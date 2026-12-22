@@ -13,6 +13,7 @@ import RankedBarsStudio from "@/components/social/RankedBarsStudio";
 import MvpRankingsStudio from "@/components/social/MvpRankingsStudio";
 import ReelStudio from "@/components/social/ReelStudio";
 import ScoresStudio from "@/components/social/ScoresStudio";
+import FeedHealthNotice from "@/components/social/FeedHealthNotice";
 import { DuoTrioStudio, FinalScoreStudio, MilestoneStudio, PreGameStudio } from "@/components/social/SituationStudios";
 import { PlayerPhotoUploader } from "@/components/social/PlayerPhotoUploader";
 import { PlayerIdentityManager } from "@/components/social/PlayerIdentityManager";
@@ -107,6 +108,7 @@ export default function SocialToolsPage() {
       description={halloween ? "Create share-ready graphics from your competition stats. 🎃" : "Create share-ready graphics from your competition stats."}
       width="max-w-[1500px]"
     >
+      <FeedHealthNotice />
       {halloween && (
         <div
           className="ch-rise mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[#6d28d9]/40 bg-[linear-gradient(100deg,rgba(109,40,217,0.16),rgba(249,115,22,0.10))] px-3.5 py-2.5 text-[13px] text-[color:var(--ch-text)]"
