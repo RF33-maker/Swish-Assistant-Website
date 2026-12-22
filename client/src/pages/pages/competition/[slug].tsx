@@ -325,23 +325,27 @@ export default function CompetitionPage() {
                   <button
                     key={competition.slug}
                     onClick={() => setLocation(`/competition/${competition.slug}`)}
-                    className="ch-card ch-hover group relative overflow-hidden min-h-[170px] text-left w-full bg-[#0b0e13]"
+                    className="ch-card ch-hover group flex flex-col overflow-hidden text-left w-full bg-[#0b0e13]"
                   >
-                    {/* Blurred, like the app's header: the banner's lettering would otherwise run through the name. */}
+                    {/* The name sits on its own solid strip: over the artwork it
+                        would run through the banner's lettering. */}
                     {(competition.banner_url || displayBannerUrl) && (
-                      <img
-                        src={competition.banner_url || displayBannerUrl || ""}
-                        alt=""
-                        className="absolute inset-0 w-full h-full object-cover blur-lg scale-125 opacity-75 group-hover:opacity-90 group-hover:scale-[1.3] transition-all duration-500"
-                      />
+                      <div className="w-full aspect-[5/2] overflow-hidden">
+                        <img
+                          src={competition.banner_url || displayBannerUrl || ""}
+                          alt=""
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                        />
+                      </div>
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-3">
+                    <div className="w-full flex-1 p-4 sm:p-5 flex items-center justify-between gap-3 bg-[#0b0e13]">
                       <div className="min-w-0">
                         <span className="ch-display uppercase font-bold tracking-tight leading-none text-[1.7rem] text-white block">
                           {getCompetitionLabel(competition)}
                         </span>
-                        <span className="mt-1.5 text-xs text-white/65 block truncate">{competition.name}</span>
+                        {getCompetitionLabel(competition) !== competition.name && (
+                          <span className="mt-1.5 text-xs text-white/75 block truncate">{competition.name}</span>
+                        )}
                       </div>
                       {competition.logo_url && (
                         <img src={compactLogoUrl(competition.logo_url)} alt="" className="h-10 w-10 object-contain shrink-0" />
