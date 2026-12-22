@@ -247,9 +247,11 @@ function Router() {
       <AdminRoute path="/social-tools" component={SocialToolsPage} />
       <AdminRoute path="/api-widgets" component={WidgetBuilder} />
 
+      {/* Signed in only: each page shows just the leagues you're an admin of. */}
+      <ProtectedRoute path="/league-management" component={LeagueManagement} />
+      <ProtectedRoute path="/league-admin/:slug" component={LeagueAdmin} />
+
       {/* Admin-only routes — require app_metadata.role === "admin" */}
-      <AdminRoute path="/league-management" component={LeagueManagement} />
-      <AdminRoute path="/league-admin/:slug" component={LeagueAdmin} />
       <AdminRoute path="/teams/:slug" component={TeamsList} />
       <AdminRoute path="/league-teams/:slug" component={LeagueTeams} />
       <AdminRoute path="/team-logos/:slug" component={TeamLogoManager} />

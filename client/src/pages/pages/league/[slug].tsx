@@ -1954,6 +1954,18 @@ export default function LeaguePage() {
           setLeague(data);
           const ownerStatus = user?.id === data.user_id || user?.id === data.created_by;
           setIsOwner(ownerStatus);
+          // Assigned admins of this competition, or of the season above it, get the same controls.
+          if (user && !ownerStatus) {
+            supabase
+              .from("competition_managers")
+              .select("league_id")
+              .eq("user_id", user.id)
+              .in("league_id", [data.league_id, data.parent_league_id].filter(Boolean))
+              .limit(1)
+              .then(({ data: assigned }) => {
+                if (assigned?.length) setIsOwner(true);
+              });
+          }
           
           if (data.instagram_embed_url) {
             try {
