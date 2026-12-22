@@ -282,14 +282,28 @@ async function requireAdmin(req: Request, res: Response): Promise<string | null>
   return userId;
 }
 
+// The creator, an assigned admin (competition_managers), or either of those for a
+// season this competition sits under. Mirrors can_manage_competition() in the database.
 async function verifyLeagueOwnership(userId: string, leagueId: string): Promise<boolean> {
-  const { data, error } = await supabaseAdmin
-    .from('competitions')
-    .select('user_id, created_by')
-    .eq('league_id', leagueId)
-    .single();
-  if (error || !data) return false;
-  return data.user_id === userId || data.created_by === userId;
+  const seen = new Set<string>();
+  let id: string | null = leagueId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const competition: { user_id: string | null; created_by: string | null; parent_league_id: string | null } | null = (
+      await supabaseAdmin.from('competitions').select('user_id, created_by, parent_league_id').eq('league_id', id).maybeSingle()
+    ).data;
+    if (!competition) return false;
+    if (competition.user_id === userId || competition.created_by === userId) return true;
+    const { data: assigned } = await supabaseAdmin
+      .from('competition_managers')
+      .select('user_id')
+      .eq('league_id', id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (assigned) return true;
+    id = competition.parent_league_id;
+  }
+  return false;
 }
 
 // Spellings the scorers keep entering for a player (their old name after a rename,
@@ -694,6 +708,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isOwner = await verifyLeagueOwnership(userId, leagueId);
       if (!isOwner) {
         return res.status(403).json({ error: "Only league owners can upload team logos" });
+      }
+      // The store is written with the service key, so the name must be one of this league's own.
+      if (!String(fileName).startsWith(`${leagueId}_`) || String(fileName).includes("..")) {
+        return res.status(400).json({ error: "Invalid file name" });
       }
 
       console.log("Uploading:", fileName, "Size:", file.size);

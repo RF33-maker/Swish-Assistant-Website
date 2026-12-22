@@ -7,6 +7,8 @@ import { TeamLogo, invalidateLogoCache } from "@/components/TeamLogo";
 import UploadSection from "@/components/LeagueAdmin/upload-section-la";
 import UploadNamesPanel from "@/components/LeagueAdmin/upload-names-panel";
 import DuplicatePlayerManager from "@/components/LeagueAdmin/DuplicatePlayerManager";
+import LeagueAdminsPanel from "@/components/LeagueAdmin/league-admins-panel";
+import { useAuth } from "@/hooks/use-auth";
 import { Link2, ChevronDown, ExternalLink, Image as ImageIcon, Instagram, Loader2, Upload, Users } from "lucide-react";
 import AdminPageShell, { AdminPageNotice } from "@/components/layout/AdminPageShell";
 import { BTN_GHOST, BTN_PRIMARY, FIELD, Field, Panel, TALL } from "@/components/layout/proUi";
@@ -56,6 +58,7 @@ interface TeamLogo {
 
 export default function LeagueAdmin() {
   const { slug } = useParams();
+  const { isAdmin } = useAuth();
   const [location, navigate] = useLocation();
   const [league, setLeague] = useState<League | null>(null);
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -772,14 +775,19 @@ export default function LeagueAdmin() {
           </div>
         </Panel>
 
-        {/* PDF Upload Section */}
-        <div className="md:col-span-2">
-          <UploadSection leagues={
-            league?.parent_league_id && !userLeagues.some(l => l.league_id === league.league_id)
-              ? [...userLeagues, league]
-              : userLeagues
-          } />
-        </div>
+        {/* Who can run this league */}
+        <LeagueAdminsPanel leagueId={league.league_id} currentUserId={currentUser?.id} />
+
+        {/* PDF Upload Section. The file store only takes uploads from site admins. */}
+        {isAdmin && (
+          <div className="md:col-span-2">
+            <UploadSection leagues={
+              league?.parent_league_id && !userLeagues.some(l => l.league_id === league.league_id)
+                ? [...userLeagues, league]
+                : userLeagues
+            } />
+          </div>
+        )}
 
         {/* PDF titles that upload into this competition (or the ones under it) */}
         <UploadNamesPanel league={league} />

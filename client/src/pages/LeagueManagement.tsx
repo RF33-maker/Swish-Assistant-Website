@@ -31,7 +31,7 @@ interface League {
 }
 
 export default function LeagueManagement() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   
@@ -275,13 +275,15 @@ export default function LeagueManagement() {
   return (
     <AdminPageShell
       title="League management"
-      description="Create and manage your leagues"
+      description={isAdmin ? "Create and manage your leagues" : "Manage the leagues you're an admin of"}
       width="max-w-7xl"
       actions={
-        <button type="button" onClick={() => setShowCreateForm(!showCreateForm)} className={`${BTN_PRIMARY} ${TALL}`} data-testid="button-create-competition">
-          <Plus className="h-4 w-4" />
-          Create Competition
-        </button>
+        isAdmin ? (
+          <button type="button" onClick={() => setShowCreateForm(!showCreateForm)} className={`${BTN_PRIMARY} ${TALL}`} data-testid="button-create-competition">
+            <Plus className="h-4 w-4" />
+            Create Competition
+          </button>
+        ) : undefined
       }
     >
       {/* Create League Form */}
@@ -477,12 +479,16 @@ export default function LeagueManagement() {
           <Trophy className="mx-auto mb-3 h-10 w-10 text-[color:var(--ch-muted)]" />
           <h3 className="text-base font-semibold text-[color:var(--ch-text)]">No Competitions Yet</h3>
           <p className="mt-1">
-            Create your first competition to start managing teams, players, and games.
+            {isAdmin
+              ? "Create your first competition to start managing teams, players, and games."
+              : "When someone adds you as a league admin, the league shows up here."}
           </p>
-          <button type="button" onClick={() => setShowCreateForm(true)} className={`${BTN_PRIMARY} ${TALL} mt-5`}>
-            <Plus className="h-4 w-4" />
-            Create Your First Competition
-          </button>
+          {isAdmin && (
+            <button type="button" onClick={() => setShowCreateForm(true)} className={`${BTN_PRIMARY} ${TALL} mt-5`}>
+              <Plus className="h-4 w-4" />
+              Create Your First Competition
+            </button>
+          )}
         </AdminPageNotice>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
