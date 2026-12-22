@@ -1613,7 +1613,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/public/league-data", async (req: Request, res: Response) => {
     try {
-      const { table, leagueIds, parentLeagueId } = req.body || {};
+      const { table, leagueIds } = req.body || {};
       if (typeof table !== "string" || !(table in ALLOWED_LEAGUE_DATA_COLUMNS)) {
         return res.status(400).json({ error: "Invalid or unsupported table" });
       }
@@ -1625,28 +1625,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "leagueIds must contain at least one valid id" });
       }
 
-      let allowedIds: string[];
-      if (parentLeagueId && typeof parentLeagueId === "string") {
-        // Caller supplies a parent league context — validate each id is a genuine
-        // child of that parent OR is the parent itself. This bypasses the
-        // is_public gate for parent leagues that have is_public=false (e.g. REBA SL).
-        const { data: childRows } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .in("league_id", ids)
-          .eq("parent_league_id", parentLeagueId);
-        const validatedIds = new Set((childRows || []).map((r: any) => r.league_id));
-        // Allow the parent itself in case its own league_id is in the list.
-        const { data: parentRow } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .eq("league_id", parentLeagueId)
-          .single();
-        if (parentRow) validatedIds.add(parentLeagueId);
-        allowedIds = ids.filter((id) => validatedIds.has(id));
-      } else {
-        allowedIds = await filterLeagueIdsForPublicScope(ids);
-      }
+      const allowedIds = await filterLeagueIdsForPublicScope(ids);
 
       if (allowedIds.length === 0) {
         return res.json({ rows: [] });
@@ -1672,17 +1651,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Paginated player_stats fetch via service role — bypasses RLS so that
   // private child leagues (e.g. REBA SL age groups) are included.
-  // Body: { leagueIds: string[], page: number, pageSize: number, parentLeagueId?: string }
-  // If parentLeagueId is supplied we validate each id has that parent in the DB,
-  // which allows parent leagues that are themselves is_public=false (REBA SL).
+  // Body: { leagueIds: string[], page: number, pageSize: number }
+  // Same scope as /api/public/league-data. A caller's parentLeagueId is ignored: naming
+  // a parent must never open a competition that is not public on its own account.
   // Response: { rows: any[] }
   app.post("/api/public/player-stats", async (req: Request, res: Response) => {
     try {
-      const { leagueIds, page = 0, pageSize = 500, parentLeagueId } = req.body as {
+      const { leagueIds, page = 0, pageSize = 500 } = req.body as {
         leagueIds?: string[];
         page?: number;
         pageSize?: number;
-        parentLeagueId?: string;
       };
       if (!Array.isArray(leagueIds) || leagueIds.length === 0) {
         return res.status(400).json({ error: "leagueIds must be a non-empty array" });
@@ -1690,28 +1668,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const safePage = Math.max(0, Math.floor(Number(page) || 0));
       const safePageSize = Math.min(1000, Math.max(1, Math.floor(Number(pageSize) || 500)));
 
-      let allowedIds: string[];
-      if (parentLeagueId && typeof parentLeagueId === "string") {
-        // Caller says all ids are children of parentLeagueId — validate in DB.
-        // This handles parent leagues that have is_public=false (e.g. REBA SL):
-        // the children are allowed as long as they genuinely belong to this parent.
-        const { data: childRows } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .in("league_id", leagueIds)
-          .eq("parent_league_id", parentLeagueId);
-        const validatedChildIds = new Set((childRows || []).map((r: any) => r.league_id));
-        // Also allow the parent itself if it's in the list.
-        const { data: parentRow } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .eq("league_id", parentLeagueId)
-          .single();
-        if (parentRow) validatedChildIds.add(parentLeagueId);
-        allowedIds = leagueIds.filter((id) => validatedChildIds.has(id));
-      } else {
-        allowedIds = await filterLeagueIdsForPublicScope(leagueIds);
-      }
+      const allowedIds = await filterLeagueIdsForPublicScope(leagueIds);
 
       if (allowedIds.length === 0) {
         return res.json({ rows: [] });
