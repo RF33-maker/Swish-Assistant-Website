@@ -327,11 +327,12 @@ export default function CompetitionPage() {
                     onClick={() => setLocation(`/competition/${competition.slug}`)}
                     className="ch-card ch-hover group relative overflow-hidden min-h-[170px] text-left w-full bg-[#0b0e13]"
                   >
+                    {/* Blurred, like the app's header: the banner's lettering would otherwise run through the name. */}
                     {(competition.banner_url || displayBannerUrl) && (
                       <img
                         src={competition.banner_url || displayBannerUrl || ""}
                         alt=""
-                        className="absolute inset-0 w-full h-full object-cover opacity-45 group-hover:opacity-60 group-hover:scale-[1.03] transition-all duration-500"
+                        className="absolute inset-0 w-full h-full object-cover blur-lg scale-125 opacity-75 group-hover:opacity-90 group-hover:scale-[1.3] transition-all duration-500"
                       />
                     )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
