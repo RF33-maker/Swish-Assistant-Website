@@ -26,6 +26,10 @@ import { getTeamCompetitions } from "./teamCompetitions";
  * ("Tees Valley Mohawks Senior Men I" vs "Tees Valley Mohawks"), so lookups
  * match on club identity instead of string equality.
  *
+ * Owning a competition is not proof of anything about a club: any signed-in account
+ * can create one and name its teams as it likes. So a club's own notes, and any plan
+ * written from them, are for admins and that club's coaches only.
+ *
  * A report is also keyed by its window (the whole season, the last 5 games or the
  * last 3) and its scope (which season, which competitions count), so each view keeps
  * its own plan. A coach's notes on an opponent
@@ -37,35 +41,41 @@ const FUNCTION_URL = `${process.env.VITE_SUPABASE_URL}/functions/v1/scout-agent`
 const REBUILD_COOLDOWN_MIN = 30;
 const PREVIEW_FRESH_HOURS = 72;
 
-type Access = { userId: string | null; full: boolean };
+/** `full`: may have the full plan. `club`: may also have the club's own notes (admins and its coaches). */
+type Access = { userId: string | null; full: boolean; club: boolean };
+
+const CLUB_ONLY = "Only this club's coaches can see or build this game plan";
 
 /**
  * Who gets the full plan. Admins everywhere; a competition's owner in their
  * own competition; a coach account only for plans written for their own club
  * — otherwise any coach could read (and pay for builds of) every other
  * club's game plans.
+ *
+ * `forTeam` comes from the caller, so an owner is never `club`: see `usesCoachNotes`.
  */
 async function resolveAccess(req: Request, leagueId: string, forTeam: string | null = null): Promise<Access> {
   const header = req.headers.authorization;
-  if (!header?.startsWith("Bearer ")) return { userId: null, full: false };
+  if (!header?.startsWith("Bearer ")) return { userId: null, full: false, club: false };
   const { data, error } = await supabaseAdmin.auth.getUser(header.slice(7));
-  if (error || !data.user) return { userId: null, full: false };
+  if (error || !data.user) return { userId: null, full: false, club: false };
   const user = data.user;
   const role = user.app_metadata?.role;
-  if (role === "admin") return { userId: user.id, full: true };
+  if (role === "admin") return { userId: user.id, full: true, club: true };
   if (role === "coach") {
     const teamId = user.app_metadata?.team_id;
-    if (!teamId || !forTeam) return { userId: user.id, full: false };
+    if (!teamId || !forTeam) return { userId: user.id, full: false, club: false };
     const { data: team } = await supabaseAdmin.from("teams").select("name, league_id").eq("team_id", teamId).maybeSingle();
     // The coach's club and the plan's club can be in different competitions, so each name is
     // read in its own: a women's "London Lions" plan is not the men's coach's.
     const sides = await getLeagueSides();
-    return { userId: user.id, full: !!team?.name && isSameTeam(sides.name(team.name, team.league_id), sides.name(forTeam, leagueId)) };
+    const own = !!team?.name && isSameTeam(sides.name(team.name, team.league_id), sides.name(forTeam, leagueId));
+    return { userId: user.id, full: own, club: own };
   }
   const { data: comp } = await supabaseAdmin
     .from("competitions").select("user_id, created_by").eq("league_id", leagueId).maybeSingle();
   const owner = !!comp && (comp.user_id === user.id || comp.created_by === user.id);
-  return { userId: user.id, full: owner };
+  return { userId: user.id, full: owner, club: false };
 }
 
 async function agentSecret(): Promise<string | null> {
@@ -131,6 +141,16 @@ export async function fetchScoutFacts(leagueId: string, opponentName: string): P
 
 const MAX_NOTES = 60;
 
+/**
+ * Whether a stored plan was written with a club's coach notes in it (the agent keeps them in
+ * `facts`). The plan quotes them, so it is as private as the notes: the agent builds coach
+ * teams' plans by itself, in whichever competition a fixture is listed, and the reader of
+ * that competition is not necessarily anyone at the club.
+ */
+function usesCoachNotes(row: any): boolean {
+  return !!(row?.facts?.coachNotes ?? row?.coachNotes);
+}
+
 function currentEdits(row: any): PlanEdits | null {
   const e = row?.edits;
   if (!e || !row.generated_at || typeof e.basedOn !== "string") return null;
@@ -194,14 +214,14 @@ export function registerScoutAgentRoutes(app: Express) {
 
       const { data, error } = await supabaseAdmin
         .from("scout_agent_reports")
-        .select("id, opponent_name, for_team_name, tier, window, scope, game_key, match_time, status, teaser, plan, games_analysed, data_through, generated_at, updated_at, requested_by")
+        .select("id, opponent_name, for_team_name, tier, window, scope, game_key, match_time, status, teaser, plan, games_analysed, data_through, generated_at, updated_at, requested_by, coachNotes:facts->coachNotes")
         .eq("league_id", leagueId)
         .in("status", ["ready", "building"])
         .order("updated_at", { ascending: false })
         .limit(200);
       if (error) throw new Error(error.message);
 
-      const fullByTeam = new Map<string, boolean>();
+      const accessByTeam = new Map<string, Access>();
       const reports = [];
       for (const row of data || []) {
         let allowed: boolean;
@@ -209,8 +229,9 @@ export function registerScoutAgentRoutes(app: Express) {
           allowed = row.requested_by === base.userId;
         } else {
           const key = row.for_team_name || "";
-          if (!fullByTeam.has(key)) fullByTeam.set(key, (await resolveAccess(req, leagueId, key || null)).full);
-          allowed = fullByTeam.get(key)!;
+          if (!accessByTeam.has(key)) accessByTeam.set(key, await resolveAccess(req, leagueId, key || null));
+          const access = accessByTeam.get(key)!;
+          allowed = access.full && (access.club || !usesCoachNotes(row));
         }
         if (allowed) reports.push(shape(row, true));
       }
@@ -271,12 +292,13 @@ export function registerScoutAgentRoutes(app: Express) {
 
       const access = await resolveAccess(req, leagueId, forTeam || null);
       const { exact, preview } = await findReport(leagueId, opponent, forTeam, window, scopeKey(scope));
+      const withheld = !access.club && usesCoachNotes(exact);
       return res.json({
         access: access.full ? "full" : "teaser",
         canBuild: access.full,
         canPreview: !!access.userId,
         // The paid plan, only ever for the caller's own team.
-        report: access.full ? shape(exact, true) : null,
+        report: access.full && !withheld ? shape(exact, true) : null,
         // The shared free look: its plan holds a headline, summary and two priorities.
         preview: preview ? { ...shape(preview, true), facts: null } : null,
       });
@@ -331,6 +353,11 @@ export function registerScoutAgentRoutes(app: Express) {
 
       // Don't let repeated clicks burn model calls: a fresh or in-flight report is returned as is.
       const { exact } = await findReport(leagueId, opponent, forTeam || "", window, scopeKey(scope));
+      // The agent reads the notes of whichever club it is asked to write for, so anyone else
+      // must not start a build for a club that has some (or replace a plan written with them).
+      if (!access.club && (usesCoachNotes(exact) || (forTeam && (await notesFor(forTeam, opponent)).length > 0))) {
+        return res.status(403).json({ error: CLUB_ONLY });
+      }
       if (exact && !force) {
         const age = (Date.now() - new Date(exact.updated_at).getTime()) / 60000;
         if (exact.status === "building" && age < 15) return res.status(202).json({ status: "building" });
@@ -370,7 +397,7 @@ export function registerScoutAgentRoutes(app: Express) {
       const forTeam = String(req.query.forTeam || "");
       if (!leagueId || !opponent || !forTeam) return res.status(400).json({ error: "leagueId, opponent and forTeam are required" });
       const access = await resolveAccess(req, leagueId, forTeam);
-      if (!access.full) return res.status(403).json({ error: "Coach notes are part of Swish+ Pro" });
+      if (!access.club) return res.status(403).json({ error: "Coach notes are private to this club's coaches" });
       const rows = await notesFor(forTeam, opponent);
       return res.json({ notes: rows.map(shapeNote), canEdit: true });
     } catch (err: any) {
@@ -390,7 +417,7 @@ export function registerScoutAgentRoutes(app: Express) {
       if (scope === "aspect" && !/^[A-Za-z0-9_-]{1,40}$/.test(aspect)) return res.status(400).json({ error: "aspect is required for an aspect note" });
       const access = await resolveAccess(req, leagueId, forTeam);
       if (!access.userId) return res.status(401).json({ error: "Sign in to add notes" });
-      if (!access.full) return res.status(403).json({ error: "Coach notes are part of Swish+ Pro" });
+      if (!access.club) return res.status(403).json({ error: "Coach notes are private to this club's coaches" });
 
       const nameKey = scope === "team" ? "" : playerNameKey(String(playerName || ""));
       if (scope !== "team" && !nameKey) return res.status(400).json({ error: "playerName is required for a player note" });
@@ -443,6 +470,7 @@ export function registerScoutAgentRoutes(app: Express) {
       if (!access.full) return res.status(403).json({ error: "Editing is part of Swish+ Pro" });
 
       const { exact } = await findReport(leagueId, opponent, forTeam, window, scopeKey(scope));
+      if (!access.club && usesCoachNotes(exact)) return res.status(403).json({ error: CLUB_ONLY });
       if (!exact || exact.status !== "ready" || !exact.generated_at) return res.status(409).json({ error: "There is no finished plan to edit yet" });
 
       const keep: Record<string, string> = currentEdits(exact)?.fields ?? {};
