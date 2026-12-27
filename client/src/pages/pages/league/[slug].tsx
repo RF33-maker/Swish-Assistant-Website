@@ -4254,12 +4254,13 @@ export default function LeaguePage() {
       >
         <div className="relative z-10">
         {/* Shared site header (sidebar on desktop, menu on mobile) plus this
-            league's own games carousel. Kept sticky together, as the old
-            header was. The Coaches Hub / League Admin buttons that used to
+            league's own games carousel. They scroll away with the page: there
+            is no solid bar behind the search, so pinned they'd float over the
+            content. The Coaches Hub / League Admin buttons that used to
             sit here now live in the sidebar's Account section. */}
         {/* The app draws its own banner over the page (below), so it skips these. */}
         {!isNativeApp && (
-        <div className="sticky top-0 z-50">
+        <div className="relative z-50">
           <SiteHeader />
           <div className="app-hide-on-game ch-glass border-b border-[color:var(--ch-border)] px-3 md:px-6">
           {/* Game Results / Live / Upcoming Carousel */}
