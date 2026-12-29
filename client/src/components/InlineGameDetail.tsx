@@ -818,7 +818,11 @@ export function InlineGameDetail({
       ?? [periodLabel(liveClock.period, liveClock.periodType), formatLiveClock(liveClock.clock)]
         .filter(Boolean).join(" · ")
     : null;
-  const BoxScoreTable = ({ players, teamName, score, color, totals }: { players: PlayerStat[]; teamName: string; score: number; color: string; totals: TeamStatRow | null }) => (
+  // Called as a function, not used as <BoxScoreTable />: a component made inside
+  // this render would be a new type each time, so React would rebuild both
+  // tables on every update (opening a player, a live refresh). On Android that
+  // briefly shortens the page and the scroll jumps up.
+  const boxScoreTable = (players: PlayerStat[], teamName: string, score: number, color: string, totals: TeamStatRow | null) => (
     <SharedBoxScore
       players={players.map(linked)}
       teamName={teamName}
@@ -971,8 +975,8 @@ export function InlineGameDetail({
             label: "Box Score",
             content: (
               <div className="space-y-6">
-                <BoxScoreTable players={homePlayerStats} teamName={hometeam} score={homeScore} color={colors.homeFill} totals={homeTeamStats} />
-                <BoxScoreTable players={awayPlayerStats} teamName={awayteam} score={awayScore} color={colors.awayFill} totals={awayTeamStats} />
+                {boxScoreTable(homePlayerStats, hometeam, homeScore, colors.homeFill, homeTeamStats)}
+                {boxScoreTable(awayPlayerStats, awayteam, awayScore, colors.awayFill, awayTeamStats)}
                 {capturedWithScorersTable && <ScorersTableNote />}
               </div>
             ),
@@ -1152,8 +1156,8 @@ export function InlineGameDetail({
 
             {/* BOX SCORE TAB */}
             <TabsContent value="boxscore" className="mt-0 space-y-5">
-              <BoxScoreTable players={homePlayerStats} teamName={hometeam} score={homeScore} color={colors.homeFill} totals={homeTeamStats} />
-              <BoxScoreTable players={awayPlayerStats} teamName={awayteam} score={awayScore} color={colors.awayFill} totals={awayTeamStats} />
+              {boxScoreTable(homePlayerStats, hometeam, homeScore, colors.homeFill, homeTeamStats)}
+              {boxScoreTable(awayPlayerStats, awayteam, awayScore, colors.awayFill, awayTeamStats)}
               {capturedWithScorersTable && <ScorersTableNote />}
             </TabsContent>
 
