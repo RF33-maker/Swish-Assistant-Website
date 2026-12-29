@@ -9,7 +9,7 @@ import { EditableDescription } from "@/components/EditableDescription";
 import { useAuth } from "@/hooks/use-auth";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { Helmet } from "react-helmet-async";
-import { gamePath, playerPath, teamPath, teamSeoDescription, teamSeoTitle } from "@shared/seo";
+import { gamePath, playerPath, teamSeoDescription, teamSeoTitle } from "@shared/seo";
 import { clubDisplayName, clubSlug, isFormerName } from "@shared/teamIdentity";
 import { isFinishedCompetition, teamSeasonSummary } from "@shared/recaps";
 import EntityLink from "@/components/EntityLink";
@@ -35,7 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import ShotChart, { type ShotData } from "@/components/ShotChart";
-import { Instagram, ArrowLeft, LayoutDashboard, BarChart3, Shield, Crosshair, Users, Award, Timer } from "lucide-react";
+import { Instagram, ArrowLeft, LayoutDashboard, BarChart3, Shield, Crosshair, Users, Award, Timer, CalendarDays } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { AccoladeBadges } from "@/components/AccoladeBadges";
 import { ProfileChip } from "@/components/ProfileChip";
@@ -45,6 +45,9 @@ import { useTeamCompetitions } from "@/hooks/useTeamCompetitions";
 import { AdminCoachViewLink } from "@/components/coaches-hub/AdminTeamPicker";
 import { TeamLineupsPanel } from "@/components/TeamLineupsPanel";
 import { TeamClutchPanel } from "@/components/TeamClutchPanel";
+import { NextGameRow, TeamSchedule, fixtureDay } from "@/components/TeamSchedule";
+import { useTeamSchedule } from "@/hooks/useTeamSchedule";
+import { formatTipOff } from "@/lib/scores";
 import { usePlusAccess } from "@/lib/plus";
 import { fetchTeamRecordMaxes, type RecordMaxes } from "@/lib/recordMaxes";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
@@ -98,13 +101,7 @@ interface Game {
   game_key?: string;
 }
 
-interface UpcomingGame {
-  matchtime: string;
-  hometeam: string;
-  awayteam: string;
-  isHome: boolean;
-  opponent: string;
-}
+type StatsTab = 'overview' | 'schedule' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'clutch' | 'accolades';
 
 interface Team {
   name: string;
@@ -477,14 +474,19 @@ export default function TeamProfile() {
     leagueSlug: leagueSlug ?? null,
   } : null);
   const [playerStats, setPlayerStats] = useState<any[]>([]);
-  const [upcomingGames, setUpcomingGames] = useState<UpcomingGame[]>([]);
   const [loading, setLoading] = useState(true);
   const [teamDescription, setTeamDescription] = useState<string | null>(null);
   const [teamInstagramUrl, setTeamInstagramUrl] = useState<string | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const { user } = useAuth();
   const [currentLeagueId, setCurrentLeagueId] = useState<string | null>(null);
-  const [activeStatsTab, setActiveStatsTab] = useState<'overview' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'clutch' | 'accolades'>('overview');
+  // The open tab is kept on this page's history entry, so going back from a
+  // game opened in the schedule returns to the schedule.
+  const [activeStatsTab, setStatsTab] = useState<StatsTab>(() => (window.history.state?.teamTab as StatsTab) || 'overview');
+  const setActiveStatsTab = (tab: StatsTab) => {
+    setStatsTab(tab);
+    window.history.replaceState({ ...(window.history.state ?? {}), teamTab: tab }, "");
+  };
   const [competitionSheetOpen, setCompetitionSheetOpen] = useState(false);
   const [shotChartRange, setShotChartRange] = useState<string>("season");
   const [playerStatsCategory, setPlayerStatsCategory] = useState<'Traditional' | 'Advanced' | 'Scoring' | 'Misc'>('Traditional');
@@ -509,6 +511,14 @@ export default function TeamProfile() {
   // seasons) — drives the competition switcher and the club-wide accolades.
   const decodedTeamName = teamName ? safeDecode(teamName) : "";
   const { data: clubCompetitions = [] } = useTeamCompetitions(decodedTeamName, leagueSlug);
+  // What's coming up is the club side's whole diary, cups and Europe included,
+  // not only the competition whose stats are open.
+  const { data: schedule, isLoading: fixturesLoading, isError: fixturesFailed } = useTeamSchedule({
+    team: decodedTeamName,
+    names: [...(teamPage?.competitions || []).map((c) => c.teamName), ...clubCompetitions.map((c) => c.teamName)],
+    leagueIds: selectedLeagueIds,
+  });
+  const fixtures = schedule?.fixtures ?? [];
   const permanentSlug = teamPage?.slug || clubSlug(decodedTeamName);
   // An old slug or a team name in the URL: show the canonical one.
   useEffect(() => {
@@ -832,7 +842,7 @@ export default function TeamProfile() {
           scheduleQuery = scheduleQuery.in("league_id", selectedLeagueIds);
         }
 
-        const { data: scheduleData, error: scheduleError } = await scheduleQuery;
+        const { data: scheduleData } = await scheduleQuery;
         // Fallback opponent names keyed by game_key, sourced from the schedule
         // (hometeam/awayteam) — used when team_stats is missing the opposing
         // team's row (common for newly-created seasons before both sides'
@@ -960,29 +970,6 @@ export default function TeamProfile() {
         if (teamSocialData?.social_instagram) {
           setTeamInstagramUrl(teamSocialData.social_instagram);
         }
-        if (!scheduleError && scheduleData) {
-          const now = new Date().getTime();
-          const teamGames = scheduleData.filter((game: any) => {
-            if (new Date(game.matchtime).getTime() < now) return false;
-            const normalizedHome = normalizeTeamName(game.hometeam || '');
-            const normalizedAway = normalizeTeamName(game.awayteam || '');
-            return normalizedHome === normalizedTeamName || normalizedAway === normalizedTeamName;
-          }).slice(0, 5);
-          
-          const formattedUpcomingGames = teamGames.map((game: any) => {
-            const normalizedHome = normalizeTeamName(game.hometeam || '');
-            const isHome = normalizedHome === normalizedTeamName;
-            return {
-              matchtime: game.matchtime,
-              hometeam: game.hometeam,
-              awayteam: game.awayteam,
-              isHome: isHome,
-              opponent: isHome ? game.awayteam : game.hometeam
-            };
-          });
-          setUpcomingGames(formattedUpcomingGames);
-        }
-
         if (allStats && allStats.length > 0) {
           // Group stats by game_key
           const gamesByGameKey = allStats.reduce((acc: Record<string, any>, stat: any) => {
@@ -1403,8 +1390,10 @@ export default function TeamProfile() {
     name: team.league?.name || pageCompetition?.name || currentCompetition?.name,
     season: currentCompetition?.season,
     lastPlayed: latestGames[0]?.date || pageCompetition?.lastPlayed,
-    hasUpcoming: upcomingGames.length > 0,
+    hasUpcoming: fixtures.some((f) => selectedLeagueIds.includes(f.leagueId)),
   });
+  // Looking back at a finished season, the Overview stays about that season.
+  const upcomingGames = seasonFinished ? [] : fixtures.slice(0, 5);
   const seasonSummary = teamSeasonSummary({
     finished: seasonFinished,
     team: headingName,
@@ -1616,6 +1605,7 @@ export default function TeamProfile() {
           <nav className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide -mx-1" aria-label="Team sections">
             {([
               { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+              { key: 'schedule', label: 'Schedule', icon: CalendarDays },
               { key: 'playerStats', label: 'Player Stats', icon: BarChart3 },
               { key: 'teamStats', label: 'Team Stats', icon: Shield },
               { key: 'shotChart', label: 'Shot Chart', icon: Crosshair },
@@ -1669,6 +1659,7 @@ export default function TeamProfile() {
           }}
           tabs={[
             { id: 'overview', label: 'Overview' },
+            { id: 'schedule', label: 'Schedule' },
             { id: 'playerStats', label: 'Players' },
             { id: 'teamStats', label: 'Team stats' },
             { id: 'shotChart', label: 'Shots' },
@@ -1679,6 +1670,10 @@ export default function TeamProfile() {
           onTab={(id) => setActiveStatsTab(id as typeof activeStatsTab)}
           testId="app-team-profile"
         >
+        {isNativeApp && activeStatsTab === 'overview' && upcomingGames.length > 0 && (
+          <NextGameRow fixture={upcomingGames[0]} count={fixtures.length} onOpen={() => setActiveStatsTab('schedule')} />
+        )}
+
         {/* In the app, the links the website's hero carries. */}
         {isNativeApp && activeStatsTab === 'overview' && (
           <div className="mb-5 flex flex-wrap items-center gap-2 empty:hidden">
@@ -1959,9 +1954,18 @@ export default function TeamProfile() {
 
               {upcomingGames.length > 0 && (
                 <section className={`min-w-0 ${latestGames.length === 0 ? 'lg:col-span-2' : ''}`}>
-                  <h2 className="ch-section-title mb-4">Upcoming</h2>
+                  <div className="mb-4 flex items-baseline justify-between gap-3">
+                    <h2 className="ch-section-title">Upcoming</h2>
+                    <button
+                      type="button"
+                      onClick={() => { setActiveStatsTab('schedule'); window.scrollTo({ top: 0 }); }}
+                      className="text-sm leading-none font-medium text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)] hover:underline underline-offset-2"
+                    >
+                      Full schedule
+                    </button>
+                  </div>
                   <div className="border-t border-[color:var(--ch-border-strong)]">
-                    {upcomingGames.map((game: UpcomingGame, index: number) => (
+                    {upcomingGames.map((game, index) => (
                       <div
                         key={index}
                         className="flex items-center justify-between gap-4 py-3 border-b border-[color:var(--ch-border)]"
@@ -1970,19 +1974,12 @@ export default function TeamProfile() {
                         <div className="min-w-0">
                           <div className="truncate font-medium text-[color:var(--ch-text)] text-sm md:text-base">
                             {game.isHome ? 'vs' : '@'}{' '}
-                            <EntityLink href={teamPath(game.opponent, leagueSlug)} className="hover:underline underline-offset-2">
+                            <EntityLink href={gamePath(game.competitionSlug, game.gameKey)} className="hover:underline underline-offset-2">
                               {game.opponent}
                             </EntityLink>
                           </div>
                           <div className="text-xs md:text-sm text-[color:var(--ch-text-2)] mt-0.5">
-                            {new Date(game.matchtime).toLocaleDateString('en-US', {
-                              weekday: 'short',
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              timeZone: 'UTC'
-                            })}
+                            {fixtureDay(game.matchtime)}, {formatTipOff(game.matchtime)} · {game.competition}
                           </div>
                         </div>
                         <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">
@@ -1996,6 +1993,10 @@ export default function TeamProfile() {
             </div>
           )}
         </div>
+        )}
+
+        {activeStatsTab === 'schedule' && (
+          <TeamSchedule fixtures={fixtures} sideKey={schedule?.sideKey ?? null} loading={fixturesLoading} failed={fixturesFailed} team={teamDisplayName} />
         )}
 
         {activeStatsTab === 'playerStats' && (

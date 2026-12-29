@@ -2,9 +2,8 @@ import { ArrowUpRight, Ticket } from "lucide-react";
 import type { MatchupColors } from "./GameScoreHero";
 
 /**
- * Ticket sales for a game. A placeholder until clubs can add their ticket
- * link: once `ticketUrl` is set (e.g. from a future `game_schedule.ticket_url`
- * or a team's default ticket page) it becomes a "Get tickets" button.
+ * Ticket sales for a game: a button to the home club's ticket page
+ * (lib/ticketLinks.ts), or a placeholder while that club has no link.
  */
 export default function TicketsCard({
   homeTeam, awayTeam, ticketUrl, colors,
