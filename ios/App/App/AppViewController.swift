@@ -1,6 +1,7 @@
 import UIKit
 import Capacitor
 import Photos
+import PostHog
 
 /// The app's web view. It exists to register the app's own plugins, which
 /// live in this target rather than in an npm package.
@@ -59,6 +60,7 @@ public class PhotosPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
+                PostHogSDK.shared.capture("photos_access_denied")
                 call.reject("Photos access was not allowed", "DENIED")
                 return
             }
@@ -66,6 +68,7 @@ public class PhotosPlugin: CAPPlugin, CAPBridgedPlugin {
                 PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
             }) { saved, error in
                 if saved {
+                    PostHogSDK.shared.capture("image_saved_to_photos")
                     call.resolve()
                 } else {
                     call.reject(error?.localizedDescription ?? "The image could not be saved")

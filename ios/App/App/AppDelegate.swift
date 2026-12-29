@@ -1,5 +1,13 @@
 import UIKit
 import Capacitor
+import OSLog
+import PostHog
+
+// The PostHog project token is a public client-side key designed to ship in the app binary.
+// It is embedded here because Archive/Release builds have no Xcode scheme environment.
+// POSTHOG_PROJECT_TOKEN / POSTHOG_HOST scheme variables are only an optional local override.
+private let posthogProjectToken: String? = "phc_nd6shdbwUkrtAzfT74TyC88WXKSKoKo2CqXks66oLzDa"
+private let posthogHost = "https://eu.i.posthog.com"
 
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -8,7 +16,37 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Override point for customization after application launch.
+        Self.configurePostHog()
         return true
+    }
+
+    private static func configurePostHog() {
+        let env = ProcessInfo.processInfo.environment
+        let envToken = env["POSTHOG_PROJECT_TOKEN"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let token = (envToken?.isEmpty == false ? envToken : nil)
+            ?? posthogProjectToken?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let envHost = env["POSTHOG_HOST"]?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let host = (envHost?.isEmpty == false ? envHost : nil) ?? posthogHost
+
+        if let token = token, !token.isEmpty {
+            let config = PostHogConfig(projectToken: token, host: host)
+            config.captureApplicationLifecycleEvents = true
+            config.errorTrackingConfig.autoCapture = true
+            // PostHog Logs: only lines the app emits through PostHogSDK.shared.logger are exported.
+            config.logs.serviceName = "swish-assistant-ios"
+            #if DEBUG
+            config.logs.environment = "development"
+            config.debug = true
+            #else
+            config.logs.environment = "production"
+            #endif
+            PostHogSDK.shared.setup(config)
+        } else {
+            #if DEBUG
+            Logger(subsystem: Bundle.main.bundleIdentifier ?? "App", category: "PostHog")
+                .error("POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured")
+            #endif
+        }
     }
 
     func applicationWillResignActive(_ application: UIApplication) {
