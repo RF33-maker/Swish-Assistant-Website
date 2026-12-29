@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/lib/supabase";
 import { BTN_GHOST, BTN_PRIMARY, FIELD, Field, HINT, SELECT_MENU, TALL } from "@/components/layout/proUi";
+import { competitionSeasonLabel } from "@shared/competitionSeason";
 
 /**
  * Shared pieces for the Swish Social studios, so every studio reads as one
@@ -137,7 +138,7 @@ function loadCompetitionDirectory(): Promise<CompetitionDirectory> {
       supabase.from("leagues").select("id, name"),
       supabase
         .from("competitions")
-        .select("league_id, competition_id, parent_league_id, slug, season, created_at")
+        .select("league_id, competition_id, parent_league_id, slug, name, season, created_at")
         .limit(5000),
     ]);
     const leagueName = new Map((leagueRows || []).map((l) => [l.id as string, l.name as string]));
@@ -153,10 +154,12 @@ function loadCompetitionDirectory(): Promise<CompetitionDirectory> {
     (competitionRows || []).forEach((c) => {
       if (!c.slug) return;
       const leagueId = leagueOf(c.league_id);
+      // With no season set ("SLB Championship 26-27"), the years in the name stand in for it.
+      const named = competitionSeasonLabel({ name: c.name });
       directory.set(c.slug, {
         leagueId: leagueId ?? OTHER_LEAGUE,
         leagueName: (leagueId && leagueName.get(leagueId)) || "Other competitions",
-        season: (c.season || "").trim(),
+        season: (c.season || "").trim() || (/^20\d{2}\/\d{2}$/.test(named) ? named : ""),
         createdAt: c.created_at ? new Date(c.created_at).getTime() || 0 : 0,
       });
     });

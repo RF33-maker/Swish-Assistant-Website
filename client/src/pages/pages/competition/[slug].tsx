@@ -10,6 +10,7 @@ import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
 import { SwishLoader } from "@/components/ui/swish-loader";
 import AllTimeLeaders from "@/components/league/AllTimeLeaders";
+import { competitionSeasonLabel as getSeasonLabel, newestSeasonFirst } from "@shared/competitionSeason";
 
 interface League {
   id: string;
@@ -38,12 +39,6 @@ function genderSortIndex(gender: string): number {
   const normalized = gender.toLowerCase().replace("'s", "").trim();
   const index = GENDER_ORDER.findIndex((g) => normalized.startsWith(g.toLowerCase().replace("'s", "").trim()));
   return index === -1 ? 99 : index;
-}
-
-function getSeasonLabel(competition: SeasonCompetition): string {
-  const raw = `${competition.season || ""} ${competition.name}`;
-  const match = raw.match(/\b(20\d{2})\s*[-/]\s*(20)?(\d{2})\b/);
-  return match ? `${match[1]}/${match[3]}` : competition.season || competition.name;
 }
 
 function getCompetitionLabel(competition: SeasonCompetition): string {
@@ -105,12 +100,13 @@ export default function CompetitionPage() {
         .select("league_id, parent_league_id, age_group, stop, name, slug, season, banner_url, logo_url, gender")
         .eq("competition_id", leagueData.id)
         .eq("is_public", true)
-        .order("season", { ascending: false });
+        .order("name");
 
       // Age-group / stop competitions (REBA SL) are reached through their season
       // parent, so only the parent is a choice here. Trophy-style children
       // (no age group or stop) stay listed.
-      const allCompetitions = (competitionsData as SeasonCompetition[] | null) || [];
+      // Newest season first, so the page opens on it.
+      const allCompetitions = ((competitionsData as SeasonCompetition[] | null) || []).sort(newestSeasonFirst);
       const listedIds = new Set(allCompetitions.map((c) => c.league_id));
       const seasonList = allCompetitions.filter(
         (c) => !(c.parent_league_id && listedIds.has(c.parent_league_id) && (c.age_group || c.stop != null)),
@@ -236,10 +232,9 @@ export default function CompetitionPage() {
       <main className="max-w-5xl mx-auto px-4 md:px-6 pt-4 md:pt-6 pb-16">
         {isNativeApp ? (
           /* The app's slim strip, as on the competition pages: logo, name and followers. */
-          <section
-            className="relative overflow-hidden rounded-[14px] bg-[#0b0e13]"
-            style={{ backgroundImage: `url(${displayBannerUrl || LeagueDefaultImage})`, backgroundSize: "cover", backgroundPosition: "center" }}
-          >
+          <section className="relative overflow-hidden rounded-[14px] bg-[#0b0e13]">
+            {/* Blurred, so lettering in the banner can't compete with the name. */}
+            <img src={displayBannerUrl || LeagueDefaultImage} alt="" className="absolute inset-0 w-full h-full object-cover blur-xl scale-125" />
             <div className="absolute inset-0 bg-[rgba(8,9,11,0.72)]" />
             <div className="relative flex items-center gap-3 px-3.5 py-3">
               <div className="w-12 h-12 rounded-xl bg-white ring-1 ring-black/5 flex items-center justify-center overflow-hidden shrink-0">
@@ -256,12 +251,13 @@ export default function CompetitionPage() {
             </div>
           </section>
         ) : (
-        <section
-          className="ch-hero ch-rise h-56 sm:h-64 md:h-72 bg-[#0b0e13]"
-          style={displayBannerUrl ? { backgroundImage: `url(${displayBannerUrl})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
-        >
-          <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, rgba(8,9,11,0.1) 0%, rgba(8,9,11,0.45) 45%, rgba(8,9,11,0.92) 100%)" }} />
-          <div className="absolute inset-x-0 bottom-0 p-5 md:p-8 flex items-end gap-4 md:gap-5">
+        <section className="ch-hero ch-rise bg-[#0b0e13]">
+          {/* League banners are mostly logo artwork with the name in big letters,
+              so the title sits under the banner and never on top of it. */}
+          {displayBannerUrl && (
+            <img src={displayBannerUrl} alt="" className="block w-full aspect-[5/2] md:aspect-[16/5] object-cover" />
+          )}
+          <div className="p-5 md:px-8 md:py-6 flex items-center gap-4 md:gap-5">
             <div className="w-16 h-16 md:w-20 md:h-20 rounded-2xl bg-white ring-1 ring-black/5 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.5)] flex items-center justify-center overflow-hidden shrink-0">
               {displayLogoUrl
                 ? <img src={displayLogoUrl} alt="" className="w-12 h-12 md:w-16 md:h-16 object-contain" />
@@ -329,22 +325,27 @@ export default function CompetitionPage() {
                   <button
                     key={competition.slug}
                     onClick={() => setLocation(`/competition/${competition.slug}`)}
-                    className="ch-card ch-hover group relative overflow-hidden min-h-[170px] text-left w-full bg-[#0b0e13]"
+                    className="ch-card ch-hover group flex flex-col overflow-hidden text-left w-full bg-[#0b0e13]"
                   >
+                    {/* The name sits on its own solid strip: over the artwork it
+                        would run through the banner's lettering. */}
                     {(competition.banner_url || displayBannerUrl) && (
-                      <img
-                        src={competition.banner_url || displayBannerUrl || ""}
-                        alt=""
-                        className="absolute inset-0 w-full h-full object-cover opacity-45 group-hover:opacity-60 group-hover:scale-[1.03] transition-all duration-500"
-                      />
+                      <div className="w-full aspect-[5/2] overflow-hidden">
+                        <img
+                          src={competition.banner_url || displayBannerUrl || ""}
+                          alt=""
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                        />
+                      </div>
                     )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-3">
+                    <div className="w-full flex-1 p-4 sm:p-5 flex items-center justify-between gap-3 bg-[#0b0e13]">
                       <div className="min-w-0">
                         <span className="ch-display uppercase font-bold tracking-tight leading-none text-[1.7rem] text-white block">
                           {getCompetitionLabel(competition)}
                         </span>
-                        <span className="mt-1.5 text-xs text-white/65 block truncate">{competition.name}</span>
+                        {getCompetitionLabel(competition) !== competition.name && (
+                          <span className="mt-1.5 text-xs text-white/75 block truncate">{competition.name}</span>
+                        )}
                       </div>
                       {competition.logo_url && (
                         <img src={compactLogoUrl(competition.logo_url)} alt="" className="h-10 w-10 object-contain shrink-0" />
