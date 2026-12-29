@@ -43,7 +43,7 @@ export default function PrivacyPolicyPage() {
       <h3 className="text-base font-semibold text-[color:var(--ch-text)] mt-6 mb-2">2b. Usage data</h3>
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-6 marker:text-[color:var(--ch-muted)]">
         <li>If you allow it, the pages you open and the features you use on the site and in the app, linked to your account by a code when you are signed in. This never includes your name, your email or the questions you ask.</li>
-        <li>If you allow it, crash reports from the iPhone app: what the app was doing when it stopped, the app version, your iPhone model and iOS version, linked to your account by the same code. We use them only to find and fix faults.</li>
+        <li>If you allow it, crash reports from the iPhone app: what the app was doing when it stopped, the app version, your iPhone model and iOS version, linked to your account by the same code when you are signed in. We use them only to find and fix faults.</li>
         <li>Device type and browser via cookies and similar technologies.</li>
       </ul>
 
