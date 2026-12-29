@@ -134,7 +134,7 @@ export default function AppPreGame({
           href={ticketUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className="-mb-4 flex h-11 items-center justify-center gap-2 rounded-full bg-orange-500 text-[15px] font-semibold text-white"
+          className="-mb-4 flex h-11 pad:mx-auto pad:max-w-[420px] items-center justify-center gap-2 rounded-full bg-orange-500 text-[15px] font-semibold text-white"
           data-testid="pregame-tickets"
         >
           <Ticket className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -155,11 +155,11 @@ export default function AppPreGame({
         {p.contextLoading ? (
           <SwishLoader label="Loading form" className="min-h-[140px]" />
         ) : (
-          <div>
+          <div className="pad:grid pad:grid-cols-2 pad:gap-x-10">
             {sides.map(({ side, team, color, summary }) => {
               const record = summary.wins + summary.losses > 0 ? `${summary.wins}–${summary.losses}` : null;
               return (
-                <div key={side} className="border-b border-[color:var(--ch-border)] py-3.5 first:pt-0 last:border-b-0">
+                <div key={side} className="border-b border-[color:var(--ch-border)] py-3.5 first:pt-0 last:border-b-0 pad:border-b-0 pad:pt-0">
                   <TeamHeading
                     team={team}
                     leagueId={game.league_id}
@@ -177,7 +177,7 @@ export default function AppPreGame({
                 </div>
               );
             })}
-            <p className="mt-3 text-[12px] text-[color:var(--ch-text-2)]">
+            <p className="mt-3 text-[12px] text-[color:var(--ch-text-2)] pad:col-span-2 pad:mt-1">
               {p.summaries.home.form.length || p.summaries.away.form.length
                 ? `Last five, newest first${contextNote ? ` · ${contextNote}` : ""}`
                 : "No previous results for these teams yet."}
@@ -189,7 +189,7 @@ export default function AppPreGame({
   );
 
   const playersTab = (
-    <div className="space-y-10">
+    <div className="space-y-10 pad:grid pad:grid-cols-2 pad:gap-x-10 pad:gap-y-8 pad:space-y-0">
       {sides.map(({ side, team, leaders }) => (
         <section key={side} className="min-w-0">
           <TeamHeading team={team} leagueId={game.league_id} leagueSlug={leagueSlug} />
@@ -231,7 +231,7 @@ export default function AppPreGame({
           )}
         </section>
       ))}
-      {contextNote && <p className="text-[12px] text-[color:var(--ch-text-2)]">Per game, top scorers first · {contextNote}</p>}
+      {contextNote && <p className="pad:col-span-2 text-[12px] text-[color:var(--ch-text-2)]">Per game, top scorers first · {contextNote}</p>}
     </div>
   );
 

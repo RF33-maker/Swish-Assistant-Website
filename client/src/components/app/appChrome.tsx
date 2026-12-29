@@ -183,7 +183,7 @@ export function AppTabRow({ tabs, tab, onPick, label, height, scrollKey }: {
   }, [tab, scrollKey]);
   return (
     <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-[color:var(--ch-bg)]" style={{ height }}>
-      <div ref={rowRef} className="flex h-full overflow-x-auto scrollbar-hide px-2" role="tablist" aria-label={label}>
+      <div ref={rowRef} className="flex h-full overflow-x-auto scrollbar-hide px-2 pad:mx-auto pad:max-w-[820px]" role="tablist" aria-label={label}>
         {tabs.map((t) => (
           <button
             key={t.id}

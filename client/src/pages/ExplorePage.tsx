@@ -154,9 +154,12 @@ export default function ExplorePage() {
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <SiteHeader right={<AccountButton />} />
-      <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-0" : "pt-5"} pb-28`}>
+      <main className={`max-w-2xl padw:max-w-[1080px] mx-auto px-4 ${isNativeApp ? "pt-0" : "pt-5"} pb-28`}>
         <h1 className="sr-only">Explore</h1>
 
+        {/* Side by side on an iPad turned sideways: places on the left, yours on the right. */}
+        <div className="padw:grid padw:grid-cols-2 padw:gap-x-12">
+        <div>
         <SwishPlusBanner />
 
         <Section title="Around Swish">
@@ -189,6 +192,8 @@ export default function ExplorePage() {
           </Section>
         )}
 
+        </div>
+        <div className="padw:[&>section:first-child]:mt-4">
         <Section title="You">
           {user ? (
             <>
@@ -244,6 +249,8 @@ export default function ExplorePage() {
           <Row href="/cookies" icon={icon(Cookie)} label="Cookie policy" />
           {isNativeApp && usageConfigured && <Row href="/cookies#choices" icon={icon(ChartNoAxesColumn)} label="Share how I use Swish" detail="Turn this on or off." />}
         </Section>
+        </div>
+        </div>
       </main>
     </div>
   );

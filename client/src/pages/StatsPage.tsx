@@ -349,7 +349,7 @@ export default function StatsPage() {
       </Helmet>
       <SiteHeader />
 
-      <main className={`max-w-5xl mx-auto px-4 ${isNativeApp ? "pt-1" : "pt-5"} pb-28 flex flex-col gap-4`}>
+      <main className={`max-w-5xl padw:max-w-6xl mx-auto px-4 pad:px-6 ${isNativeApp ? "pt-1" : "pt-5"} pb-28 flex flex-col gap-4`}>
         <div className="flex items-end justify-between gap-3">
           <h1 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.6rem] text-[color:var(--ch-text)]">Stats</h1>
           <button
@@ -380,6 +380,8 @@ export default function StatsPage() {
           ))}
         </div>
 
+        {/* On an iPad the league and filters share rows instead of each running the full width. */}
+        <div className="flex flex-col gap-4 pad:grid pad:grid-cols-6 pad:gap-2.5 pad:[&>button]:col-span-2 padw:grid-cols-[1.6fr_1fr_1fr_1fr_1fr] padw:[&>button]:col-span-1">
         {/* League: we host several, so it comes first, opening on yours. */}
         <button
           type="button"
@@ -399,7 +401,7 @@ export default function StatsPage() {
         </button>
 
         {league && season && competition && (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 pad:contents pad:[&>:nth-child(-n+2)]:col-span-2 pad:[&>:nth-child(n+3)]:col-span-3 padw:[&>*]:!col-span-1">
             <FilterSelect
               label="Season"
               value={season.key}
@@ -430,6 +432,7 @@ export default function StatsPage() {
             )}
           </div>
         )}
+        </div>
 
         {!league && !catalogueLoading && !catalogueError && prefsReady && <Empty title="No stats yet" />}
         {(catalogueLoading || (!league && !prefsReady)) && <SwishLoader size="lg" label="Loading stats" className="min-h-[40dvh]" />}
@@ -666,7 +669,7 @@ function PlayersTable({ competition, heading, mode, sortCol, ascending, page, sh
 
   return (
     <div className="flex flex-col gap-3">
-      <label className="flex h-11 items-center gap-2 rounded-xl border border-[color:var(--ch-border-strong)] px-3">
+      <label className="flex h-11 pad:max-w-[420px] items-center gap-2 rounded-xl border border-[color:var(--ch-border-strong)] px-3">
         <Search className="h-4 w-4 shrink-0 text-[color:var(--ch-muted)]" aria-hidden="true" />
         <input
           type="search"

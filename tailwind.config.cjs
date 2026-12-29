@@ -92,5 +92,15 @@ module.exports = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate"), require("@tailwindcss/typography")],
+  plugins: [
+    require("tailwindcss-animate"),
+    require("@tailwindcss/typography"),
+    // The app on a tablet. `pad:` is any tablet window (700px is wider than
+    // every phone), `padw:` one wide enough for two columns (an iPad on its
+    // side). Neither touches the website or the app on a phone.
+    ({ addVariant }) => {
+      addVariant("pad", "@media (min-width: 700px) { html.native-app & }");
+      addVariant("padw", "@media (min-width: 1000px) { html.native-app & }");
+    },
+  ],
 };

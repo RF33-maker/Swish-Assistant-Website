@@ -134,6 +134,9 @@ function RoundFollow({ follow }: { follow: NewFollow }) {
   );
 }
 
+/** The widest the page under the banner gets, on an iPad. */
+const PAGE_MAX = 1080;
+
 /**
  * Shrinks the name until it fits two lines of its column and the block fits
  * the banner. Never cut short: past the smallest size it simply wraps.
@@ -283,10 +286,12 @@ export default function AppProfileView({
 
   const roundUrl = art.kind === "photo" && !art.url ? art.roundUrl ?? null : null;
   const artW = art.kind === "photo" ? (art.url ? 150 : roundUrl ? 116 : 104) : LOGO_BIG + 24;
-  const textW = width - 16 - artW;
+  // On an iPad on its side the banner lines up with the page's column below it.
+  const inset = Math.max(16, (width - PAGE_MAX) / 2 + 16);
+  const textW = width - (inset - 16) * 2 - 16 - artW;
   const { ref: nameRef, blockRef } = useFitName(name, textW, loading, CONTENT_H);
 
-  const logoOpen = { x: width - 16 - LOGO_BIG / 2, y: CONTENT_MID };
+  const logoOpen = { x: width - inset - LOGO_BIG / 2, y: CONTENT_MID };
   const logoShut = { x: lineLeft + SMALL / 2, y: ROW_Y };
 
   const fill = ensureContrast(loading ? "#334155" : color || "#334155", "#ffffff", 3);
@@ -326,8 +331,9 @@ export default function AppProfileView({
             {/* The photo stands on the tab row and drifts up a little slower than the page. */}
             {art.kind === "photo" && art.url && (
               <div
-                className="pointer-events-none absolute right-0 select-none overflow-hidden"
+                className="pointer-events-none absolute select-none overflow-hidden"
                 style={{
+                  right: inset - 16,
                   bottom: T - 8, height: PHOTO_H, aspectRatio: "0.96",
                   opacity: "calc(1 - var(--p) * 1.7)" as unknown as number,
                   transform: "translateY(calc(var(--p) * 44px))",
@@ -347,7 +353,7 @@ export default function AppProfileView({
             {roundUrl && (
               <div
                 className="pointer-events-none absolute overflow-hidden rounded-full bg-white/15 ring-[3px] ring-white/85 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.6)]"
-                style={{ right: 16, width: 96, height: 96, top: `calc(${SAFE} + ${CONTENT_MID - 48}px)`, ...fadeAway }}
+                style={{ right: inset, width: 96, height: 96, top: `calc(${SAFE} + ${CONTENT_MID - 48}px)`, ...fadeAway }}
                 aria-hidden="true"
               >
                 <img src={roundUrl} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "center 20%" }} />
@@ -356,7 +362,7 @@ export default function AppProfileView({
             {art.kind === "photo" && !art.url && !roundUrl && (
               <div
                 className="pointer-events-none absolute flex items-center justify-center rounded-full bg-white/15 ring-1 ring-inset ring-white/30"
-                style={{ right: 16, width: 84, height: 84, top: `calc(${SAFE} + ${CONTENT_MID - 42}px)`, ...fadeAway }}
+                style={{ right: inset, width: 84, height: 84, top: `calc(${SAFE} + ${CONTENT_MID - 42}px)`, ...fadeAway }}
                 aria-hidden="true"
               >
                 <span className="ch-display text-[30px] font-bold text-white">{art.initials}</span>
@@ -365,8 +371,8 @@ export default function AppProfileView({
 
             {/* The name, a line about them and the numbers, bottom-aligned above the tabs. */}
             <div
-              className="absolute left-4 flex flex-col justify-end text-white"
-              style={{ top: `calc(${SAFE} + ${ROW}px)`, height: CONTENT_H, width: textW, ...fadeAway }}
+              className="absolute flex flex-col justify-end text-white"
+              style={{ left: inset, top: `calc(${SAFE} + ${ROW}px)`, height: CONTENT_H, width: textW, ...fadeAway }}
             >
               <div ref={blockRef}>
               {eyebrow && (
@@ -464,8 +470,9 @@ export default function AppProfileView({
       </header>
 
       <main
-        className="px-4 pt-4"
+        className="mx-auto px-4 pt-4"
         style={{
+          maxWidth: PAGE_MAX,
           // Tall enough that any tab can close the banner, and clear of the tab bar.
           minHeight: `calc(100dvh - ${SAFE} - ${C - R + T}px)`,
           paddingBottom: "calc(var(--app-tab-bar-height, 84px) + 24px)",

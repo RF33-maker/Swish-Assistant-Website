@@ -44,7 +44,7 @@ function WeekStrip({ selected, onSelect }: { selected: string; onSelect: (d: str
   const month = dayFmt(selected, { month: "long", year: "numeric" });
 
   return (
-    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="select-none">
+    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="mx-auto w-full max-w-[600px] select-none">
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={() => onSelect(addDays(selected, -7))} aria-label="Previous week" className="h-9 w-9 -ml-2 flex items-center justify-center rounded-full text-[color:var(--ch-text-2)] active:bg-[color:var(--ch-surface-2)]">
           <ChevronLeft className="h-5 w-5" />
@@ -171,7 +171,7 @@ export default function AppScores() {
       </Helmet>
       <SiteHeader />
 
-      <main className="px-4 pt-1 pb-16 flex flex-col gap-5">
+      <main className="mx-auto w-full max-w-[1040px] px-4 pad:px-6 pt-1 pb-16 flex flex-col gap-5 pad:gap-7">
         <WeekStrip selected={date} onSelect={(d) => go({ date: d })} />
 
         <div className="flex items-center justify-between gap-3">
@@ -236,7 +236,7 @@ export default function AppScores() {
               {g.mine && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-[color:var(--ch-accent)]">Following</span>}
               <span className="shrink-0 text-[12px] tabular-nums text-[color:var(--ch-muted)]">{g.games.length}</span>
             </div>
-            <div className="flex flex-col gap-2.5">
+            <div className="flex flex-col gap-2.5 pad:grid pad:grid-cols-2 pad:gap-3">
               {g.games.map((game) => <ScoreGameCard key={game.game_key} game={game} kind={game.kind} hideLeague viewers={shownViewers(viewerCounts?.get(game.game_key))} />)}
             </div>
           </section>

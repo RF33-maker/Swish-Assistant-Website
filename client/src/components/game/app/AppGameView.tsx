@@ -317,8 +317,10 @@ export default function AppGameView({
   const lineCx = Math.max(BACK_EDGE + lineHalf("home"), Math.min(cx, width - BUTTONS_EDGE - lineHalf("away")));
   // Open logos sit at the sides, pulled outward when a wide score would reach them.
   const edge = BIG_LOGO / 2 + 14;
-  const homeLogoOpen = { x: Math.max(edge, Math.min(width * 0.15, cx - GAP_OPEN - scoreW.home - 10 - BIG_LOGO / 2)), y: MID_Y };
-  const awayLogoOpen = { x: Math.min(width - edge, Math.max(width * 0.85, cx + GAP_OPEN + scoreW.away + 10 + BIG_LOGO / 2)), y: MID_Y };
+  // On an iPad they stay within a middle strip, near the scores, not at the far edges.
+  const strip = Math.min(width, 720);
+  const homeLogoOpen = { x: Math.max(edge, Math.min(cx - strip * 0.35, cx - GAP_OPEN - scoreW.home - 10 - BIG_LOGO / 2)), y: MID_Y };
+  const awayLogoOpen = { x: Math.min(width - edge, Math.max(cx + strip * 0.35, cx + GAP_OPEN + scoreW.away + 10 + BIG_LOGO / 2)), y: MID_Y };
   const homeLogoShut = upcoming
     ? { x: lineCx - TIP_SHUT - 6 - SMALL_LOGO / 2, y: ROW_Y }
     : { x: lineCx - GAP_SHUT - scoreW.home * shrink - 8 - SMALL_LOGO / 2, y: ROW_Y };
@@ -413,7 +415,7 @@ export default function AppGameView({
 
                 {/* Names under the logos, open only. Wrapped, never cut short. */}
                 {[{ team: homeTeam, x: homeLogoOpen.x, room: homeLogoOpen.x - 8 }, { team: awayTeam, x: awayLogoOpen.x, room: width - 8 - awayLogoOpen.x }].map(({ team, x, room }) => {
-                  const w = Math.min(width * 0.3, room * 2);
+                  const w = Math.min(strip * 0.3, room * 2);
                   return (
                   <div
                     key={team || x}
@@ -492,8 +494,10 @@ export default function AppGameView({
       </header>
 
       <main
-        className="px-4 pt-4"
+        className="mx-auto px-4 pt-4"
         style={{
+          // On an iPad on its side: the box score needs the room, the rest reads better narrower.
+          maxWidth: tab === "boxscore" ? 1080 : 880,
           // Tall enough that any tab can close the banner, and clear of the tab bar.
           minHeight: `calc(100dvh - ${SAFE} - ${C - R + T}px)`,
           paddingBottom: "calc(var(--app-tab-bar-height, 84px) + 24px)",

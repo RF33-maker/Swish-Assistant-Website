@@ -109,7 +109,7 @@ export default function YourLeaguesSection() {
               </div>
             );
             return (
-              <Link key={t.key} href={t.href} className={`snap-start shrink-0 ${tables.length === 1 ? "w-[calc(100vw-40px)] md:w-[420px]" : "w-[min(340px,calc(100vw-56px))]"} rounded-2xl border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] dark:bg-[color:var(--ch-bg)] p-3.5`}>
+              <Link key={t.key} href={t.href} className={`snap-start shrink-0 ${tables.length === 1 ? "w-[calc(100vw-40px)] md:w-[420px] padw:w-full" : "w-[min(340px,calc(100vw-56px))] pad:w-[312px] padw:w-[330px]"} rounded-2xl border border-[color:var(--ch-border)] bg-[color:var(--ch-surface)] dark:bg-[color:var(--ch-bg)] p-3.5`}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-[13px] font-semibold text-[color:var(--ch-text)]">
                     {t.label}
