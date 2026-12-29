@@ -43,6 +43,7 @@ import { registerFeedHealthRoutes } from "./jobAlerts";
 import { registerPreferredNameRoutes } from "./preferredNames";
 import { registerClaimEmailRoutes } from "./claimEmail";
 import { registerGameTimeReviewRoutes } from "./gameTimeReview";
+import { registerFixtureCheckRoutes } from "./fixtureCheck";
 import { registerContactRequestRoutes } from "./contactRequests";
 import { registerSeoRoutes } from "./seoIndex";
 import { SITE_BASE } from "@shared/seo";
@@ -2749,6 +2750,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerFeedHealthRoutes(app, { requireAdmin });
   registerClaimEmailRoutes(app, { requireAdmin });
   registerGameTimeReviewRoutes(app, { requireAdmin });
+  registerFixtureCheckRoutes(app, { requireAdmin });
   registerContactRequestRoutes(app, { requireAdmin });
   registerPreferredNameRoutes(app, { requireAdmin, authenticate: authenticateSupabaseUser, withAliases, formatName: formatCanonicalPlayerName });
 
