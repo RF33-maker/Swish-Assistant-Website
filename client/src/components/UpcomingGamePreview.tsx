@@ -5,6 +5,7 @@ import { CalendarDays, Clock3, MapPin, RefreshCw } from "lucide-react";
 import GameScoreHero, { StatCompareRow, useMatchupColors } from "@/components/game/GameScoreHero";
 import GameStorylines, { StorylinePlayerLink } from "@/components/game/GameStorylines";
 import TicketsCard from "@/components/game/TicketsCard";
+import { useGameTicketUrl } from "@/lib/ticketLinks";
 import { buildGameStorylines, finalizeStorylines, isCupCompetition, LOW_COVERAGE } from "@/lib/gameStorylines";
 import { recentStandouts } from "@/lib/recentStandouts";
 import { fetchCompetitionGameDates, fetchRecentGames, fetchStatsCoverage } from "@/lib/recentGames";
@@ -30,7 +31,6 @@ export type PreviewGame = {
   away_team_id?: string | null;
   /** Where to buy tickets. Not stored anywhere yet, so the tickets card shows
    *  its "coming soon" placeholder until a source is added. */
-  ticket_url?: string | null;
 };
 
 type ContextRow = {
@@ -560,6 +560,7 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
     headToHead, contextLabel, snapshotRows,
   } = useGamePreview(game);
 
+  const ticketUrl = useGameTicketUrl(game.hometeam, game.league_id);
   const date = parseScheduleTime(game.matchtime);
   const fmtDate = date.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const fmtTime = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
@@ -611,7 +612,7 @@ export default function UpcomingGamePreview({ game, onRefresh, embedded = false,
           </div>
         )}
 
-        <TicketsCard homeTeam={game.hometeam} awayTeam={game.awayteam} ticketUrl={game.ticket_url} colors={colors} />
+        <TicketsCard homeTeam={game.hometeam} awayTeam={game.awayteam} ticketUrl={ticketUrl} colors={colors} />
 
         <GameStorylines
           storylines={storylines}

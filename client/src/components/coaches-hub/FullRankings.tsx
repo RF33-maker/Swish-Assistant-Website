@@ -1,3 +1,4 @@
+import { StatScope } from "@/components/StatScope";
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import type { PlayerSeasonAverage, TeamSeasonAverage } from '@/pages/CoachesHub';
@@ -161,6 +162,7 @@ export default function FullRankings({ players, teams, brandColor, onSelectPlaye
       </div>
 
       <div className="px-4 md:px-6 pt-3 pb-1 min-h-[1.5rem]">
+        {category.group === 'Advanced' && <StatScope scope="season" className="mb-1" />}
         {category.playerMinLabel && entity === 'players' && (
           <p className="text-[11.5px] text-[color:var(--ch-muted)]">{category.playerMinLabel} to qualify.</p>
         )}

@@ -42,7 +42,10 @@ public class TeamWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         } else {
             defaults.removeObject(forKey: Self.apiKey)
         }
-        if changed { WidgetCenter.shared.reloadTimelines(ofKind: "TeamWidget") }
+        if changed {
+            WidgetCenter.shared.reloadTimelines(ofKind: "TeamWidget")
+            UsageReporting.count(.teamWidgetTeamsUpdated, ["team_count": teams.count])
+        }
         call.resolve(["count": teams.count])
     }
 }

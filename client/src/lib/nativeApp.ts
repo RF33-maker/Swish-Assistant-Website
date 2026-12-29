@@ -5,6 +5,7 @@ import { Share } from "@capacitor/share";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { toast } from "@/hooks/use-toast";
 import { saveFile, type SaveResult } from "@/lib/saveFile";
+import { track } from "@/lib/usage";
 
 // The live site, which the app's /api calls go to. VITE_NATIVE_SITE_ORIGIN
 // points a simulator build at a local server instead, to try server changes
@@ -102,13 +103,16 @@ export async function shareLink(path: string, title: string): Promise<"shared" |
   try {
     if (isNativeApp) {
       await Share.share({ title, url });
+      track("shared", { what: "link" });
       return "shared";
     }
     if (typeof navigator.share === "function") {
       await navigator.share({ title, url });
+      track("shared", { what: "link" });
       return "shared";
     }
     await navigator.clipboard.writeText(url);
+    track("shared", { what: "link" });
     return "copied";
   } catch {
     return "cancelled";

@@ -61,6 +61,16 @@
   - Admins: `GET /api/admin/push/pickem-reminder?audience=everyone|admins` does the same.
   - Tests: `npx tsx --test scripts/pickemReminder.test.ts`.
 
+**Ticket reminders** (`runTicketReminders` in `server/ticketReminders.ts`, rules in `shared/ticketReminders.ts`).
+- **What they cover:** home games of a followed team, linking to that club's page in `club_ticket_links`; and finals of a followed or picked league, from `ticket_finals`, which admins fill in on `/admin/finals`. Away games are left out.
+- **When:** 6pm UK time, three days before and the night before. Vercel calls `GET /api/cron/ticket-reminders` at 17:00 and 18:00 UTC; only the call at 18:xx in Europe/London sends.
+- **The switch:** `ticket_reminders`, one switch stored in `notification_settings.following`. It is **off until someone turns it on**, and must stay out of the defaults: Apple allows promotional alerts only to people who asked for them (guideline 4.5.4).
+- **Limits:** two a day per person, finals first, then tomorrow's games. `push_alert_log` stops repeats; its key holds the game's date, so a game that moves is announced again.
+- **Tapping one:** the payload's `url` opens the game (or league) in the app and `link` then opens the seller in the phone's browser (`openOutside` in `client/src/lib/push.ts`). App builds from before `link` existed stop at the game page.
+- **Left out:** fixtures not linked to a competition yet (their names don't say men's or women's), clubs with no ticket page, private and youth competitions.
+- **Finals are kept in `ticket_finals`** (`20261230_ticket_finals.sql`, applied 2026-12-29). Add a final before its first reminder is due: on that day it also replaces the home club's link, which would be the wrong seller at a neutral venue.
+- **To check, without sending:** `npx tsx --env-file=.env scripts/ticket-reminder-preview.ts` (`--at <ISO time>`, `--switch-on`). Tests: `npx tsx --test scripts/ticketReminders.test.ts`.
+
 ## What the sender needs to do
 
 1. **Watch games.**

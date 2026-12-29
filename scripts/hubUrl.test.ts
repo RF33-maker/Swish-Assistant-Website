@@ -22,9 +22,17 @@ test("an unknown tab is ignored", () => {
   assert.deepEqual(readHubUrl("?league=L1&tab=nonsense"), { league: "L1" });
 });
 
+test("a link made when Stats was called Rankings still opens Stats", () => {
+  assert.deepEqual(readHubUrl("?league=L1&tab=rankings&view=player&team=t9&player=Sam"), {
+    league: "L1",
+    tab: "stats",
+    view: { type: "player", teamId: "t9", name: "Sam" },
+  });
+});
+
 test("each report view survives a round trip", () => {
   const views: HubUrlState[] = [
-    { league: "L1", tab: "rankings", view: { type: "player", teamId: "t9", name: "Sam O'Neil & Co" } },
+    { league: "L1", tab: "stats", view: { type: "player", teamId: "t9", name: "Sam O'Neil & Co" } },
     { league: "L1", view: { type: "team", teamId: "t9" } },
     { league: "L1", tab: "overview", view: { type: "matchReport", gameKey: "2026-10-18|Riders|Lions" } },
     { league: "L1", tab: "scouting", view: { type: "scoutReport", opponentName: "London Lions", forTeamName: "Leicester Riders" } },

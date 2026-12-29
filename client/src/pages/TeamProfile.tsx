@@ -1,3 +1,5 @@
+import { StatScope } from "@/components/StatScope";
+import { isSeasonRate, seasonRate } from "@shared/seasonRates";
 import { useEffect, useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams, useSearch } from "wouter";
@@ -9,9 +11,11 @@ import { EditableDescription } from "@/components/EditableDescription";
 import { useAuth } from "@/hooks/use-auth";
 import { useAskScope } from "@/components/ask-swish/AskSwishProvider";
 import { Helmet } from "react-helmet-async";
-import { gamePath, playerPath, teamPath, teamSeoDescription, teamSeoTitle } from "@shared/seo";
+import { gamePath, playerPath, teamSeoDescription, teamSeoTitle } from "@shared/seo";
 import { clubDisplayName, clubSlug, isFormerName } from "@shared/teamIdentity";
 import { isFinishedCompetition, teamSeasonSummary } from "@shared/recaps";
+import { recordLabel, recordOf, teamGameResults } from "@shared/teamResults";
+import { retryQuery } from "@/lib/retryQuery";
 import EntityLink from "@/components/EntityLink";
 import { normalizeTeamName } from "@/lib/teamUtils";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
@@ -35,7 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import ShotChart, { type ShotData } from "@/components/ShotChart";
-import { Instagram, ArrowLeft, LayoutDashboard, BarChart3, Shield, Crosshair, Users, Award, Timer } from "lucide-react";
+import { Instagram, ArrowLeft, LayoutDashboard, BarChart3, Shield, Crosshair, Users, Award, Timer, CalendarDays } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { AccoladeBadges } from "@/components/AccoladeBadges";
 import { ProfileChip } from "@/components/ProfileChip";
@@ -45,6 +49,9 @@ import { useTeamCompetitions } from "@/hooks/useTeamCompetitions";
 import { AdminCoachViewLink } from "@/components/coaches-hub/AdminTeamPicker";
 import { TeamLineupsPanel } from "@/components/TeamLineupsPanel";
 import { TeamClutchPanel } from "@/components/TeamClutchPanel";
+import { NextGameRow, TeamSchedule, fixtureDay } from "@/components/TeamSchedule";
+import { useTeamSchedule } from "@/hooks/useTeamSchedule";
+import { formatTipOff } from "@/lib/scores";
 import { usePlusAccess } from "@/lib/plus";
 import { fetchTeamRecordMaxes, type RecordMaxes } from "@/lib/recordMaxes";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
@@ -98,13 +105,7 @@ interface Game {
   game_key?: string;
 }
 
-interface UpcomingGame {
-  matchtime: string;
-  hometeam: string;
-  awayteam: string;
-  isHome: boolean;
-  opponent: string;
-}
+type StatsTab = 'overview' | 'schedule' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'clutch' | 'accolades';
 
 interface Team {
   name: string;
@@ -277,7 +278,7 @@ function TeamShotChartSection({
   const teamNoByGameKey = useMemo(() => {
     const map = new Map<string, number>();
     for (const g of selectedGames) {
-      if (g.game_key) {
+      if (g.game_key && g.isHome !== undefined) {
         map.set(g.game_key, g.isHome ? 1 : 2);
       }
     }
@@ -477,18 +478,28 @@ export default function TeamProfile() {
     leagueSlug: leagueSlug ?? null,
   } : null);
   const [playerStats, setPlayerStats] = useState<any[]>([]);
-  const [upcomingGames, setUpcomingGames] = useState<UpcomingGame[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resultsFailed, setResultsFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [teamDescription, setTeamDescription] = useState<string | null>(null);
   const [teamInstagramUrl, setTeamInstagramUrl] = useState<string | null>(null);
   const [isOwner, setIsOwner] = useState(false);
   const { user } = useAuth();
   const [currentLeagueId, setCurrentLeagueId] = useState<string | null>(null);
-  const [activeStatsTab, setActiveStatsTab] = useState<'overview' | 'playerStats' | 'teamStats' | 'shotChart' | 'lineups' | 'clutch' | 'accolades'>('overview');
+  // The open tab is kept on this page's history entry, so going back from a
+  // game opened in the schedule returns to the schedule.
+  const [activeStatsTab, setStatsTab] = useState<StatsTab>(() => (window.history.state?.teamTab as StatsTab) || 'overview');
+  const setActiveStatsTab = (tab: StatsTab) => {
+    setStatsTab(tab);
+    window.history.replaceState({ ...(window.history.state ?? {}), teamTab: tab }, "");
+  };
   const [competitionSheetOpen, setCompetitionSheetOpen] = useState(false);
   const [shotChartRange, setShotChartRange] = useState<string>("season");
   const [playerStatsCategory, setPlayerStatsCategory] = useState<'Traditional' | 'Advanced' | 'Scoring' | 'Misc'>('Traditional');
   const [playerStatsView, setPlayerStatsView] = useState<'Total' | 'Per Game' | 'Per 40'>('Per Game');
+  // Advanced and scoring figures are rates for the season, so Per Game / Total / Per 40 doesn't apply to them.
+  const playerRatesOnly = playerStatsCategory === 'Advanced' || playerStatsCategory === 'Scoring';
+  const playerStatsMode = playerRatesOnly ? 'Total' : playerStatsView;
   const [statsSearch, setStatsSearch] = useState('');
   const [statsSortColumn, setStatsSortColumn] = useState<string>('PTS');
   const [statsSortDirection, setStatsSortDirection] = useState<'asc' | 'desc'>('desc');
@@ -509,6 +520,14 @@ export default function TeamProfile() {
   // seasons) — drives the competition switcher and the club-wide accolades.
   const decodedTeamName = teamName ? safeDecode(teamName) : "";
   const { data: clubCompetitions = [] } = useTeamCompetitions(decodedTeamName, leagueSlug);
+  // What's coming up is the club side's whole diary, cups and Europe included,
+  // not only the competition whose stats are open.
+  const { data: schedule, isLoading: fixturesLoading, isError: fixturesFailed } = useTeamSchedule({
+    team: decodedTeamName,
+    names: [...(teamPage?.competitions || []).map((c) => c.teamName), ...clubCompetitions.map((c) => c.teamName)],
+    leagueIds: selectedLeagueIds,
+  });
+  const fixtures = schedule?.fixtures ?? [];
   const permanentSlug = teamPage?.slug || clubSlug(decodedTeamName);
   // An old slug or a team name in the URL: show the canonical one.
   useEffect(() => {
@@ -698,10 +717,10 @@ export default function TeamProfile() {
             const v = stat[column.key];
             return acc + (typeof v === 'number' ? v : (typeof v === 'string' && !isNaN(parseFloat(v)) ? parseFloat(v) : 0));
           }, 0);
-          const baseA = isRateStat && a.rawStats.length > 0 ? aggA / a.rawStats.length : aggA;
-          const baseB = isRateStat && b.rawStats.length > 0 ? aggB / b.rawStats.length : aggB;
-          valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsView);
-          valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsView);
+          const baseA = isSeasonRate(column.key) ? seasonRate(column.key, a.rawStats) ?? 0 : isRateStat && a.rawStats.length > 0 ? aggA / a.rawStats.length : aggA;
+          const baseB = isSeasonRate(column.key) ? seasonRate(column.key, b.rawStats) ?? 0 : isRateStat && b.rawStats.length > 0 ? aggB / b.rawStats.length : aggB;
+          valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsMode);
+          valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsMode);
         } else {
           valueA = 0;
           valueB = 0;
@@ -709,7 +728,7 @@ export default function TeamProfile() {
       }
       return statsSortDirection === 'desc' ? valueB - valueA : valueA - valueB;
     });
-  }, [detailedPlayerAverages, statsSearch, statsSortColumn, statsSortDirection, playerStatsView, activePlayerStatColumns]);
+  }, [detailedPlayerAverages, statsSearch, statsSortColumn, statsSortDirection, playerStatsMode, activePlayerStatColumns]);
 
   const teamAggregateStats = useMemo(() => {
     if (!playerStats || playerStats.length === 0) return null;
@@ -745,12 +764,8 @@ export default function TeamProfile() {
 
   // Home and away need every game; recentGames stops at ten.
   const homeAwayRecord = useMemo(() => {
-    const tally = (games: Game[]) => ({
-      wins: games.filter((g) => g.isWin).length,
-      losses: games.filter((g) => !g.isWin).length,
-    });
     const games = team?.games || [];
-    return { home: tally(games.filter((g) => g.isHome)), away: tally(games.filter((g) => !g.isHome)) };
+    return { home: recordOf(games.filter((g) => g.isHome === true)), away: recordOf(games.filter((g) => g.isHome === false)) };
   }, [team]);
 
   // Stats come back in no set order, so the newest games are picked by date.
@@ -814,6 +829,7 @@ export default function TeamProfile() {
       if (!teamName || (leagueSlug && selectedLeagueIds.length === 0)) return;
       
       setLoading(true);
+      setResultsFailed(false);
       try {
         const decodedTeamName = decodeURIComponent(teamName);
         const normalizedTeamName = normalizeTeamName(decodedTeamName);
@@ -832,7 +848,7 @@ export default function TeamProfile() {
           scheduleQuery = scheduleQuery.in("league_id", selectedLeagueIds);
         }
 
-        const { data: scheduleData, error: scheduleError } = await scheduleQuery;
+        const { data: scheduleData } = await scheduleQuery;
         // Fallback opponent names keyed by game_key, sourced from the schedule
         // (hometeam/awayteam) — used when team_stats is missing the opposing
         // team's row (common for newly-created seasons before both sides'
@@ -960,29 +976,6 @@ export default function TeamProfile() {
         if (teamSocialData?.social_instagram) {
           setTeamInstagramUrl(teamSocialData.social_instagram);
         }
-        if (!scheduleError && scheduleData) {
-          const now = new Date().getTime();
-          const teamGames = scheduleData.filter((game: any) => {
-            if (new Date(game.matchtime).getTime() < now) return false;
-            const normalizedHome = normalizeTeamName(game.hometeam || '');
-            const normalizedAway = normalizeTeamName(game.awayteam || '');
-            return normalizedHome === normalizedTeamName || normalizedAway === normalizedTeamName;
-          }).slice(0, 5);
-          
-          const formattedUpcomingGames = teamGames.map((game: any) => {
-            const normalizedHome = normalizeTeamName(game.hometeam || '');
-            const isHome = normalizedHome === normalizedTeamName;
-            return {
-              matchtime: game.matchtime,
-              hometeam: game.hometeam,
-              awayteam: game.awayteam,
-              isHome: isHome,
-              opponent: isHome ? game.awayteam : game.hometeam
-            };
-          });
-          setUpcomingGames(formattedUpcomingGames);
-        }
-
         if (allStats && allStats.length > 0) {
           // Group stats by game_key
           const gamesByGameKey = allStats.reduce((acc: Record<string, any>, stat: any) => {
@@ -999,103 +992,44 @@ export default function TeamProfile() {
             return acc;
           }, {});
 
-          const playerIds = Array.from(new Set(allStats.map((stat: any) => stat.player_id).filter(Boolean)));
           const gameKeys = Object.keys(gamesByGameKey);
 
-          // Fetch team stats for all games to get opponent names and full stats
-          // Each game_key has 2 records in team_stats (one for each team with side="1" and side="2")
-          const { data: allTeamStats } = await supabase
-            .from("team_stats")
-            .select("*")  // Select all fields including tot_s* stats
-            .in("game_key", gameKeys);
-          
-          // Group team stats by game_key to find opponents
-          if (allTeamStats) {
-            const statsByGame: Record<string, any[]> = {};
-            allTeamStats.forEach((stat: any) => {
-              if (!statsByGame[stat.game_key]) {
-                statsByGame[stat.game_key] = [];
-              }
-              statsByGame[stat.game_key].push(stat);
-            });
-            
-            // For each game, find the opponent (the team that's NOT this team)
-            Object.keys(statsByGame).forEach((gameKey: string) => {
-              const teamsInGame = statsByGame[gameKey];
-              const ourTeam = teamsInGame.find((t: any) => normalizeTeamName(t.name) === normalizedTeamName);
-              const opponent = teamsInGame.find((t: any) => normalizeTeamName(t.name) !== normalizedTeamName);
-              
-              if (gamesByGameKey[gameKey] && opponent) {
-                gamesByGameKey[gameKey].opponent_name = opponent.name;
-                // side="1" is typically the home team
-                gamesByGameKey[gameKey].is_home_game = ourTeam?.side === "1";
-              }
-            });
-          }
+          // Both sides of every game: team_stats for the opponent and who was at
+          // home, player_stats for the scores.
+          const [teamRows, playerRows] = await Promise.all([
+            retryQuery(() => supabase.from("team_stats").select("game_key, name, side").in("game_key", gameKeys)),
+            retryQuery(() => supabase.from("player_stats").select("id, game_key, team_name, spoints").in("game_key", gameKeys)),
+          ]);
+          setResultsFailed(!!playerRows.error);
+          const results = teamGameResults({
+            ourRows: allStats,
+            playerRows: playerRows.data,
+            teamRows: teamRows.data,
+            isUs: (name) => normalizeTeamName(name) === normalizedTeamName,
+            homeTeams: new Map((scheduleData || []).filter((g: any) => g.game_key && g.hometeam).map((g: any) => [g.game_key, g.hometeam])),
+          });
 
-          // Fetch ALL game stats in ONE query instead of one per game
-          const { data: allGamesStats } = await supabase
-            .from("player_stats")
-            .select("spoints, player_id, game_key")
-            .in("game_key", gameKeys);
-
-          // Group opponent stats by game
-          const opponentStatsByGame = (allGamesStats || []).reduce((acc: Record<string, any[]>, stat: any) => {
-            if (!playerIds.includes(stat.player_id)) {
-              if (!acc[stat.game_key]) {
-                acc[stat.game_key] = [];
-              }
-              acc[stat.game_key].push(stat);
-            }
-            return acc;
-          }, {});
-
-          // Calculate games with W-L record
-          let wins = 0;
-          let losses = 0;
-          
-          const games = Object.values(gamesByGameKey).map((gameData: any) => {
-            const ourScore = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.spoints || 0), 0);
-            const ourReb = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sreboundstotal || 0), 0);
-            const ourAst = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sassists || 0), 0);
-            const ourStl = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.ssteals || 0), 0);
-            const ourBlk = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sblocks || 0), 0);
-            const ourTpm = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sthreepointersmade || 0), 0);
-
-            // Get opponent and home status from team_stats data, falling back
-            // to the schedule (hometeam/awayteam) when the opposing team's
-            // team_stats row hasn't been imported yet.
-            const opponent = gameData.opponent_name
-              || scheduleOpponentByGameKey.get(gameData.game_key)
-              || 'Unknown Opponent';
-            const isHome = gameData.is_home_game || false;
-
-            const opponentStats = opponentStatsByGame[gameData.game_key] || [];
-            const opponentScore = opponentStats.reduce((sum: number, stat: any) => sum + (stat.spoints || 0), 0);
-
-            const isWin = ourScore > opponentScore;
-
-            if (isWin) {
-              wins++;
-            } else {
-              losses++;
-            }
-
+          const games: Game[] = Object.values(gamesByGameKey).map((gameData: any) => {
+            const sum = (field: string) => gameData.playerStats.reduce((total: number, stat: any) => total + (stat[field] || 0), 0);
+            const result = results.get(gameData.game_key);
             return {
-              totalPoints: ourScore,
-              reb: ourReb,
-              ast: ourAst,
-              stl: ourStl,
-              blk: ourBlk,
-              tpm: ourTpm,
+              totalPoints: sum("spoints"),
+              reb: sum("sreboundstotal"),
+              ast: sum("sassists"),
+              stl: sum("ssteals"),
+              blk: sum("sblocks"),
+              tpm: sum("sthreepointersmade"),
               date: gameData.created_at,
-              opponent: opponent,
-              opponentScore: opponentScore,
-              isWin: isWin,
-              isHome: isHome,
+              // The schedule names the opponent when the opposing team's
+              // team_stats row hasn't been imported yet.
+              opponent: result?.opponent || scheduleOpponentByGameKey.get(gameData.game_key) || 'Unknown Opponent',
+              opponentScore: result?.opponentScore,
+              isWin: result?.isWin,
+              isHome: result?.isHome,
               game_key: gameData.game_key
             };
           });
+          const { wins, losses } = recordOf(games);
 
           const recentGames = games.slice(-10);
 
@@ -1356,7 +1290,7 @@ export default function TeamProfile() {
     };
 
     fetchTeamData();
-  }, [teamName, leagueSlug, selectedLeagueIds.join(",")]);
+  }, [teamName, leagueSlug, selectedLeagueIds.join(","), loadAttempt]);
 
   if (loading) {
     if (isNativeApp) {
@@ -1403,8 +1337,10 @@ export default function TeamProfile() {
     name: team.league?.name || pageCompetition?.name || currentCompetition?.name,
     season: currentCompetition?.season,
     lastPlayed: latestGames[0]?.date || pageCompetition?.lastPlayed,
-    hasUpcoming: upcomingGames.length > 0,
+    hasUpcoming: fixtures.some((f) => selectedLeagueIds.includes(f.leagueId)),
   });
+  // Looking back at a finished season, the Overview stays about that season.
+  const upcomingGames = seasonFinished ? [] : fixtures.slice(0, 5);
   const seasonSummary = teamSeasonSummary({
     finished: seasonFinished,
     team: headingName,
@@ -1616,6 +1552,7 @@ export default function TeamProfile() {
           <nav className="flex items-stretch gap-1 overflow-x-auto scrollbar-hide -mx-1" aria-label="Team sections">
             {([
               { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+              { key: 'schedule', label: 'Schedule', icon: CalendarDays },
               { key: 'playerStats', label: 'Player Stats', icon: BarChart3 },
               { key: 'teamStats', label: 'Team Stats', icon: Shield },
               { key: 'shotChart', label: 'Shot Chart', icon: Crosshair },
@@ -1669,6 +1606,7 @@ export default function TeamProfile() {
           }}
           tabs={[
             { id: 'overview', label: 'Overview' },
+            { id: 'schedule', label: 'Schedule' },
             { id: 'playerStats', label: 'Players' },
             { id: 'teamStats', label: 'Team stats' },
             { id: 'shotChart', label: 'Shots' },
@@ -1679,6 +1617,10 @@ export default function TeamProfile() {
           onTab={(id) => setActiveStatsTab(id as typeof activeStatsTab)}
           testId="app-team-profile"
         >
+        {isNativeApp && activeStatsTab === 'overview' && upcomingGames.length > 0 && (
+          <NextGameRow fixture={upcomingGames[0]} count={fixtures.length} onOpen={() => setActiveStatsTab('schedule')} />
+        )}
+
         {/* In the app, the links the website's hero carries. */}
         {isNativeApp && activeStatsTab === 'overview' && (
           <div className="mb-5 flex flex-wrap items-center gap-2 empty:hidden">
@@ -1838,11 +1780,19 @@ export default function TeamProfile() {
                     { label: 'Home', ...homeAwayRecord.home },
                     { label: 'Away', ...homeAwayRecord.away },
                   ].map(({ label, wins, losses, testId }) => (
-                    <FlatStat key={label} label={label} value={<span data-testid={testId}>{wins}-{losses}</span>}>
+                    <FlatStat key={label} label={label} value={<span data-testid={testId}>{recordLabel({ wins, losses })}</span>}>
                       <StatBar percent={wins + losses > 0 ? (wins / (wins + losses)) * 100 : 0} color={readablePrimary.accent} />
                     </FlatStat>
                   ))}
                 </div>
+                {resultsFailed && (
+                  <p className="mt-4 text-sm text-[color:var(--ch-text-2)]" data-testid="results-failed">
+                    The results didn't load.{' '}
+                    <button type="button" onClick={() => setLoadAttempt((n) => n + 1)} className="font-semibold text-[color:var(--ch-text)] underline underline-offset-2">
+                      Try again
+                    </button>
+                  </p>
+                )}
               </section>
             </div>
           )}
@@ -1932,7 +1882,7 @@ export default function TeamProfile() {
                       >
                         <div className="min-w-0">
                           <div className="truncate font-medium text-[color:var(--ch-text)] text-sm md:text-base">
-                            {game.isHome ? 'vs' : '@'}{' '}
+                            {game.isHome === false ? '@' : 'vs'}{' '}
                             {game.game_key ? (
                               <EntityLink
                                 href={gamePath(leagueSlug, game.game_key)}
@@ -1943,7 +1893,7 @@ export default function TeamProfile() {
                             ) : game.opponent}
                           </div>
                           <div className="text-xs md:text-sm text-[color:var(--ch-text-2)] mt-0.5 tabular-nums">
-                            Final: <span className="font-semibold text-[color:var(--ch-text)]">{game.totalPoints} - {game.opponentScore}</span>
+                            {game.opponentScore === undefined ? 'Scored' : 'Final:'} <span className="font-semibold text-[color:var(--ch-text)]">{game.opponentScore === undefined ? game.totalPoints : `${game.totalPoints} - ${game.opponentScore}`}</span>
                           </div>
                         </div>
                         {game.isWin !== undefined && (
@@ -1959,9 +1909,18 @@ export default function TeamProfile() {
 
               {upcomingGames.length > 0 && (
                 <section className={`min-w-0 ${latestGames.length === 0 ? 'lg:col-span-2' : ''}`}>
-                  <h2 className="ch-section-title mb-4">Upcoming</h2>
+                  <div className="mb-4 flex items-baseline justify-between gap-3">
+                    <h2 className="ch-section-title">Upcoming</h2>
+                    <button
+                      type="button"
+                      onClick={() => { setActiveStatsTab('schedule'); window.scrollTo({ top: 0 }); }}
+                      className="text-sm leading-none font-medium text-[color:var(--ch-text-2)] hover:text-[color:var(--ch-text)] hover:underline underline-offset-2"
+                    >
+                      Full schedule
+                    </button>
+                  </div>
                   <div className="border-t border-[color:var(--ch-border-strong)]">
-                    {upcomingGames.map((game: UpcomingGame, index: number) => (
+                    {upcomingGames.map((game, index) => (
                       <div
                         key={index}
                         className="flex items-center justify-between gap-4 py-3 border-b border-[color:var(--ch-border)]"
@@ -1970,19 +1929,12 @@ export default function TeamProfile() {
                         <div className="min-w-0">
                           <div className="truncate font-medium text-[color:var(--ch-text)] text-sm md:text-base">
                             {game.isHome ? 'vs' : '@'}{' '}
-                            <EntityLink href={teamPath(game.opponent, leagueSlug)} className="hover:underline underline-offset-2">
+                            <EntityLink href={gamePath(game.competitionSlug, game.gameKey)} className="hover:underline underline-offset-2">
                               {game.opponent}
                             </EntityLink>
                           </div>
                           <div className="text-xs md:text-sm text-[color:var(--ch-text-2)] mt-0.5">
-                            {new Date(game.matchtime).toLocaleDateString('en-US', {
-                              weekday: 'short',
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                              timeZone: 'UTC'
-                            })}
+                            {fixtureDay(game.matchtime)}, {formatTipOff(game.matchtime)} · {game.competition}
                           </div>
                         </div>
                         <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[color:var(--ch-text-2)]">
@@ -1996,6 +1948,10 @@ export default function TeamProfile() {
             </div>
           )}
         </div>
+        )}
+
+        {activeStatsTab === 'schedule' && (
+          <TeamSchedule fixtures={fixtures} sideKey={schedule?.sideKey ?? null} loading={fixturesLoading} failed={fixturesFailed} team={teamDisplayName} />
         )}
 
         {activeStatsTab === 'playerStats' && (
@@ -2035,7 +1991,8 @@ export default function TeamProfile() {
                 </Select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[color:var(--ch-text-2)] mb-1.5">Mode</label>
+                {!playerRatesOnly && <label className="block text-xs font-medium text-[color:var(--ch-text-2)] mb-1.5">Mode</label>}
+                {playerRatesOnly ? <StatScope scope="season" className="flex flex-wrap items-center min-h-10" /> : (
                 <Select value={playerStatsView} onValueChange={(value) => setPlayerStatsView(value as any)}>
                   <SelectTrigger className="w-full bg-[color:var(--ch-surface)] border-slate-200 dark:border-neutral-600">
                     <SelectValue placeholder="Select mode" />
@@ -2046,6 +2003,7 @@ export default function TeamProfile() {
                     <SelectItem value="Per 40">Per 40</SelectItem>
                   </SelectContent>
                 </Select>
+                )}
               </div>
             </div>
 
@@ -2131,8 +2089,8 @@ export default function TeamProfile() {
                             if (typeof statValue === 'string' && !isNaN(parseFloat(statValue))) return acc + parseFloat(statValue);
                             return acc;
                           }, 0);
-                          const baseValue = isRateStat && rawStats.length > 0 ? aggregatedValue / rawStats.length : aggregatedValue;
-                          const value = applyPlayerMode(column.key, baseValue, player.games, player.totalMinutes || 0, playerStatsView);
+                          const baseValue = isSeasonRate(column.key) ? seasonRate(column.key, rawStats) ?? 0 : isRateStat && rawStats.length > 0 ? aggregatedValue / rawStats.length : aggregatedValue;
+                          const value = applyPlayerMode(column.key, baseValue, player.games, player.totalMinutes || 0, playerStatsMode);
                           const displayValue = value === 0 ? '0.0' : value.toFixed(1);
                           return (
                             <td key={`${player.id}-${column.key}`} className="py-2 md:py-3 px-2 text-center text-[color:var(--ch-text-2)]">

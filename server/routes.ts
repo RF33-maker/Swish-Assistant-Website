@@ -15,6 +15,7 @@ import { getTeamCompetitions } from "./teamCompetitions";
 import { getLeagueSides } from "./teamSides";
 import { clubLeagueIds, clubSearchCore } from "@shared/clubLeagues";
 import { isSameTeam } from "@shared/teamIdentity";
+import { newestSeasonFirst } from "@shared/competitionSeason";
 import { leagueReel, readGames, teamDive, type ReelEvent, type ReelMeta, type ReelTopic, type TeamGame } from "@shared/reelGames";
 import { registerScoutAgentRoutes } from "./scoutAgentRoutes";
 import { registerAskSwishRoutes } from "./askSwishRoutes";
@@ -27,16 +28,19 @@ import { registerScoutRosterRoutes } from "./scoutRoster";
 import { registerBillingRoutes } from "./billing/billingRoutes";
 import { registerPrepRoutes } from "./prep/prepRoutes";
 import { registerPlayerReportRoutes } from "./prep/playerReportRoutes";
+import { registerRotationScoutRoutes } from "./rotationScoutService";
 import { registerPrepLearnRoutes } from "./prep/prepLearnRoutes";
 import { registerInboxRoutes } from "./inbox";
 import { registerMemberAccountRoutes } from "./memberAccounts";
 import { registerNewsArticleRoutes } from "./newsArticles";
 import { registerWeekendReportRoutes } from "./weekendReports";
 import { registerPushAlertRoutes } from "./pushAlerts";
+import { registerTicketReminderRoutes } from "./ticketReminders";
 import { registerNblScoreRoutes } from "./nblScores";
 import { registerAllTimeLeaderRoutes, refreshAllTimeForPlayers } from "./allTimeLeaders";
 import { registerNationalCupRoutes } from "./nationalCup";
 import { registerLeagueNewsRoutes } from "./leagueNews";
+import { registerFeedHealthRoutes } from "./jobAlerts";
 import { registerPreferredNameRoutes } from "./preferredNames";
 import { registerClaimEmailRoutes } from "./claimEmail";
 import { registerGameTimeReviewRoutes } from "./gameTimeReview";
@@ -44,6 +48,7 @@ import { registerContactRequestRoutes } from "./contactRequests";
 import { registerSeoRoutes } from "./seoIndex";
 import { SITE_BASE } from "@shared/seo";
 import { compileAccountExport, liveAccountDataDeps, runAccountDeletion, type StepResult } from "./accountData";
+import { liveUsageData } from "./usageData";
 import { getStripe, stripeConfigured, stripeTestMode } from "./billing/stripeClient";
 
 /** Account export and deletion run against the service-role client and the payment provider. */
@@ -66,6 +71,7 @@ function accountDataDeps() {
           },
         }
       : null,
+    liveUsageData(),
   );
 }
 import multer from 'multer';
@@ -283,14 +289,28 @@ async function requireAdmin(req: Request, res: Response): Promise<string | null>
   return userId;
 }
 
+// The creator, an assigned admin (competition_managers), or either of those for a
+// season this competition sits under. Mirrors can_manage_competition() in the database.
 async function verifyLeagueOwnership(userId: string, leagueId: string): Promise<boolean> {
-  const { data, error } = await supabaseAdmin
-    .from('competitions')
-    .select('user_id, created_by')
-    .eq('league_id', leagueId)
-    .single();
-  if (error || !data) return false;
-  return data.user_id === userId || data.created_by === userId;
+  const seen = new Set<string>();
+  let id: string | null = leagueId;
+  while (id && !seen.has(id)) {
+    seen.add(id);
+    const competition: { user_id: string | null; created_by: string | null; parent_league_id: string | null } | null = (
+      await supabaseAdmin.from('competitions').select('user_id, created_by, parent_league_id').eq('league_id', id).maybeSingle()
+    ).data;
+    if (!competition) return false;
+    if (competition.user_id === userId || competition.created_by === userId) return true;
+    const { data: assigned } = await supabaseAdmin
+      .from('competition_managers')
+      .select('user_id')
+      .eq('league_id', id)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (assigned) return true;
+    id = competition.parent_league_id;
+  }
+  return false;
 }
 
 // Spellings the scorers keep entering for a player (their old name after a rename,
@@ -489,6 +509,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerBillingRoutes(app);
   registerPrepRoutes(app);
   registerPlayerReportRoutes(app);
+  registerRotationScoutRoutes(app);
   registerPrepLearnRoutes(app);
   registerInboxRoutes(app);
   registerMemberAccountRoutes(app);
@@ -695,6 +716,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isOwner = await verifyLeagueOwnership(userId, leagueId);
       if (!isOwner) {
         return res.status(403).json({ error: "Only league owners can upload team logos" });
+      }
+      // The store is written with the service key, so the name must be one of this league's own.
+      if (!String(fileName).startsWith(`${leagueId}_`) || String(fileName).includes("..")) {
+        return res.status(400).json({ error: "Invalid file name" });
       }
 
       console.log("Uploading:", fileName, "Size:", file.size);
@@ -1166,14 +1191,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         .from("competitions")
         .select("league_id, competition_id, parent_league_id, age_group, stop, is_public, name, slug, season, gender, division")
         .eq("competition_id", leagueId)
-        .order("season", { ascending: false });
+        .order("name");
 
       if (error) {
         console.error("league competitions error:", error);
         return res.status(500).json({ error: "Failed to fetch competitions" });
       }
 
-      res.json(data || []);
+      res.json((data || []).sort(newestSeasonFirst));
     } catch (err: any) {
       console.error("Error fetching league competitions:", err.message);
       res.status(500).json({ error: "Internal server error" });
@@ -1614,7 +1639,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/public/league-data", async (req: Request, res: Response) => {
     try {
-      const { table, leagueIds, parentLeagueId } = req.body || {};
+      const { table, leagueIds } = req.body || {};
       if (typeof table !== "string" || !(table in ALLOWED_LEAGUE_DATA_COLUMNS)) {
         return res.status(400).json({ error: "Invalid or unsupported table" });
       }
@@ -1626,28 +1651,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "leagueIds must contain at least one valid id" });
       }
 
-      let allowedIds: string[];
-      if (parentLeagueId && typeof parentLeagueId === "string") {
-        // Caller supplies a parent league context — validate each id is a genuine
-        // child of that parent OR is the parent itself. This bypasses the
-        // is_public gate for parent leagues that have is_public=false (e.g. REBA SL).
-        const { data: childRows } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .in("league_id", ids)
-          .eq("parent_league_id", parentLeagueId);
-        const validatedIds = new Set((childRows || []).map((r: any) => r.league_id));
-        // Allow the parent itself in case its own league_id is in the list.
-        const { data: parentRow } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .eq("league_id", parentLeagueId)
-          .single();
-        if (parentRow) validatedIds.add(parentLeagueId);
-        allowedIds = ids.filter((id) => validatedIds.has(id));
-      } else {
-        allowedIds = await filterLeagueIdsForPublicScope(ids);
-      }
+      const allowedIds = await filterLeagueIdsForPublicScope(ids);
 
       if (allowedIds.length === 0) {
         return res.json({ rows: [] });
@@ -1673,17 +1677,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Paginated player_stats fetch via service role — bypasses RLS so that
   // private child leagues (e.g. REBA SL age groups) are included.
-  // Body: { leagueIds: string[], page: number, pageSize: number, parentLeagueId?: string }
-  // If parentLeagueId is supplied we validate each id has that parent in the DB,
-  // which allows parent leagues that are themselves is_public=false (REBA SL).
+  // Body: { leagueIds: string[], page: number, pageSize: number }
+  // Same scope as /api/public/league-data. A caller's parentLeagueId is ignored: naming
+  // a parent must never open a competition that is not public on its own account.
   // Response: { rows: any[] }
   app.post("/api/public/player-stats", async (req: Request, res: Response) => {
     try {
-      const { leagueIds, page = 0, pageSize = 500, parentLeagueId } = req.body as {
+      const { leagueIds, page = 0, pageSize = 500 } = req.body as {
         leagueIds?: string[];
         page?: number;
         pageSize?: number;
-        parentLeagueId?: string;
       };
       if (!Array.isArray(leagueIds) || leagueIds.length === 0) {
         return res.status(400).json({ error: "leagueIds must be a non-empty array" });
@@ -1691,28 +1694,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const safePage = Math.max(0, Math.floor(Number(page) || 0));
       const safePageSize = Math.min(1000, Math.max(1, Math.floor(Number(pageSize) || 500)));
 
-      let allowedIds: string[];
-      if (parentLeagueId && typeof parentLeagueId === "string") {
-        // Caller says all ids are children of parentLeagueId — validate in DB.
-        // This handles parent leagues that have is_public=false (e.g. REBA SL):
-        // the children are allowed as long as they genuinely belong to this parent.
-        const { data: childRows } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .in("league_id", leagueIds)
-          .eq("parent_league_id", parentLeagueId);
-        const validatedChildIds = new Set((childRows || []).map((r: any) => r.league_id));
-        // Also allow the parent itself if it's in the list.
-        const { data: parentRow } = await supabaseAdmin
-          .from("competitions")
-          .select("league_id")
-          .eq("league_id", parentLeagueId)
-          .single();
-        if (parentRow) validatedChildIds.add(parentLeagueId);
-        allowedIds = leagueIds.filter((id) => validatedChildIds.has(id));
-      } else {
-        allowedIds = await filterLeagueIdsForPublicScope(leagueIds);
-      }
+      const allowedIds = await filterLeagueIdsForPublicScope(leagueIds);
 
       if (allowedIds.length === 0) {
         return res.json({ rows: [] });
@@ -2761,10 +2743,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerNewsArticleRoutes(app, requireAdmin);
   registerWeekendReportRoutes(app, { requireAdmin, formatName: formatCanonicalPlayerName });
   registerPushAlertRoutes(app, { requireAdmin });
+  registerTicketReminderRoutes(app);
   registerNblScoreRoutes(app, { requireAdmin });
   registerAllTimeLeaderRoutes(app, { requireAdmin });
   registerNationalCupRoutes(app, { requireAdmin });
   registerLeagueNewsRoutes(app, { requireAdmin });
+  registerFeedHealthRoutes(app, { requireAdmin });
   registerClaimEmailRoutes(app, { requireAdmin });
   registerGameTimeReviewRoutes(app, { requireAdmin });
   registerContactRequestRoutes(app, { requireAdmin });

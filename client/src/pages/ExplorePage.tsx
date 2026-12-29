@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
-  Bell, Camera, CircleUserRound, ChevronRight, Clock3, Cookie, Crosshair, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Inbox, ListChecks, Mail,
+  Bell, Camera, ChartNoAxesColumn, CircleUserRound, ChevronRight, Clock3, Cookie, Crosshair, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Inbox, ListChecks, Mail,
   MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Sparkles, Trophy, UserCheck, UserRound, Users, Rss,
 } from "lucide-react";
+import { usageConfigured } from "@/lib/usageConsent";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { fixtureWhen, usePrep } from "@/lib/prep";
 import { useInbox } from "@/lib/inbox";
@@ -242,6 +243,7 @@ export default function ExplorePage() {
           <Row href="/privacy" icon={icon(ShieldCheck)} label="Privacy policy" />
           <Row href="/terms" icon={icon(FileText)} label="Terms of service" />
           <Row href="/cookies" icon={icon(Cookie)} label="Cookie policy" />
+          {isNativeApp && usageConfigured && <Row href="/cookies#choices" icon={icon(ChartNoAxesColumn)} label="Share how I use Swish" detail="Turn this on or off." />}
         </Section>
       </main>
     </div>

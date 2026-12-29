@@ -1,5 +1,5 @@
 {
-  "originHash" : "0b254bbda0d70f35b69d553f064fd7eef75b0483f57e4520f6ebf278b6465d43",
+  "originHash" : "2d523a849bffae6229a0dbb81184d8960169ce4f6a5f4175e1509d488fffefe3",
   "pins" : [
     {
       "identity" : "capacitor-swift-pm",
@@ -17,6 +17,15 @@
       "state" : {
         "revision" : "549c18ad9d9bb70d05df37cc3f6f7aa7f5d0ee52",
         "version" : "2.0.1"
+      }
+    },
+    {
+      "identity" : "posthog-ios",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/PostHog/posthog-ios.git",
+      "state" : {
+        "revision" : "65687a2c749f5fe63d7d2187aa986007a4ab5933",
+        "version" : "4.8.0"
       }
     }
   ],

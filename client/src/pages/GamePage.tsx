@@ -29,6 +29,7 @@ import { playerPath, teamPath } from "@shared/seo";
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { isNativeApp } from "@/lib/nativeApp";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import { track } from "@/lib/usage";
 
 interface GameSchedule {
   game_key: string;
@@ -1340,7 +1341,7 @@ export default function GamePage() {
                   players={feedPlayers}
                 />
               )}
-              <Tabs defaultValue={initialTab} className="w-full">
+              <Tabs defaultValue={initialTab} onValueChange={(tab) => track("game_tab_opened", { tab })} className="w-full">
                 <TabsList className={showOnOff ? GAME_TAB_LIST_CLASS.replace("md:grid-cols-5", "md:grid-cols-6") : GAME_TAB_LIST_CLASS}>
                   <TabsTrigger value="game" className={GAME_TAB_TRIGGER_CLASS}>Game</TabsTrigger>
                   <TabsTrigger value="boxscore" className={GAME_TAB_TRIGGER_CLASS}>Box Score</TabsTrigger>

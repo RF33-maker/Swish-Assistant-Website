@@ -1,3 +1,5 @@
+import { isSeasonRate, seasonRate } from "@shared/seasonRates";
+
 export function aggregateTeamStats(filteredStats: any[], teamName: string) {
   const games = filteredStats.length;
   if (games === 0) return null;
@@ -37,9 +39,10 @@ export function aggregateTeamStats(filteredStats: any[], teamName: string) {
 
   });
 
-  // The advanced figures are stored per game and are missing for some games; average only the
+  // Shooting and the like come from the totals. The rest are stored per game and are missing for some games; average only the
   // games that have one, rather than counting a missing game as a zero.
   const avg = (column: string, decimals = 1): string => {
+    if (isSeasonRate(column)) return (seasonRate(column, filteredStats) ?? 0).toFixed(decimals);
     const values = filteredStats.map((row: any) => row[column]).filter((v: any) => v != null && Number.isFinite(Number(v))).map(Number);
     return (values.length ? values.reduce((sum: number, v: number) => sum + v, 0) / values.length : 0).toFixed(decimals);
   };

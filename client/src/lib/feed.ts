@@ -19,6 +19,7 @@ import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBran
 import { fetchLeagueNews } from "@/lib/leagueNews";
 import { cappedPerDay, newsLeague, newsSourceName } from "@shared/leagueNews";
 import { fetchTags, PHOTO_COLUMNS, PHOTOGRAPHER_COLUMNS, weekStart, type Photo, type Photographer, type Spotlight } from "@/lib/mediaSpotlight";
+import { track } from "@/lib/usage";
 
 /**
  * Team names as fans say them, inside running text: "Gloucester City Kings
@@ -1491,6 +1492,9 @@ export function useToggleLike(postKeys: string[]) {
       });
       return { previous };
     },
+    onSuccess: (_data, { liked }) => {
+      if (!liked) track("post_liked");
+    },
     onError: (_e, _v, context) => queryClient.setQueryData(key, context?.previous),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   });
@@ -1553,6 +1557,7 @@ export function useSetPick(postKeys: string[]) {
       });
       return { previous };
     },
+    onSuccess: () => track("picks_made", { where: "feed", count: 1 }),
     onError: (_e, _v, context) => queryClient.setQueryData(key, context?.previous),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
   });

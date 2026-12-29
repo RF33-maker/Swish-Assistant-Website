@@ -53,7 +53,8 @@ import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, type LeagueBrandRow, type Leag
  * The tables are in supabase/migrations/20261209_push_tokens.sql.
  *
  * The Monday Pick'em reminder is a separate runner (runPickemReminder, below)
- * on its own cron. It shares the people, delivery and log.
+ * on its own cron. It shares the people, delivery and log. So are the ticket
+ * reminders (server/ticketReminders.ts).
  */
 
 const FRESH_MINUTES = 20;
@@ -118,7 +119,7 @@ const asUtc = (t: string | null) => (t ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(t)
 const SITE_URL = (process.env.SITE_URL || "https://swishassistant.com").replace(/\/$/, "");
 
 /** A stored path or a full URL → a public URL. */
-const publicUrl = (bucket: string, path: string | null | undefined): string | null => {
+export const publicUrl = (bucket: string, path: string | null | undefined): string | null => {
   if (!path) return null;
   if (/^https?:\/\//.test(path)) return path;
   // A few logos are files on the website itself, e.g. "/logos/REBA-SL.png".
@@ -389,7 +390,7 @@ async function plusHolders(userIds: string[]): Promise<Set<string>> {
   return out;
 }
 
-async function loadPeople({ checkPlus = true }: { checkPlus?: boolean } = {}): Promise<Person[]> {
+export async function loadPeople({ checkPlus = true }: { checkPlus?: boolean } = {}): Promise<Person[]> {
   const { data: tokens, error } = await supabaseAdmin
     .from("push_tokens")
     .select("token, user_id, environment, platform");
@@ -762,7 +763,7 @@ export async function runPickemReminder(opts: ReminderOptions = {}): Promise<Rem
   return summary;
 }
 
-function cronAuthorised(req: Request): boolean {
+export function cronAuthorised(req: Request): boolean {
   const secret = process.env.CRON_SECRET;
   if (!secret) return false;
   const given = Buffer.from(String(req.headers.authorization ?? ""));

@@ -13,6 +13,9 @@ import { playerFollowFor, searchPlayers, suggestedPlayers, type PlayerChoice } f
 import { appOnboardingQueued, finishAppOnboarding } from "@/lib/appOnboarding";
 import { getPushPermission, enablePush, openAppSettings, type PushPermission } from "@/lib/push";
 import { useNotificationSettings, useSaveNotificationSettings } from "@/lib/notificationSettings";
+import { track } from "@/lib/usage";
+import { storeChoice, usageConfigured } from "@/lib/usageConsent";
+import { USAGE_TEXT, USAGE_TITLE, UsageAnswers, UsagePoints } from "@/components/app/AppUsagePrompt";
 import { SwishLoader } from "@/components/ui/swish-loader";
 import { clubDisplayName } from "@shared/teamIdentity";
 import SwishMark from "@/assets/swish-mark-512.png";
@@ -20,7 +23,10 @@ import SwishMark from "@/assets/swish-mark-512.png";
 /**
  * The app's first-run setup, over Home after a first sign-in (lib/appOnboarding.ts):
  *
- *   welcome → light or dark → leagues → players → notifications
+ *   welcome → light or dark → leagues → players → usage → notifications
+ *
+ * Usage ("may we count how you use Swish?") shows only once usage analytics
+ * is in the build (lib/usageConsent.ts).
  *
  * Each pick is saved as it's made (follows, theme), so leaving half way keeps
  * what was chosen. The last screen plays example alerts built from the picks,
@@ -31,8 +37,8 @@ import SwishMark from "@/assets/swish-mark-512.png";
  * the website never mounts it.
  */
 
-const STEPS = ["welcome", "theme", "leagues", "players", "alerts"] as const;
-type Step = (typeof STEPS)[number];
+type Step = "welcome" | "theme" | "leagues" | "players" | "usage" | "alerts";
+const STEPS: Step[] = ["welcome", "theme", "leagues", "players", ...(usageConfigured ? (["usage"] as const) : []), "alerts"];
 
 export default function AppOnboarding() {
   const { user } = useAuth();
@@ -83,8 +89,17 @@ function Onboarding({ onDone }: { onDone: () => void }) {
     setIndex(to);
     scroller.current?.scrollTo({ top: 0 });
   };
-  const next = () => (index < STEPS.length - 1 ? go(index + 1) : onDone());
+  const next = () => (index < STEPS.length - 1 ? go(index + 1) : finish(true));
   const back = () => index > 0 && go(index - 1);
+  const finish = (completed: boolean) => {
+    track("setup_finished", { completed, last_step: step });
+    onDone();
+  };
+  const skip = () => {
+    // Skipping past the question is a no.
+    if (step === "usage") storeChoice("essential");
+    finish(false);
+  };
 
   useEffect(() => {
     document.documentElement.classList.add("onboarding-open");
@@ -111,7 +126,7 @@ function Onboarding({ onDone }: { onDone: () => void }) {
                 </span>
               ))}
             </div>
-            <button type="button" onClick={onDone} className="h-10 px-1 text-[14px] font-medium text-[color:var(--ch-muted)]">
+            <button type="button" onClick={skip} className="h-10 px-1 text-[14px] font-medium text-[color:var(--ch-muted)]">
               Skip
             </button>
           </div>
@@ -124,7 +139,8 @@ function Onboarding({ onDone }: { onDone: () => void }) {
           {step === "theme" && <ThemeStep onNext={next} />}
           {step === "leagues" && <LeaguesStep picked={leagueKeys} onPicked={setLeagueKeys} onNext={next} />}
           {step === "players" && <PlayersStep leagueKeys={leagueKeys} onPicked={setPlayers} onNext={next} />}
-          {step === "alerts" && <AlertsStep leagueKeys={leagueKeys} players={players} onDone={onDone} />}
+          {step === "usage" && <UsageStep onNext={next} />}
+          {step === "alerts" && <AlertsStep leagueKeys={leagueKeys} players={players} onDone={() => finish(true)} />}
         </div>
       </div>
     </div>,
@@ -602,7 +618,22 @@ function Face({ name, photo }: { name: string; photo: string | null }) {
   );
 }
 
-// ── 5. Notifications ──────────────────────────────────────────────────────
+// ── 5. Usage ──────────────────────────────────────────────────────────────
+
+function UsageStep({ onNext }: { onNext: () => void }) {
+  return (
+    <>
+      <Title title={USAGE_TITLE} text={USAGE_TEXT} />
+      <div className="mt-8"><UsagePoints /></div>
+      <Footer>
+        <p className="mb-4 text-[13px] leading-snug text-[color:var(--ch-muted)]">You can change this any time in Explore.</p>
+        <UsageAnswers onAnswer={onNext} />
+      </Footer>
+    </>
+  );
+}
+
+// ── 6. Notifications ──────────────────────────────────────────────────────
 
 interface Example {
   title: string;

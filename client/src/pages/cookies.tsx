@@ -1,11 +1,17 @@
+import { useEffect } from "react";
 import LegalPageShell from "@/components/layout/LegalPageShell";
+import { UsageSharingSwitch } from "@/components/UsageSharingSwitch";
 
 export default function CookiePolicyPage() {
+  // Explore's "Share how I use Swish" opens the page at the switch.
+  useEffect(() => {
+    if (window.location.hash === "#choices") document.getElementById("choices")?.scrollIntoView({ block: "start" });
+  }, []);
   return (
     <LegalPageShell
       title="Cookie Policy"
       path="/cookies"
-      updated="Last updated: August 2026"
+      updated="Last updated: December 2026"
       draftNote={"This policy is a working draft pending legal review before launch."}
     >
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-6">
@@ -53,8 +59,10 @@ export default function CookiePolicyPage() {
             <tr>
               <td className="p-3 border border-[color:var(--ch-border)] font-medium text-[color:var(--ch-text)]">Analytics</td>
               <td className="p-3 border border-[color:var(--ch-border)]">
-                Aggregated page-view data to understand which features are used.
-                We use a privacy-friendly analytics service (IP-anonymised).
+                Counts of the pages you open and the features you use (such as following a team or
+                sharing a page), and crash reports from the iPhone app, to help us improve Swish. When you are signed in they are linked to
+                your account by a code. They never include your name, your email, your network
+                address or the questions you ask.
               </td>
               <td className="p-3 border border-[color:var(--ch-border)] text-amber-600 dark:text-amber-400 font-medium">Yes</td>
               <td className="p-3 border border-[color:var(--ch-border)]">Our analytics provider</td>
@@ -68,9 +76,10 @@ export default function CookiePolicyPage() {
         cookies. If this changes, this policy will be updated and consent re-requested.
       </p>
 
-      <h2 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.4rem] md:text-[1.55rem] text-[color:var(--ch-text)] mt-10 mb-3">3. Your Choices</h2>
+      <h2 id="choices" className="ch-display uppercase font-bold tracking-tight leading-none text-[1.4rem] md:text-[1.55rem] text-[color:var(--ch-text)] mt-10 mb-3 scroll-mt-24">3. Your Choices</h2>
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-4">
-        When you first visit the site you will see a consent banner. You can choose:
+        When you first visit the site you will see a consent banner. In the app you are asked while
+        setting it up. On the site you can choose:
       </p>
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-4 marker:text-[color:var(--ch-muted)]">
         <li>
@@ -81,11 +90,13 @@ export default function CookiePolicyPage() {
           cookies are blocked.
         </li>
       </ul>
+      <div className="mb-6"><UsageSharingSwitch /></div>
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-6">
-        You can change your preference at any time by clearing the site data in your browser
-        settings (which resets the banner) or by contacting us. You can also manage or block
-        cookies directly in your browser's privacy settings — note that blocking strictly necessary
-        cookies will prevent you from signing in.
+        You can change your mind at any time with this switch, which is also in Account → Your data
+        rights. Turning it off stops the counting, and the iPhone app's crash reports, on this device
+        straight away. You can also manage or
+        block cookies in your browser's privacy settings, but blocking strictly necessary cookies
+        will prevent you from signing in.
       </p>
 
       <h2 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.4rem] md:text-[1.55rem] text-[color:var(--ch-text)] mt-10 mb-3">4. Retention</h2>

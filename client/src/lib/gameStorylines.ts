@@ -1,6 +1,7 @@
 import { normalizeTeamName } from "@/lib/teamUtils";
 import { aggregateTeamStats } from "@/lib/teamStatsAggregate";
 import type { PlayerSeasonAverage } from "@/lib/playerRankings";
+import { clubDisplayName } from "@shared/teamIdentity";
 
 /**
  * "Storylines" for an upcoming game: the league-wide accolades in play — the
@@ -29,9 +30,20 @@ export interface Storyline {
   limited?: string;
   /** A small chart under the text: a results strip or game-by-game bars. */
   visual?: StorylineVisual;
+  /** The app card's few words and the numbers behind them. `headline` and `detail` stay as full sentences for the feed. */
+  card?: StorylineCard;
   /** The player to link to, for player storylines. */
   player?: { name: string; playerIds: string[] };
   priority: number;
+}
+
+export interface StorylineCard {
+  /** Who it is about, in small type: a player, a club, or what the two sides share. */
+  subject: string;
+  /** A few words, short enough to read at a glance: "League's top scorer". */
+  headline: string;
+  /** Up to three numbers that back it up, the most telling first. */
+  figures: Array<{ value: string; label: string }>;
 }
 
 /** Oldest first. `highlight` marks the games the storyline is about (the streak, the run). */
@@ -97,13 +109,19 @@ export function isCupCompetition(name?: string | null): boolean {
 const ORDINAL = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th"];
 const ordinal = (n: number) => ORDINAL[n] ?? `${n}th`;
 const fmt = (v: number, d = 1) => v.toFixed(d);
+/** The name a duel is billed under: "Conroy Hayden" -> "Hayden", "Sam Smith Jr" -> "Smith Jr". */
+const surname = (name: string) => {
+  const parts = name.trim().split(/\s+/);
+  const suffixed = parts.length > 2 && /^(jr|sr|ii|iii|iv)\.?$/i.test(parts[parts.length - 1]);
+  return parts.slice(suffixed ? -2 : -1).join(" ");
+};
 
 const PLAYER_CATEGORIES = [
-  { key: "avg_pts", stat: "Points", unit: "PPG", verb: "scoring" },
-  { key: "avg_reb", stat: "Rebounds", unit: "RPG", verb: "rebounding" },
-  { key: "avg_ast", stat: "Assists", unit: "APG", verb: "assists" },
-  { key: "avg_stl", stat: "Steals", unit: "SPG", verb: "steals" },
-  { key: "avg_blk", stat: "Blocks", unit: "BPG", verb: "blocks" },
+  { key: "avg_pts", stat: "Points", unit: "PPG", verb: "scoring", top: "League's top scorer" },
+  { key: "avg_reb", stat: "Rebounds", unit: "RPG", verb: "rebounding", top: "League's top rebounder" },
+  { key: "avg_ast", stat: "Assists", unit: "APG", verb: "assists", top: "League assist leader" },
+  { key: "avg_stl", stat: "Steals", unit: "SPG", verb: "steals", top: "League steals leader" },
+  { key: "avg_blk", stat: "Blocks", unit: "BPG", verb: "blocks", top: "League blocks leader" },
 ] as const;
 
 interface TeamSeason {
@@ -233,6 +251,11 @@ export function buildGameStorylines({
           ? `${p.player_name} leads ${comp} in ${cat.verb}`
           : `${p.player_name} ranks ${ordinal(rank)} in ${comp} in ${cat.verb}`,
         detail: `${avg} for ${nameOf[side]}`,
+        card: {
+          subject: p.player_name,
+          headline: rank === 1 ? cat.top : `${ordinal(rank)} in ${cat.verb}`,
+          figures: [{ value: fmt(value), label: cat.unit }, { value: String(p.games_played), label: p.games_played === 1 ? "Game" : "Games" }],
+        },
         ...scopeFor(p.games_played),
         player: { name: p.player_name, playerIds: p.player_ids },
         priority: (rank === 1 ? 100 : rank === 2 ? 70 : 60) + (cat.key === "avg_pts" ? 5 : 0) - i * 0.01,
@@ -251,6 +274,11 @@ export function buildGameStorylines({
       eyebrow: "Scoring duel",
       headline: `${hs.p.player_name} vs ${as.p.player_name}`,
       detail: `${ordinal(hs.rank)} and ${ordinal(as.rank)} in ${comp} scoring: ${fmt(hs.p.avg_pts)} vs ${fmt(as.p.avg_pts)} PPG`,
+      card: {
+        subject: "Scoring duel",
+        headline: `${surname(hs.p.player_name)} v ${surname(as.p.player_name)}`,
+        figures: [{ value: fmt(hs.p.avg_pts), label: `${surname(hs.p.player_name)} PPG` }, { value: fmt(as.p.avg_pts), label: `${surname(as.p.player_name)} PPG` }],
+      },
       ...scopeFor(Math.min(hs.p.games_played, as.p.games_played)),
       priority: 88,
     });
@@ -268,27 +296,30 @@ export function buildGameStorylines({
     // Ratings only when every team has them; otherwise points for / against.
     const hasRatings = teams.every((t) => t.offRating > 0 && t.defRating > 0);
     const offence = hasRatings
-      ? { value: (t: TeamSeason) => t.offRating, show: (t: TeamSeason) => `${fmt(t.offRating)} offensive rating` }
-      : { value: (t: TeamSeason) => t.ppg, show: (t: TeamSeason) => `${fmt(t.ppg)} points per game` };
+      ? { value: (t: TeamSeason) => t.offRating, show: (t: TeamSeason) => `${fmt(t.offRating)} offensive rating`, unit: "Off rating" }
+      : { value: (t: TeamSeason) => t.ppg, show: (t: TeamSeason) => `${fmt(t.ppg)} points per game`, unit: "PPG" };
     const defence = hasRatings
-      ? { value: (t: TeamSeason) => t.defRating, show: (t: TeamSeason) => `${fmt(t.defRating)} defensive rating` }
-      : { value: (t: TeamSeason) => t.oppPpg, show: (t: TeamSeason) => `${fmt(t.oppPpg)} points allowed per game` };
+      ? { value: (t: TeamSeason) => t.defRating, show: (t: TeamSeason) => `${fmt(t.defRating)} defensive rating`, unit: "Def rating" }
+      : { value: (t: TeamSeason) => t.oppPpg, show: (t: TeamSeason) => `${fmt(t.oppPpg)} points allowed per game`, unit: "Allowed" };
 
     const teamCats: {
       key: string; label: string; value: (t: TeamSeason) => number; show: (t: TeamSeason) => string;
+      /** The card's words and the number's label; `figure` when the value needs a sign or a unit. */
+      short: (rank: number) => string; unit: string; figure?: (t: TeamSeason) => string;
       lower?: boolean; maxRank: number; headline: (team: string, rank: number) => string; base: number;
     }[] = [
-      { key: "off", label: "Offence", ...offence, maxRank: 3, base: 80,
+      { key: "off", label: "Offence", ...offence, maxRank: 3, base: 80, short: (r) => (r === 1 ? "Best offence" : `${ordinal(r)}-best offence`),
         headline: (team, r) => r === 1 ? `${team} have the best offence in ${comp}` : `${team} have the ${ordinal(r)}-best offence in ${comp}` },
-      { key: "def", label: "Defence", ...defence, lower: true, maxRank: 3, base: 80,
+      { key: "def", label: "Defence", ...defence, lower: true, maxRank: 3, base: 80, short: (r) => (r === 1 ? "Best defence" : `${ordinal(r)}-best defence`),
         headline: (team, r) => r === 1 ? `${team} have the best defence in ${comp}` : `${team} have the ${ordinal(r)}-best defence in ${comp}` },
       ...(hasRatings ? [{ key: "net", label: "Net rating", value: (t: TeamSeason) => t.netRating, show: (t: TeamSeason) => `${t.netRating > 0 ? "+" : ""}${fmt(t.netRating)} net rating`, maxRank: 1, base: 76,
+        short: () => "Best net rating", unit: "Net rating", figure: (t: TeamSeason) => `${t.netRating > 0 ? "+" : ""}${fmt(t.netRating)}`,
         headline: (team: string) => `${team} own the best net rating in ${comp}` }] : []),
-      ...(teams.every((t) => t.pace > 0) ? [{ key: "pace", label: "Pace", value: (t: TeamSeason) => t.pace, show: (t: TeamSeason) => `${fmt(t.pace)} possessions per game`, maxRank: 1, base: 62,
+      ...(teams.every((t) => t.pace > 0) ? [{ key: "pace", label: "Pace", value: (t: TeamSeason) => t.pace, show: (t: TeamSeason) => `${fmt(t.pace)} possessions per game`, maxRank: 1, base: 62, short: () => "Fastest pace", unit: "Possessions",
         headline: (team: string) => `${team} play at the fastest pace in ${comp}` }] : []),
-      { key: "3p", label: "Three-point shooting", value: (t) => t.threePct, show: (t) => `${fmt(t.threePct)}% from three`, maxRank: 1, base: 64,
+      { key: "3p", label: "Three-point shooting", value: (t) => t.threePct, show: (t) => `${fmt(t.threePct)}% from three`, maxRank: 1, base: 64, short: () => "Best from three", unit: "3PT", figure: (t) => `${fmt(t.threePct)}%`,
         headline: (team) => `${team} are the best three-point shooting team in ${comp}` },
-      { key: "reb", label: "Rebounding", value: (t) => t.rpg, show: (t) => `${fmt(t.rpg)} rebounds per game`, maxRank: 1, base: 60,
+      { key: "reb", label: "Rebounding", value: (t) => t.rpg, show: (t) => `${fmt(t.rpg)} rebounds per game`, maxRank: 1, base: 60, short: () => "Rule the glass", unit: "RPG",
         headline: (team) => `${team} rule the glass in ${comp}` },
     ];
 
@@ -313,6 +344,14 @@ export function buildGameStorylines({
           eyebrow: cat.label,
           headline: cat.headline(nameOf[side], rank),
           detail: cat.show(t),
+          card: {
+            subject: clubDisplayName(nameOf[side]),
+            headline: cat.short(rank),
+            figures: [
+              { value: cat.figure ? cat.figure(t) : fmt(cat.value(t)), label: cat.unit },
+              ...(t.wins + t.losses > 0 ? [{ value: `${t.wins}–${t.losses}`, label: "Record" }] : []),
+            ],
+          },
           ...scopeFor(t.games),
           priority: cat.base - (rank - 1) * 12,
         });
@@ -333,6 +372,15 @@ export function buildGameStorylines({
           eyebrow: both1 ? "Unstoppable force vs immovable object" : "Strength on strength",
           headline: `${both1 ? "No.1" : ordinal(off)} offence meets ${both1 ? "No.1" : ordinal(def)} defence`,
           detail: `${nameOf[side]}'s attack against ${nameOf[other]}'s defence in ${comp}`,
+          card: {
+            // In the order of the headline, so it is clear whose offence and whose defence.
+            subject: `${clubDisplayName(nameOf[side])} v ${clubDisplayName(nameOf[other])}`,
+            headline: `${both1 ? "No.1" : ordinal(off)} offence v ${both1 ? "No.1" : ordinal(def)} defence`,
+            figures: [
+              { value: fmt(offence.value(seasons.get(ids[side]!)!)), label: offence.unit },
+              { value: fmt(defence.value(seasons.get(ids[other]!)!)), label: defence.unit },
+            ],
+          },
           ...scopeFor(Math.min(seasons.get(ids[side]!)!.games, seasons.get(ids[other]!)!.games)),
           priority: both1 ? 96 : 84 - (off + def),
         });
@@ -357,6 +405,14 @@ export function buildGameStorylines({
         eyebrow: Math.max(hp, ap) <= 2 ? "Top-of-the-table clash" : "Top-four clash",
         headline: `${ordinal(Math.min(hp, ap))} vs ${ordinal(Math.max(hp, ap))} in ${comp}`,
         detail: `${nameOf[first]} (${seasons.get(ids[first]!)!.wins}-${seasons.get(ids[first]!)!.losses}) take on ${nameOf[second]} (${seasons.get(ids[second]!)!.wins}-${seasons.get(ids[second]!)!.losses})`,
+        card: {
+          subject: Math.max(hp, ap) <= 2 ? "Top of the table" : "Top-four clash",
+          headline: `${ordinal(Math.min(hp, ap))} v ${ordinal(Math.max(hp, ap))}`,
+          figures: [first, second].map((side) => {
+            const t = seasons.get(ids[side]!)!;
+            return { value: `${t.wins}–${t.losses}`, label: clubDisplayName(nameOf[side]) };
+          }),
+        },
         ...scopeFor(Math.min(seasons.get(ids[first]!)!.games, seasons.get(ids[second]!)!.games)),
         priority: Math.max(hp, ap) <= 2 ? 92 : 78,
       });
@@ -390,6 +446,14 @@ export function buildGameStorylines({
         eyebrow: "Last meeting",
         headline: margin <= 5 ? `Last time it went down to the wire` : `${nameOf[winner]} won the last meeting`,
         detail: `${homeTeam} ${last.home} – ${last.away} ${awayTeam}`,
+        card: {
+          subject: clubDisplayName(nameOf[winner]),
+          headline: "Won the last meeting",
+          figures: [
+            { value: homeWon ? `${last.home}–${last.away}` : `${last.away}–${last.home}`, label: "Score" },
+            { value: `+${margin}`, label: "Margin" },
+          ],
+        },
         scope: competitionName || undefined,
         priority: margin <= 5 ? 66 : 48,
       });

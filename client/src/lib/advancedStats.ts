@@ -1,16 +1,20 @@
 // Centralized advanced-stat formulas for the League Leaders page.
 //
-// Aggregation matches the per-game pattern already used in
-// PlayerComparison.tsx, TeamComparison.tsx, and PlayerProfileContent.tsx
-// (sum the per-game advanced value across games and divide by games),
-// so leaders match what's shown on profiles and comparisons.
+// Shooting, turnover and scoring-share figures are season figures: the makes and
+// attempts are added up first, then divided (see shared/seasonRates.ts). The rest
+// (usage, assist and rebound rates, PIE, ratings) average the per-game value, as
+// they need the team's figures from each game too.
 //
 // Note: PACE is intentionally NOT included. PACE is a team-level stat
 // computed only in TeamComparison.tsx; player_stats rows do not carry
 // it, and there is no per-player PACE formula in the existing
 // comparison/profile code to mirror.
 
+import { minSeasonShots, seasonRateParts } from "@shared/seasonRates";
+
+/** A player_stats or team_stats row: the box score columns as well as these. */
 export interface AdvancedStatRow {
+  [column: string]: any;
   efg_percent?: number | null;
   ts_percent?: number | null;
   three_point_rate?: number | null;
@@ -75,10 +79,10 @@ export interface AdvancedAggregator {
   sum_pts_2nd_ch: number;
   sum_pts_off_to: number;
 
-  // Counts of rows where the metric was actually captured (non-null,
-  // non-undefined). A legitimate `0` value still counts as captured —
-  // important for TOV%/scoring-distribution where 0 is meaningful.
-  // Cards hide when the count is 0 across all qualifying players.
+  // What each sum is divided by. For the season figures that is attempts, plays
+  // or points; for the averaged ones it is the number of rows where the metric
+  // was captured (a legitimate `0` still counts). Cards hide when it is 0 across
+  // all qualifying players.
   has_efg: number;
   has_ts: number;
   has_three_pt_rate: number;
@@ -145,34 +149,35 @@ export function accumulateAdvancedRow(
       target[hasKey] = (target[hasKey] || 0) + 1;
     }
   };
-  // The scoring-distribution pts_percent_* columns are stored as 0-1
-  // fractions (spointsinthepaint / spoints), unlike efg_percent/ts_percent/etc
-  // which the feed already stores as 0-100 — scaled here, at the single point
-  // every consumer reads through, so "0.6" doesn't get displayed as "0.6%"
-  // instead of "60.0%" (a real bug this caught in the existing public
-  // League Leaders scoring-distribution cards, not just new code).
-  const scalePct = (v: number | null | undefined) => (v === null || v === undefined ? v : v * 100);
-  add('sum_efg_percent', 'has_efg', stat.efg_percent);
-  add('sum_ts_percent', 'has_ts', stat.ts_percent);
-  add('sum_three_pt_rate', 'has_three_pt_rate', stat.three_point_rate);
+  // `scale` is for the pts_percent_* columns, which are stored as 0-1 fractions
+  // (spointsinthepaint / spoints) and shown as 0-100.
+  const addSeason = (sumKey: SumKey, hasKey: HasKey, column: string, scale = 1) => {
+    const parts = seasonRateParts(column, stat);
+    if (!parts) return;
+    target[sumKey] = (target[sumKey] || 0) + parts[0] * scale;
+    target[hasKey] = (target[hasKey] || 0) + parts[1];
+  };
+  addSeason('sum_efg_percent', 'has_efg', 'efg_percent');
+  addSeason('sum_ts_percent', 'has_ts', 'ts_percent');
+  addSeason('sum_three_pt_rate', 'has_three_pt_rate', 'three_point_rate');
   add('sum_ast_percent', 'has_ast_percent', stat.ast_percent);
   add('sum_oreb_percent', 'has_oreb_percent', stat.oreb_percent);
   add('sum_dreb_percent', 'has_dreb_percent', stat.dreb_percent);
   add('sum_reb_percent', 'has_reb_percent', stat.reb_percent);
-  add('sum_tov_percent', 'has_tov_percent', stat.tov_percent);
+  addSeason('sum_tov_percent', 'has_tov_percent', 'tov_percent');
   add('sum_usage_percent', 'has_usage_percent', stat.usage_percent);
   add('sum_pie', 'has_pie', stat.pie);
   add('sum_off_rating', 'has_off_rating', stat.off_rating);
   add('sum_def_rating', 'has_def_rating', stat.def_rating);
   add('sum_net_rating', 'has_net_rating', stat.net_rating);
-  add('sum_pts_2pt', 'has_pts_2pt', scalePct(stat.pts_percent_2pt));
-  add('sum_pts_3pt', 'has_pts_3pt', scalePct(stat.pts_percent_3pt));
-  add('sum_pts_ft', 'has_pts_ft', scalePct(stat.pts_percent_ft));
-  add('sum_pts_midrange', 'has_pts_midrange', scalePct(stat.pts_percent_midrange));
-  add('sum_pts_pitp', 'has_pts_pitp', scalePct(stat.pts_percent_pitp));
-  add('sum_pts_fb', 'has_pts_fb', scalePct(stat.pts_percent_fastbreak));
-  add('sum_pts_2nd_ch', 'has_pts_2nd_ch', scalePct(stat.pts_percent_second_chance));
-  add('sum_pts_off_to', 'has_pts_off_to', scalePct(stat.pts_percent_off_turnovers));
+  addSeason('sum_pts_2pt', 'has_pts_2pt', 'pts_percent_2pt', 100);
+  addSeason('sum_pts_3pt', 'has_pts_3pt', 'pts_percent_3pt', 100);
+  addSeason('sum_pts_ft', 'has_pts_ft', 'pts_percent_ft', 100);
+  addSeason('sum_pts_midrange', 'has_pts_midrange', 'pts_percent_midrange', 100);
+  addSeason('sum_pts_pitp', 'has_pts_pitp', 'pts_percent_pitp', 100);
+  addSeason('sum_pts_fb', 'has_pts_fb', 'pts_percent_fastbreak', 100);
+  addSeason('sum_pts_2nd_ch', 'has_pts_2nd_ch', 'pts_percent_second_chance', 100);
+  addSeason('sum_pts_off_to', 'has_pts_off_to', 'pts_percent_off_turnovers', 100);
 }
 
 export function mergeAdvancedInto(
@@ -211,12 +216,10 @@ export interface AdvancedAverages {
   pts_pct_off_to: number | null;
 }
 
-// Averages a captured metric across only the rows where it was actually
-// present (see perCapturedAvg above for why: dividing by games_played would
-// dilute the value whenever some games were recorded without that column).
+// Divides a sum by what it was accumulated over (see perCapturedAvg below).
 const avgOf = (sum: number, has: number): number | null => (has > 0 ? sum / has : null);
 
-/** Flattens an accumulated aggregator into the per-player/per-team advanced averages. */
+/** Flattens an accumulated aggregator into the per-player/per-team season figures. */
 export function averageAdvanced(p: AdvancedAggregatorPart): AdvancedAverages {
   return {
     efg_pct: avgOf(p.sum_efg_percent, p.has_efg),
@@ -265,11 +268,9 @@ const fmtPct = (v: number) => `${v.toFixed(1)}%`;
 const fmtRate = (v: number) => v.toFixed(1);
 const fmtRatio = (v: number) => v.toFixed(2);
 
-// Average a per-row metric across rows where it was captured.
-// Dividing by the count of captured rows (instead of total games_played)
-// keeps the value true to the captured data even when some games were
-// recorded without that metric — fixing the dilution issue that the
-// "sum / games_played" pattern would otherwise introduce.
+// Divide a metric by what it was accumulated over: attempts, plays or points for
+// the season figures, captured rows for the averaged ones. Never games_played,
+// which would dilute a metric some games were recorded without.
 const perCapturedAvg = (sumKey: SumKey, hasKey: HasKey, fmt: (v: number) => string) =>
   (p: AdvancedAggregator) => {
     const has = p[hasKey] || 0;
@@ -280,7 +281,11 @@ const perCapturedAvg = (sumKey: SumKey, hasKey: HasKey, fmt: (v: number) => stri
 
 const minGames = (n: number) => (p: AdvancedAggregator) => p.games_played >= n;
 
-export function getAdvancedLeaderSections(): AdvancedLeaderSection[] {
+/** `mostGames`: games played by the busiest player on the board, which sets the shot minimum. */
+export function getAdvancedLeaderSections(mostGames: number): AdvancedLeaderSection[] {
+  const minShots = minSeasonShots(mostGames);
+  const enoughShots = (p: AdvancedAggregator) => p.total_field_goals_attempted >= minShots;
+  const minLabel = `Min. ${minShots} FGA`;
   return [
     {
       key: 'efficiency',
@@ -300,47 +305,25 @@ export function getAdvancedLeaderSections(): AdvancedLeaderSection[] {
           qualifies: minGames(1),
         },
         {
-          // Mirrors PlayerComparison: averages the per-row efg_percent
-          // captured on player_stats. Falls back to the season-totals
-          // formula only if no row had efg_percent captured (so older
-          // leagues without the column still get a value).
           key: 'efg_pct',
           title: 'Effective FG% (eFG%)',
-          compute: (p) => {
-            if (p.has_efg > 0) {
-              const value = p.sum_efg_percent / p.has_efg;
-              return { value, display: fmtPct(value) };
-            }
-            if (p.total_field_goals_attempted <= 0) return null;
-            const value = ((p.total_field_goals_made + 0.5 * p.total_three_points_made) / p.total_field_goals_attempted) * 100;
-            return { value, display: fmtPct(value) };
-          },
-          qualifies: (p) => p.total_field_goals_attempted >= 20,
-          minLabel: 'Min. 20 FGA',
+          compute: perCapturedAvg('sum_efg_percent', 'has_efg', fmtPct),
+          qualifies: enoughShots,
+          minLabel,
         },
         {
-          // Mirrors PlayerComparison: averages per-row ts_percent.
-          // Falls back to season-totals formula when not captured.
           key: 'ts_pct',
           title: 'True Shooting % (TS%)',
-          compute: (p) => {
-            if (p.has_ts > 0) {
-              const value = p.sum_ts_percent / p.has_ts;
-              return { value, display: fmtPct(value) };
-            }
-            const tsa = 2 * (p.total_field_goals_attempted + 0.44 * p.total_free_throws_attempted);
-            if (tsa <= 0) return null;
-            const value = (p.total_points / tsa) * 100;
-            return { value, display: fmtPct(value) };
-          },
-          qualifies: (p) => p.total_field_goals_attempted >= 20,
-          minLabel: 'Min. 20 FGA',
+          compute: perCapturedAvg('sum_ts_percent', 'has_ts', fmtPct),
+          qualifies: enoughShots,
+          minLabel,
         },
         {
           key: 'three_pt_rate',
           title: '3PT Rate',
           compute: perCapturedAvg('sum_three_pt_rate', 'has_three_pt_rate', fmtPct),
-          qualifies: minGames(2),
+          qualifies: enoughShots,
+          minLabel,
         },
         {
           key: 'ast_to',
@@ -361,7 +344,7 @@ export function getAdvancedLeaderSections(): AdvancedLeaderSection[] {
         { key: 'oreb_pct', title: 'Offensive Rebound % (OREB%)', compute: perCapturedAvg('sum_oreb_percent', 'has_oreb_percent', fmtPct), qualifies: minGames(2) },
         { key: 'dreb_pct', title: 'Defensive Rebound % (DREB%)', compute: perCapturedAvg('sum_dreb_percent', 'has_dreb_percent', fmtPct), qualifies: minGames(2) },
         { key: 'reb_pct', title: 'Rebound % (REB%)', compute: perCapturedAvg('sum_reb_percent', 'has_reb_percent', fmtPct), qualifies: minGames(2) },
-        { key: 'tov_pct', title: 'Turnover % (TOV%)', compute: perCapturedAvg('sum_tov_percent', 'has_tov_percent', fmtPct), qualifies: minGames(2), lowerIsBetter: true },
+        { key: 'tov_pct', title: 'Turnover % (TOV%)', compute: perCapturedAvg('sum_tov_percent', 'has_tov_percent', fmtPct), qualifies: enoughShots, minLabel, lowerIsBetter: true },
       ],
     },
     {
