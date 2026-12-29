@@ -13,6 +13,8 @@ import AppIntro, { shouldPlayIntro } from "@/components/AppIntro";
 import AppAuthGate from "@/components/app/AppAuthGate";
 import AppTour from "@/components/app/AppTour";
 import AppOnboarding from "@/components/app/AppOnboarding";
+import AppUsagePrompt from "@/components/app/AppUsagePrompt";
+import { UsageTracker } from "@/components/UsageTracker";
 import { isNativeApp } from "@/lib/nativeApp";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import NotFound from "@/pages/not-found";
@@ -279,7 +281,8 @@ function Router() {
  */
 function ConditionalAnalytics() {
   const hasConsent = useAnalyticsConsent();
-  return hasConsent ? <Analytics /> : null;
+  // Vercel's page counts are for the website: the app has no server of its own to load them from.
+  return hasConsent && !isNativeApp ? <Analytics /> : null;
 }
 
 function App() {
@@ -305,11 +308,13 @@ function App() {
                   {isNativeApp && <AppAuthGate />}
                   {isNativeApp && <AppTour />}
                   {isNativeApp && <AppOnboarding />}
+                  {isNativeApp && <AppUsagePrompt />}
                   {/* The home-screen Team widget offers the teams you follow. */}
                   {isNativeApp && <TeamWidgetSync />}
                   {intro && <AppIntro />}
                   <ConditionalAnalytics />
-                  {/* The app sets essential storage only, so it has nothing to ask. */}
+                  <UsageTracker />
+                  {/* The app asks in its first-run setup instead (AppUsagePrompt). */}
                   {!isNativeApp && <CookieBanner />}
                 </AskSwishProvider>
               </TooltipProvider>

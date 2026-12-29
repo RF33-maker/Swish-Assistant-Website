@@ -306,6 +306,21 @@ test("refuses to start when a live subscription can't be cancelled", async () =>
   assert.equal(JSON.stringify([...db.tables]), before);
 });
 
+test("usage analytics goes with the account, and a failure stops the deletion", async () => {
+  const { deps } = world();
+  const deleted: string[] = [];
+  const steps = await runAccountDeletion({ ...deps, usage: { async deletePerson(id) { deleted.push(id); return 1; } } }, who);
+  assert.deepEqual(deleted, [ME]);
+  assert.equal(steps.find((s) => s.step === "usage-data")!.rows, 1);
+
+  const dry = world();
+  await runAccountDeletion({ ...dry.deps, usage: { async deletePerson() { throw new Error("called in a dry run"); } } }, who, { dryRun: true });
+
+  const failing = world();
+  await assert.rejects(runAccountDeletion({ ...failing.deps, usage: { async deletePerson() { throw new Error("provider down"); } } }, who), /provider down/);
+  assert.ok(failing.db.rows("member_profiles").some((r) => r.id === ME), "the account is still there to retry");
+});
+
 test("a table that doesn't exist yet counts as nothing to do", async () => {
   const { db, deps } = world();
   db.tables.delete("public.coach_reports");

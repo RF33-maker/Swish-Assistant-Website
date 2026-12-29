@@ -7,6 +7,7 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { useAuth } from "@/hooks/use-auth";
 import { isNativeShell, money, openPlanPortal, startPlusCheckout, useMyPlan, useRefreshPlan, type MyPlan } from "@/lib/plus";
 import { fetchBillingConfig } from "@/lib/billingApi";
+import { track } from "@/lib/usage";
 
 /**
  * /plus: the two paid plans side by side. Swish+ (fans and players) is
@@ -176,6 +177,7 @@ export default function PlusPage() {
   const checkout = async () => {
     setBusy(true);
     setError(null);
+    track("checkout_started", { plan: `plus_${interval}` });
     try { window.location.assign(await startPlusCheckout(interval, back ?? "/plus")); } catch (err: any) { setError(err?.message || "Something went wrong. Please try again."); setBusy(false); }
   };
 

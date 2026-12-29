@@ -4,8 +4,10 @@ import "./index.css";
 import { ThemeProvider } from "next-themes";
 import { installNativeApp } from "@/lib/nativeApp";
 import { installPush } from "@/lib/push";
+import { installUsage } from "@/lib/usage";
 
 installNativeApp();
+installUsage();
 installPush();
 
 const rootElement = document.getElementById("root")!;

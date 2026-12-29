@@ -4,6 +4,7 @@ import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/hooks/use-toast";
 import { isNativeApp, nativePlatform } from "@/lib/nativeApp";
+import { track } from "@/lib/usage";
 
 /**
  * Push notifications in the app.
@@ -117,6 +118,7 @@ export async function installPush() {
 
   // Tapped alert: go to the page it names, inside the app.
   void PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
+    track("alert_opened");
     const url = (notification.data as { url?: unknown } | undefined)?.url;
     if (typeof url === "string" && url.startsWith("/")) {
       window.history.pushState(null, "", url);

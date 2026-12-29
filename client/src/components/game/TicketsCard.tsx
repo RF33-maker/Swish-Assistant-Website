@@ -1,5 +1,6 @@
 import { ArrowUpRight, Ticket } from "lucide-react";
 import type { MatchupColors } from "./GameScoreHero";
+import { track } from "@/lib/usage";
 
 /**
  * Ticket sales for a game: a button to the home club's ticket page
@@ -45,6 +46,7 @@ export default function TicketsCard({
       {live ? (
         <a
           href={ticketUrl!}
+          onClick={() => track("ticket_link_opened", { where: "game" })}
           target="_blank"
           rel="noopener noreferrer"
           className="ch-btn h-10 shrink-0 px-4 font-semibold text-white shadow-sm hover:brightness-110"

@@ -6,7 +6,7 @@ export default function PrivacyPolicyPage() {
     <LegalPageShell
       title="Privacy Policy"
       path="/privacy"
-      updated="Last updated: August 2026"
+      updated="Last updated: December 2026"
       draftNote={"This policy is a working draft. Final wording, lawful bases, and retention periods require review and approval by a qualified legal/privacy adviser before public launch."}
     >
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-6">
@@ -42,7 +42,7 @@ export default function PrivacyPolicyPage() {
 
       <h3 className="text-base font-semibold text-[color:var(--ch-text)] mt-6 mb-2">2b. Usage data</h3>
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-6 marker:text-[color:var(--ch-muted)]">
-        <li>Pages visited, features used, and general analytics (subject to your cookie preference).</li>
+        <li>If you allow it, the pages you open and the features you use on the site and in the app, linked to your account by a code when you are signed in. This never includes your name, your email or the questions you ask.</li>
         <li>Device type and browser via cookies and similar technologies.</li>
       </ul>
 
@@ -60,7 +60,7 @@ export default function PrivacyPolicyPage() {
         <li><strong>Contract</strong> — processing your account and providing the service you signed up for.</li>
         <li><strong>Legal obligation</strong> — retaining consent audit records and responding to regulatory requests.</li>
         <li><strong>Legitimate interests</strong> — security monitoring, fraud prevention, and platform improvement.</li>
-        <li><strong>Consent</strong> — optional marketing emails and non-essential analytics cookies. You can withdraw consent at any time.</li>
+        <li><strong>Consent</strong> — optional marketing emails and usage analytics. You can withdraw consent at any time.</li>
       </ul>
 
       <h2 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.4rem] md:text-[1.55rem] text-[color:var(--ch-text)] mt-10 mb-3">4. Marketing Communications</h2>
@@ -74,8 +74,8 @@ export default function PrivacyPolicyPage() {
       <h2 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.4rem] md:text-[1.55rem] text-[color:var(--ch-text)] mt-10 mb-3">5. Cookies and Tracking</h2>
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-4">
         We use strictly necessary cookies for authentication and session management. With your
-        consent (captured via the cookie banner) we also use analytics cookies to understand
-        usage patterns. See our{" "}
+        consent (asked by the cookie banner, or while setting up the app) we also count how the
+        site and app are used. See our{" "}
         <a href="/cookies" className="font-medium text-[color:var(--ch-accent)] underline underline-offset-2 hover:opacity-80">Cookie Policy</a>{" "}
         for full details and how to manage preferences.
       </p>
@@ -129,7 +129,7 @@ export default function PrivacyPolicyPage() {
       </p>
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-6 marker:text-[color:var(--ch-muted)]">
         <li>Your account access is revoked immediately (you are signed out on all devices).</li>
-        <li>A deletion record is created and your personal data (profile, email, uploaded files) is deleted by our operations team within 30 days. To request earlier deletion, email us.</li>
+        <li>A deletion record is created and your personal data (profile, email, uploaded files, usage counts) is deleted by our operations team within 30 days. To request earlier deletion, email us.</li>
         <li>Consent audit records, security logs, and any data required by law are retained for the periods shown above and then deleted or anonymised by our team.</li>
         <li>Public basketball statistics are not personal data owned by your account and are not affected by a deletion request.</li>
       </ul>
@@ -152,7 +152,7 @@ export default function PrivacyPolicyPage() {
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-6 marker:text-[color:var(--ch-muted)]">
         <li><strong>Our database and sign-in provider</strong> — authentication and database hosting (data stored in EU region).</li>
         <li><strong>Our AI provider</strong> — AI-generated summaries (data processed under that provider's API data policy).</li>
-        <li><strong>Our analytics provider</strong> — aggregated page-view analytics (if you accepted analytics cookies).</li>
+        <li><strong>Our analytics provider</strong> — the pages and features you use (only if you allowed it).</li>
         <li>Regulatory authorities, if required by law.</li>
       </ul>
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-4">

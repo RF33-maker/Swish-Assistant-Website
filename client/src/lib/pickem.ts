@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
+import { track } from "@/lib/usage";
 
 /**
  * Pick'em (supabase/migrations/20261211_pickem.sql): pick the winner of each
@@ -62,6 +63,7 @@ export function useSubmitPicks() {
         const { error } = await supabase.from("pickem_picks").delete().in("game_key", removals);
         if (error) throw error;
       }
+      if (upserts.length) track("picks_made", { where: "pickem", count: upserts.length });
       return { saved: open.length, skipped: changes.size - open.length };
     },
     onSettled: () => {

@@ -18,6 +18,8 @@
  * the live columns to compare against.
  */
 
+import type { UsageData } from "./usageData";
+
 export type Who = { userId: string; email: string | null };
 
 /** The slice of the Supabase client this module uses, so tests can pass a fake. */
@@ -38,6 +40,8 @@ export interface AccountDataDeps {
     liveKey: boolean;
     cancelSubscription(id: string): Promise<void>;
   };
+  /** Usage analytics (server/usageData.ts). Null when it isn't switched on. */
+  usage?: UsageData | null;
   now?: () => Date;
 }
 
@@ -179,7 +183,7 @@ export const DELETION_STEPS: DeletionStep[] = [
 ];
 
 /** Steps that aren't one table and one column. They run before DELETION_STEPS. */
-export const CUSTOM_STEPS = ["cancel-subscriptions", "owned-player-details", "creator-profile"] as const;
+export const CUSTOM_STEPS = ["cancel-subscriptions", "usage-data", "owned-player-details", "creator-profile"] as const;
 
 /**
  * Every column that points at a user, from the foreign-key metadata on
@@ -289,6 +293,8 @@ export const ACCOUNT_LINKS: ReadonlyArray<readonly [string, string, string]> = [
   ["capture.games.finalized_by", "set-null", "-"],
   ["capture.stat_events.created_by", "set-null", "-"],
   ["capture.stat_events.voided_by", "set-null", "-"],
+  // outside the database
+  ["posthog.persons.distinct_id", "custom:usage-data", "-"],
   // not the live site
   ["test.player_stats.user_id", "kept:Test schema copy of player_stats; no accounts are made there.", "-"],
   ["archive.*", "kept:Restore backups of league data taken before fixes; they hold uploader ids, not account data.", "-"],
@@ -542,6 +548,15 @@ async function cancelSubscriptions(deps: AccountDataDeps, who: Who, now: Date, d
   return result;
 }
 
+/** The pages and features they used, held by the analytics provider under their account id. */
+async function removeUsageData(deps: AccountDataDeps, who: Who, dryRun: boolean): Promise<StepResult> {
+  const result: StepResult = { step: "usage-data", action: dryRun ? "would delete" : "deleted", rows: 0 };
+  if (!deps.usage) return { ...result, detail: "usage analytics is off" };
+  if (dryRun) return { ...result, detail: "usage analytics, not counted in a dry run" };
+  result.rows = await deps.usage.deletePerson(who.userId);
+  return result;
+}
+
 /** Details the member added to the player profiles they hold (bio, photo, …), and the photo files. */
 async function removeOwnedPlayerDetails(deps: AccountDataDeps, who: Who, dryRun: boolean): Promise<StepResult> {
   const { db } = deps;
@@ -613,6 +628,7 @@ export async function runAccountDeletion(deps: AccountDataDeps, who: Who, opts: 
   const results: StepResult[] = [];
 
   results.push(await cancelSubscriptions(deps, who, now, dryRun));
+  results.push(await removeUsageData(deps, who, dryRun));
   results.push(await removeOwnedPlayerDetails(deps, who, dryRun));
   results.push(await closeCreatorProfile(deps, who, dryRun));
 
@@ -634,10 +650,12 @@ export async function runAccountDeletion(deps: AccountDataDeps, who: Who, opts: 
 export function liveAccountDataDeps(
   client: any,
   payments: AccountDataDeps["payments"],
+  usage: AccountDataDeps["usage"] = null,
 ): AccountDataDeps {
   return {
     db: client as Db,
     payments,
+    usage,
     storage: {
       async listAll(bucket, folder) {
         const out: string[] = [];

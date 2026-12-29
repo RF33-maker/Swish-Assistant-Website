@@ -8,6 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { goBack } from "@/lib/appHistory";
 import { claimEntry, useMyClaim } from "@/lib/playerClaims";
 import { usePlusAccess } from "@/lib/plus";
+import { track } from "@/lib/usage";
 import {
   PLAN_FEATURES, PLUS_ON_SALE, SWISH_PLANS, pounds, yearlySaving,
   type Billing, type Included, type PlanFeature, type PlanId,
@@ -98,6 +99,7 @@ export default function SwishPlusPage() {
     if (planId === "free" || have) return close();
     setCelebrate((n) => n + 1);
     setTapped(planId);
+    track("plan_tapped", { plan: planId });
   };
 
   return (
