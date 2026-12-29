@@ -140,6 +140,10 @@ enum UsageReporting {
             guard expected.contains(event.event) else { return nil }
             // No network address kept, as on the page.
             event.properties["$ip"] = "0.0.0.0"
+            // Only what helps find a fault: app version, iPhone model, iOS version.
+            for extra in ["$device_name", "$timezone", "$locale", "$app_language", "$network_wifi", "$network_cellular"] {
+                event.properties.removeValue(forKey: extra)
+            }
             return event
         })
         posthog.setup(config)
