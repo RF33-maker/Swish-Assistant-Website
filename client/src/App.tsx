@@ -77,6 +77,7 @@ const PlusPage = lazyWithReload(() => import("@/pages/plus"));
 const ProPlayerPage = lazyWithReload(() => import("@/pages/pro-player"));
 const PrepPage = lazyWithReload(() => import("@/pages/prep"));
 const PlayerScoutPage = lazyWithReload(() => import("@/pages/player-scout"));
+const RotationScoutPage = lazyWithReload(() => import("@/pages/rotation-scout"));
 const InboxPage = lazyWithReload(() => import("@/pages/inbox"));
 const InboxItemPage = lazyWithReload(() => import("@/pages/inbox").then((m) => ({ default: m.InboxItemPage })));
 const CoachAccessSuccessPage = lazyWithReload(() => import("@/pages/coach-access-success"));
@@ -209,6 +210,7 @@ function Router() {
       <Route path="/plus/pro-player" component={ProPlayerPage} />
       <Route path="/prep" component={PrepPage} />
       <Route path="/scout" component={PlayerScoutPage} />
+      <Route path="/rotation-scout" component={RotationScoutPage} />
       <Route path="/inbox" component={InboxPage} />
       <Route path="/inbox/:id" component={InboxItemPage} />
       {/* The app has one game view (inside the competition page); /game/<key> only finds it. */}
@@ -248,9 +250,11 @@ function Router() {
       <AdminRoute path="/social-tools" component={SocialToolsPage} />
       <AdminRoute path="/api-widgets" component={WidgetBuilder} />
 
+      {/* Signed in only: each page shows just the leagues you're an admin of. */}
+      <ProtectedRoute path="/league-management" component={LeagueManagement} />
+      <ProtectedRoute path="/league-admin/:slug" component={LeagueAdmin} />
+
       {/* Admin-only routes — require app_metadata.role === "admin" */}
-      <AdminRoute path="/league-management" component={LeagueManagement} />
-      <AdminRoute path="/league-admin/:slug" component={LeagueAdmin} />
       <AdminRoute path="/teams/:slug" component={TeamsList} />
       <AdminRoute path="/league-teams/:slug" component={LeagueTeams} />
       <AdminRoute path="/team-logos/:slug" component={TeamLogoManager} />

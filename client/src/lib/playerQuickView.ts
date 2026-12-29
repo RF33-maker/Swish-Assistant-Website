@@ -189,6 +189,22 @@ export function useQuickViewPhoto(playerId: string | null | undefined) {
   });
 }
 
+/** A storyline's player can sit under several ids: the first of them that has a photo, cut-outs before plain photos. */
+export function useStoryPhoto(playerIds: string[] | undefined) {
+  const ids = playerIds ?? [];
+  return useQuery({
+    queryKey: ["story-photo", ...ids],
+    enabled: ids.length > 0,
+    staleTime: 30 * 60 * 1000,
+    queryFn: async (): Promise<QuickViewPhoto | null> => {
+      const { data, error } = await supabase.from("players").select("photo_path, photo_path_bg_removed").in("id", ids);
+      if (error) throw error;
+      const photos = (data ?? []).map(photoOf).filter((p): p is QuickViewPhoto => !!p);
+      return photos.find((p) => p.cutout) ?? photos[0] ?? null;
+    },
+  });
+}
+
 /** Look up the photos for the rows on screen in one request, so a tap finds them ready. */
 export function usePrefetchQuickViewPhotos(playerIds: string[]) {
   const client = useQueryClient();

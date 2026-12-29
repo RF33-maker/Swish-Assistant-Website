@@ -1,4 +1,4 @@
-import { isCupCompetition, shortCompetition, type Storyline } from "@/lib/gameStorylines";
+import { isCupCompetition, shortCompetition, type Storyline, type StorylineCard } from "@/lib/gameStorylines";
 
 /**
  * "Last game" storylines for an upcoming game: a player who just had a big night.
@@ -29,6 +29,8 @@ interface Highlight {
   priority: number;
   /** "grabbed 18 rebounds" */
   phrase: string;
+  /** "18 rebounds" / "Double-double": the same thing in as few words as it takes. */
+  short: string;
   /** "stl" etc. so the detail line can lead with the headline stat. */
   lead: "pts" | "reb" | "ast" | "stl" | "blk" | "dd" | "td";
 }
@@ -51,14 +53,14 @@ export function highlightOf(g: Pick<RecentGame, "pts" | "reb" | "ast" | "stl" | 
   ].filter((c) => c.n >= 10);
   if (tens.length >= 3) {
     const top = [...tens].sort((a, b) => b.n - a.n).slice(0, 3);
-    candidates.push({ priority: 92, lead: "td", phrase: `posted a triple-double (${top.map((c) => `${c.n} ${c.label === "points" ? "pts" : c.label === "rebounds" ? "reb" : c.label === "assists" ? "ast" : c.label === "steals" ? "stl" : "blk"}`).join(", ")})` });
+    candidates.push({ priority: 92, lead: "td", short: "Triple-double", phrase: `posted a triple-double (${top.map((c) => `${c.n} ${c.label === "points" ? "pts" : c.label === "rebounds" ? "reb" : c.label === "assists" ? "ast" : c.label === "steals" ? "stl" : "blk"}`).join(", ")})` });
   } else if (tens.length === 2) {
     const top = [...tens].sort((a, b) => b.n - a.n);
-    candidates.push({ priority: 72, lead: "dd", phrase: `posted a double-double (${top.map((c) => `${c.n} ${c.label}`).join(", ")})` });
+    candidates.push({ priority: 72, lead: "dd", short: "Double-double", phrase: `posted a double-double (${top.map((c) => `${c.n} ${c.label}`).join(", ")})` });
   }
   const single = (lead: Highlight["lead"], n: number, tiers: [number, number][], verb: string, noun: string) => {
     const tier = tiers.find(([min]) => n >= min);
-    if (tier) candidates.push({ priority: tier[1], lead, phrase: `${verb} ${plural(n, noun)}` });
+    if (tier) candidates.push({ priority: tier[1], lead, short: plural(n, lead === "blk" ? "block" : noun), phrase: `${verb} ${plural(n, noun)}` });
   };
   single("pts", g.pts, [[30, 84], [25, 78], [20, 66]], "scored", "point");
   single("reb", g.reb, [[16, 82], [13, 74], [10, 60]], "grabbed", "rebound");
@@ -66,6 +68,17 @@ export function highlightOf(g: Pick<RecentGame, "pts" | "reb" | "ast" | "stl" | 
   single("stl", g.stl, [[5, 72], [4, 62]], "picked up", "steal");
   single("blk", g.blk, [[5, 74], [4, 64]], "blocked", "shot");
   return candidates.sort((a, b) => b.priority - a.priority)[0] ?? null;
+}
+
+/** Points, rebounds and assists, with a steals or blocks night swapped in for the smallest of them. */
+function cardFigures(g: RecentGame, lead: Highlight["lead"]): StorylineCard["figures"] {
+  const line = [{ value: g.pts, label: "PTS" }, { value: g.reb, label: "REB" }, { value: g.ast, label: "AST" }];
+  const extra = lead === "stl" ? { value: g.stl, label: "STL" } : lead === "blk" ? { value: g.blk, label: "BLK" } : null;
+  if (extra) {
+    line.splice(line.findIndex((f) => f.value === Math.min(...line.map((x) => x.value))), 1);
+    line.unshift(extra);
+  }
+  return line.map((f) => ({ value: String(f.value), label: f.label }));
 }
 
 /** "Sat 17 Oct" for an ISO timestamp, read as the UK wall-clock digits the site stores. */
@@ -126,6 +139,11 @@ export function recentStandouts(
           eyebrow: inThisCompetition ? (cup ? "Last cup game" : `Last game in the ${comp}`) : "Last game",
           headline: inThisCompetition ? `${game.name} ${h.phrase} in the ${cup ? "cup" : comp}` : `${game.name} ${h.phrase} last time out`,
           detail: stats.join(" · "),
+          card: {
+            subject: game.name,
+            headline: `${h.short} ${inThisCompetition ? `last ${cup ? "cup" : "league"} game` : "last game"}`,
+            figures: cardFigures(game, h.lead),
+          },
           scope: `${game.competition} · ${shortDate(game.date)}`,
           player: { name: game.name, playerIds: Array.from(new Set(list.map((g) => g.playerId))) },
           priority,

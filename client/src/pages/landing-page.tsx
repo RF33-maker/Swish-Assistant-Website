@@ -33,6 +33,7 @@ import { useAuth } from "@/hooks/use-auth"
 import { useReadableTeamColor } from "@/hooks/useReadableColor"
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader"
 import { isNativeApp } from "@/lib/nativeApp";
+import { useCookieChoiceMade } from "@/hooks/use-analytics-consent";
 
 const PLATFORM_INSTAGRAM_HANDLE = "swishassistant"
 const HOSTED_LEAGUE_LOGOS = [Ballpark, NBLBE, BCB, SLB]
@@ -75,18 +76,21 @@ export default function LandingPage() {
   const { data: follows = [] } = useFollows();
   const followedLeagues = follows.filter((f) => f.kind === "league").map((f) => ({ leagueId: f.league_id, label: f.label }));
   const [showPopup, setShowPopup] = useState(false);
+  const cookieChoiceMade = useCookieChoiceMade();
+  const { turns: askTurns, isOpen: askOpen } = useAskSwish();
   const accent = useReadableTeamColor(SWISH_ORANGE).body;
 
-  // Show the welcome popup once per session, only to guests
+  // Show the welcome popup once per session, only to guests. It waits for the
+  // cookie banner to be answered, which would otherwise sit over its buttons.
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || !cookieChoiceMade) return;
     if (user) return; // already logged in — don't bother them
     if (isNativeApp) return;
     const dismissed = sessionStorage.getItem("sa_welcome_dismissed");
     if (dismissed) return;
     const t = setTimeout(() => setShowPopup(true), 2000);
     return () => clearTimeout(t);
-  }, [user, authLoading]);
+  }, [user, authLoading, cookieChoiceMade]);
 
   // Arriving from another page via the menu's Subscribe link (/#subscribe).
   // The browser's own jump fires before the news, podcast and player sections
@@ -108,7 +112,6 @@ export default function LandingPage() {
 
   // The app's Home can be the site search or Ask Swish, chosen at the top.
   const [mode, setMode] = useHomeMode();
-  const { turns: askTurns } = useAskSwish();
   // With the docked bar, Ask stays on Home until a question has been sent.
   if (isNativeApp && mode === "ask" && (!HOME_DOCKED_BAR || askTurns.length > 0)) {
     return (
@@ -148,9 +151,10 @@ export default function LandingPage() {
       </Helmet>
 
       {/* Welcome popup — shown once per session to guests */}
-      {showPopup && (
+      {/* z-[9200]: over the Ask Swish pill (z-9000), under the cookie banner (z-9500). */}
+      {showPopup && !askOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 sm:p-6 bg-black/50 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[9200] flex items-end sm:items-center justify-center p-4 sm:p-6 bg-black/50 backdrop-blur-[2px]"
           onClick={dismissPopup}
         >
           <div

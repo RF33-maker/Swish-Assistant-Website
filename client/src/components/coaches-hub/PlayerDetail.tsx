@@ -268,7 +268,7 @@ export default function PlayerDetail({ player, players, teams, brandColor, backL
                 <span className="ch-kicker-n" style={{ color: readableBrand.body }}>01</span>
                 <h3 className="text-[15px] md:text-base font-semibold tracking-tight text-slate-900 dark:text-white">League percentile</h3>
               </div>
-              <span className="text-xs text-slate-400 dark:text-neutral-500">vs {players.length} players</span>
+              <span className="text-xs text-slate-400 dark:text-neutral-500">Season · vs {players.length} players</span>
             </div>
             <div className="space-y-5">
               {percentileGroups.map(g => (

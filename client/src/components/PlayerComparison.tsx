@@ -1,3 +1,4 @@
+import { isSeasonRate, seasonRate } from "@shared/seasonRates";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import { normalizeTeamName } from "@/lib/teamUtils";
@@ -98,9 +99,10 @@ function aggregatePlayerStats(stats: any[], displayName: string, teamName: strin
 
   });
 
-  // The advanced figures are stored per game and are missing for some games; average only the
-  // games that have one, rather than counting a missing game as a zero.
+  // Shooting and the like come from the totals. The rest are stored per game and are missing for
+  // some games; average only the games that have one, rather than counting a missing game as a zero.
   const avg = (column: string, decimals = 1): string => {
+    if (isSeasonRate(column)) return (seasonRate(column, stats) ?? 0).toFixed(decimals);
     const values = stats.map((row: any) => row[column]).filter((v: any) => v != null && Number.isFinite(Number(v))).map(Number);
     return (values.length ? values.reduce((sum: number, v: number) => sum + v, 0) / values.length : 0).toFixed(decimals);
   };
@@ -279,12 +281,23 @@ export function PlayerComparison({ leagueId, allPlayers, brandColor, preselectSl
   }, [player2Stats?.team, leagueId]);
 
   const fetchAllPlayerStats = async (): Promise<any[]> => {
-    const { data, error } = await supabase
-      .from("player_stats")
-      .select("*")
-      .eq("league_id", leagueId);
-    if (error) throw error;
-    return data || [];
+    // The database returns 1,000 rows at most, and a season is often longer than that.
+    const pageSize = 1000;
+    const page = (from: number) =>
+      supabase
+        .from("player_stats")
+        .select("*", { count: "exact" })
+        .eq("league_id", leagueId)
+        .order("id")
+        .range(from, from + pageSize - 1);
+    const first = await page(0);
+    if (first.error) throw first.error;
+    const starts: number[] = [];
+    for (let from = pageSize; from < (first.count ?? 0); from += pageSize) starts.push(from);
+    const rest = await Promise.all(starts.map(page));
+    const failed = rest.find((r) => r.error);
+    if (failed) throw failed.error;
+    return [first, ...rest].flatMap((r) => r.data || []);
   };
 
   const filterStatsByPlayer = (allStats: any[], playerId: string): { raw: any[]; displayName: string; teamName: string } => {
@@ -625,7 +638,7 @@ export function PlayerComparison({ leagueId, allPlayers, brandColor, preselectSl
       left: side(s1, player1PhotoUrl, player1TeamLogoUrl),
       right: side(s2, player2PhotoUrl, player2TeamLogoUrl),
       rows: scoreRows(getPlayerComparisonRows(comparisonCategory, s1, s2)).map((r) => ({ ...r, value1: String(r.value1), value2: String(r.value2) })),
-      banner: `${inH2H ? 'Head-to-head only' : 'Season averages'} · ${comparisonCategory}`,
+      banner: `${inH2H ? 'Head-to-head only' : comparisonCategory === 'Advanced' || comparisonCategory === 'Scoring' ? 'Season' : 'Season averages'} · ${comparisonCategory}`,
       results: inH2H
         ? h2h.games.map((g) => `${formatDate(g.date)} · ${g.p1Line.pts}p ${g.p1Line.reb}r ${g.p1Line.ast}a  v  ${g.p2Line.pts}p ${g.p2Line.reb}r ${g.p2Line.ast}a`)
         : undefined,

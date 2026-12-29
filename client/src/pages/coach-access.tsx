@@ -10,6 +10,7 @@ import { fetchBillingConfig, fetchMyAccess, formatMoney, startCheckout, type Pla
 import { isNativeApp } from "@/lib/nativeApp";
 import { SwishLoader } from "@/components/ui/swish-loader";
 import { useMyPlan } from "@/lib/plus";
+import { newestSeasonFirst } from "@shared/competitionSeason";
 
 /**
  * /coach-access: Swish+ Pro for coaches. A coach picks their team and monthly
@@ -41,7 +42,9 @@ function useTeamSearch(query: string) {
         .map((t: any) => ({ t, c: byId.get(t.league_id) as any }))
         .filter(({ c }) => c && c.is_public)
         .map(({ t, c }) => ({ team_id: t.team_id, name: t.name, competition: c.name, season: c.season ?? null }))
-        .sort((a, b) => (b.season || "").localeCompare(a.season || "") || a.name.localeCompare(b.name))
+        .sort((a, b) =>
+          newestSeasonFirst({ season: a.season, name: a.competition }, { season: b.season, name: b.competition }) ||
+          a.name.localeCompare(b.name))
         .slice(0, 10);
     },
   });

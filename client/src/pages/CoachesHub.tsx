@@ -199,7 +199,7 @@ async function fetchTeamAdvancedAverages(leagueId: string): Promise<Map<string, 
       // per-player share-of-team-possessions stat with no team-level
       // equivalent; requesting it 400s the whole select, which was silently
       // blanking every other team advanced stat too).
-      .select('team_id, efg_percent, ts_percent, three_point_rate, ast_percent, oreb_percent, dreb_percent, reb_percent, tov_percent, pie, off_rating, def_rating, net_rating, pace, pts_percent_2pt, pts_percent_3pt, pts_percent_ft, pts_percent_midrange, pts_percent_pitp, pts_percent_fastbreak, pts_percent_second_chance, pts_percent_off_turnovers')
+      .select('team_id, tot_spoints, tot_sfieldgoalsmade, tot_sfieldgoalsattempted, tot_sthreepointersmade, tot_sthreepointersattempted, tot_sfreethrowsattempted, tot_sreboundsoffensive, tot_sassists, tot_sturnovers, efg_percent, ts_percent, three_point_rate, ast_percent, oreb_percent, dreb_percent, reb_percent, tov_percent, pie, off_rating, def_rating, net_rating, pace, pts_percent_2pt, pts_percent_3pt, pts_percent_ft, pts_percent_midrange, pts_percent_pitp, pts_percent_fastbreak, pts_percent_second_chance, pts_percent_off_turnovers')
       .eq('league_id', leagueId)
       .range(page * pageSize, (page + 1) * pageSize - 1);
     if (error) throw error;
