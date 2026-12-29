@@ -38,6 +38,8 @@ test("a ranking names the competition and flags a thin sample", () => {
   assert.equal(lead.headline, "Conroy Hayden leads NBL Division One in rebounding");
   assert.equal(lead.scope, "NBL Division One 2026-27 · 3 games");
   assert.equal(lead.limited, "Only 3 games played");
+  // The app card says it in a few words, and the games played keep a thin sample honest.
+  assert.deepEqual(lead.card, { subject: "Conroy Hayden", headline: "League's top rebounder", figures: [{ value: "10.3", label: "RPG" }, { value: "3", label: "Games" }] });
 });
 
 test("a bigger sample isn't flagged, low team coverage is", () => {
@@ -75,6 +77,8 @@ test("a big last game becomes a storyline that names the competition and date", 
   assert.equal(s.eyebrow, "Last game");
   assert.equal(s.scope, "NBL Division One 2026-27 · Sat 17 Oct");
   assert.equal(s.detail, "7 PTS · 14 REB · 2 AST");
+  assert.equal(s.card!.headline, "14 rebounds last game");
+  assert.deepEqual(s.card!.figures.map((f) => `${f.value} ${f.label}`), ["7 PTS", "14 REB", "2 AST"]);
   assert.equal(s.side, "home");
   assert.deepEqual(s.player, { name: "Conroy Hayden", playerIds: ["p1"] });
 });
@@ -90,6 +94,7 @@ test("a bigger night in this competition beats a smaller last game", () => {
   assert.equal(stories.length, 1);
   assert.equal(stories[0].headline, "Conroy Hayden grabbed 18 rebounds in the cup");
   assert.equal(stories[0].eyebrow, "Last cup game");
+  assert.equal(stories[0].card!.headline, "18 rebounds last cup game");
 });
 
 test("a player whose games sit under two ids is one storyline, with both ids to link by", () => {
@@ -142,4 +147,26 @@ test("one game isn't enough for a ranking storyline", () => {
     players: [player({ games_played: 1 })], competitionName: "NBL Division One 2026-27",
   });
   assert.equal(stories.filter((s) => s.kind === "player").length, 0);
+});
+
+test("a blocks night leads its card with the blocks", () => {
+  const [s] = recentStandouts([game({ pts: 9, reb: 6, ast: 1, blk: 5 })], { gameTime: NOW, currentLeagueId: "X" });
+  assert.equal(s.card!.headline, "5 blocks last game");
+  assert.deepEqual(s.card!.figures.map((f) => `${f.value} ${f.label}`), ["5 BLK", "9 PTS", "6 REB"]);
+});
+
+test("every storyline has a card short enough to read at a glance", () => {
+  const row = (team: string, game: string, pts: number): StorylineTeamRow => ({ team_id: team, name: team, game_key: game, numeric_id: game, tot_spoints: pts });
+  const rows = ["A", "B", "C", "D"].flatMap((t, i) => [row(t, `g${i}`, 90 - i * 5), row(["B", "C", "D", "A"][i], `g${i}`, 70)]);
+  const stories = buildGameStorylines({
+    homeTeam: "A", awayTeam: "B", homeId: "A", awayId: "B", teamRows: rows, competitionName: "NBL Division One 2026-27", max: 30,
+    players: [player({ team_id: "A", avg_pts: 24, games_played: 8 }), player({ player_name: "Sam Smith Jr", player_ids: ["p2"], team_id: "B", avg_pts: 22, avg_reb: 4, games_played: 8 })],
+  });
+  assert.ok(stories.length >= 5);
+  for (const s of stories) {
+    assert.ok(s.card, s.id);
+    assert.ok(s.card!.headline.length <= 30, s.card!.headline);
+    assert.ok(s.card!.figures.length >= 1 && s.card!.figures.length <= 3, s.id);
+  }
+  assert.equal(stories.find((s) => s.id === "matchup-scoring-duel")!.card!.headline, "Hayden v Smith Jr");
 });
