@@ -20,7 +20,7 @@ export const CATEGORY_OPTIONS: { value: CompareCategory; label: string }[] = [
 ];
 
 export const VIEW_OPTIONS: { value: CompareView; label: string }[] = [
-  { value: "season", label: "Season averages" },
+  { value: "season", label: "Season" },
   { value: "h2h", label: "Head-to-head" },
 ];
 

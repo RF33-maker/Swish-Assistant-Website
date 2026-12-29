@@ -1,3 +1,4 @@
+import { StatScope } from "@/components/StatScope";
 import { SizedImage } from "@/components/SizedImage";
 import { useEffect, useState, useMemo, useRef, useCallback } from "react";
 import { useLocation, useParams } from "wouter";
@@ -61,6 +62,7 @@ import { getImportedPlayerName, resolvePlayerDisplayName } from "@/lib/playerNam
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { EXCLUDE_LIVE_GAMES, isGameInProgress } from "@/lib/gameResults";
 import { fetchLeaguePlayerStats } from "@/lib/leaguePlayerStats";
+import { isSeasonRate, seasonRate } from "@shared/seasonRates";
 import { compactLogoUrl } from "@/lib/compactLogo";
 import { isNativeApp } from "@/lib/nativeApp";
 import { SwishLoader } from "@/components/ui/swish-loader";
@@ -153,6 +155,8 @@ const getStatValueByMode = (
   totalField: string,
   avgField?: string
 ): number => {
+  // A percentage or rating means the same whichever view is chosen; adding it up across games doesn't.
+  if (avgField && /Percent|Rating|Rate$|Pace|Pie$|AstToRatio/.test(totalField)) return parseFloat(team[avgField]) || 0;
   switch (mode) {
     case 'Per Game':
       return avgField ? (parseFloat(team[avgField]) || 0) : (team.gamesPlayed > 0 ? team[totalField] / team.gamesPlayed : 0);
@@ -746,6 +750,10 @@ export default function LeaguePage() {
   const [leadersCategory, setLeadersCategory] = useState<'Traditional' | 'Advanced'>('Traditional'); // Traditional vs Advanced leaders
   const [playerStatsView, setPlayerStatsView] = useState<'Total' | 'Per Game' | 'Per 40'>('Per Game'); // Mode selector for player statistics table
   const [playerStatsCategory, setPlayerStatsCategory] = useState<'Traditional' | 'Advanced' | 'Scoring' | 'Misc'>('Traditional'); // Category dropdown for player stats
+  // Advanced and scoring figures are rates for the season, so Per Game / Total / Per 40 doesn't apply to them.
+  const playerRatesOnly = playerStatsCategory === 'Advanced' || playerStatsCategory === 'Scoring';
+  const playerStatsMode = playerRatesOnly ? 'Total' : playerStatsView;
+  const teamRatesOnly = teamStatsCategory === 'Advanced' || teamStatsCategory === 'Four Factors';
   const [standingsView, setStandingsView] = useState<'poolA' | 'poolB' | 'full'>('full'); // Toggle for standings view
   const [poolAStandings, setPoolAStandings] = useState<any[]>([]);
   const [poolBStandings, setPoolBStandings] = useState<any[]>([]);
@@ -1553,13 +1561,13 @@ export default function LeaguePage() {
           
           if (column) {
             if (column.key === 'efficiency') {
-              valueA = computeEfficiencyFromRawStats(a.rawStats || [], a.games, a.totalMinutes || 0, playerStatsView);
-              valueB = computeEfficiencyFromRawStats(b.rawStats || [], b.games, b.totalMinutes || 0, playerStatsView);
+              valueA = computeEfficiencyFromRawStats(a.rawStats || [], a.games, a.totalMinutes || 0, playerStatsMode);
+              valueB = computeEfficiencyFromRawStats(b.rawStats || [], b.games, b.totalMinutes || 0, playerStatsMode);
             } else {
             const rawStatsA = a.rawStats || [];
             const rawStatsB = b.rawStats || [];
             
-            // Rate stats should be averaged, not summed
+            // Rate stats are never summed: shooting and the like come from season totals, the rest are averaged
             const rateStats = [
               'efg_percent', 'ts_percent', 'three_point_rate',
               'ast_percent', 'ast_to_ratio',
@@ -1585,12 +1593,12 @@ export default function LeaguePage() {
             }, 0);
             
             // For rate stats, convert sum to average before applying mode transformation
-            const baseA = isRateStat && rawStatsA.length > 0 ? aggregatedA / rawStatsA.length : aggregatedA;
-            const baseB = isRateStat && rawStatsB.length > 0 ? aggregatedB / rawStatsB.length : aggregatedB;
+            const baseA = isSeasonRate(column.key) ? seasonRate(column.key, rawStatsA) ?? 0 : isRateStat && rawStatsA.length > 0 ? aggregatedA / rawStatsA.length : aggregatedA;
+            const baseB = isSeasonRate(column.key) ? seasonRate(column.key, rawStatsB) ?? 0 : isRateStat && rawStatsB.length > 0 ? aggregatedB / rawStatsB.length : aggregatedB;
             
             // Apply mode transformation
-            valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsView);
-            valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsView);
+            valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsMode);
+            valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsMode);
             }
           } else {
             valueA = 0;
@@ -1605,7 +1613,7 @@ export default function LeaguePage() {
       if (statsSearch.trim()) {
         setDisplayedPlayerCount(20); // Reset pagination when searching
       }
-    }, [statsSearch, filteredByAgeGroupRound, statsSortColumn, statsSortDirection, playerStatsView, activePlayerStatColumns]);
+    }, [statsSearch, filteredByAgeGroupRound, statsSortColumn, statsSortDirection, playerStatsMode, activePlayerStatColumns]);
 
     // Reset standings view to 'full' if no pools exist and user is on a pool view
     useEffect(() => {
@@ -1686,6 +1694,7 @@ export default function LeaguePage() {
 
           if (!teamMap.has(mapKey)) {
             teamMap.set(mapKey, {
+              rows: [],
               teamName: normalizedName,
               league_id: stat.league_id,
               age_group: ageGroup,
@@ -1761,6 +1770,7 @@ export default function LeaguePage() {
 
           const team = teamMap.get(mapKey)!;
           team.gamesPlayed += 1;
+          team.rows.push(stat);
           // Parse and add minutes
           if (stat.sminutes) {
             const minutesParts = stat.sminutes.split(':');
@@ -1837,7 +1847,8 @@ export default function LeaguePage() {
         });
 
         // Calculate percentages, averages, and possessions
-        const aggregatedStats = Array.from(teamMap.values()).map(team => {
+        const aggregatedStats = Array.from(teamMap.values()).map(({ rows, ...team }) => {
+          const season = (key: string) => (seasonRate(key, rows) ?? 0).toFixed(1);
           // Calculate possessions: FGA + 0.44 * FTA - ORB + TO
           const totalPossessions = team.totalFGA + (0.44 * team.totalFTA) - team.totalORB + team.totalTurnovers;
           
@@ -1877,16 +1888,16 @@ export default function LeaguePage() {
           avgNetRating: team.gamesPlayed > 0 ? (team.totalNetRating / team.gamesPlayed).toFixed(1) : '0.0',
           avgPace: team.gamesPlayed > 0 ? (team.totalPace / team.gamesPlayed).toFixed(1) : '0.0',
           avgAstPercent: team.gamesPlayed > 0 ? (team.totalAstPercent / team.gamesPlayed).toFixed(1) : '0.0',
-          avgAstToRatio: team.gamesPlayed > 0 ? (team.totalAstToRatio / team.gamesPlayed).toFixed(1) : '0.0',
+          avgAstToRatio: season('ast_to_ratio'),
           avgOrebPercent: team.gamesPlayed > 0 ? (team.totalOrebPercent / team.gamesPlayed).toFixed(1) : '0.0',
           avgDrebPercent: team.gamesPlayed > 0 ? (team.totalDrebPercent / team.gamesPlayed).toFixed(1) : '0.0',
           avgRebPercent: team.gamesPlayed > 0 ? (team.totalRebPercent / team.gamesPlayed).toFixed(1) : '0.0',
-          avgTovPercent: team.gamesPlayed > 0 ? (team.totalTovPercent / team.gamesPlayed).toFixed(1) : '0.0',
-          avgEfgPercent: team.gamesPlayed > 0 ? (team.totalEfgPercent / team.gamesPlayed).toFixed(1) : '0.0',
-          avgTsPercent: team.gamesPlayed > 0 ? (team.totalTsPercent / team.gamesPlayed).toFixed(1) : '0.0',
+          avgTovPercent: season('tov_percent'),
+          avgEfgPercent: season('efg_percent'),
+          avgTsPercent: season('ts_percent'),
           avgFtRate: team.gamesPlayed > 0 ? (team.totalFtRate / team.gamesPlayed).toFixed(1) : '0.0',
-          avgThreePointRate: team.gamesPlayed > 0 ? (team.totalThreePointRate / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPie: team.gamesPlayed > 0 ? (team.totalPie / team.gamesPlayed).toFixed(3) : '0.000',
+          avgThreePointRate: season('three_point_rate'),
+          avgPie: team.gamesPlayed > 0 ? (team.totalPie / team.gamesPlayed).toFixed(1) : '0.0',
           // Opponent stats averages
           avgOppEfgPercent: team.gamesPlayed > 0 ? (team.totalOppEfgPercent / team.gamesPlayed).toFixed(1) : '0.0',
           avgOppFtRate: team.gamesPlayed > 0 ? (team.totalOppFtRate / team.gamesPlayed).toFixed(1) : '0.0',
@@ -1906,14 +1917,14 @@ export default function LeaguePage() {
           avgFgaPercent2pt: team.gamesPlayed > 0 ? (team.totalFgaPercent2pt / team.gamesPlayed).toFixed(1) : '0.0',
           avgFgaPercent3pt: team.gamesPlayed > 0 ? (team.totalFgaPercent3pt / team.gamesPlayed).toFixed(1) : '0.0',
           avgFgaPercentMidrange: team.gamesPlayed > 0 ? (team.totalFgaPercentMidrange / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercent2pt: team.gamesPlayed > 0 ? (team.totalPtsPercent2pt / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercent3pt: team.gamesPlayed > 0 ? (team.totalPtsPercent3pt / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercentMidrange: team.gamesPlayed > 0 ? (team.totalPtsPercentMidrange / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercentPitp: team.gamesPlayed > 0 ? (team.totalPtsPercentPitp / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercentFastbreak: team.gamesPlayed > 0 ? (team.totalPtsPercentFastbreak / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercentSecondChance: team.gamesPlayed > 0 ? (team.totalPtsPercentSecondChance / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercentOffTurnovers: team.gamesPlayed > 0 ? (team.totalPtsPercentOffTurnovers / team.gamesPlayed).toFixed(1) : '0.0',
-          avgPtsPercentFt: team.gamesPlayed > 0 ? (team.totalPtsPercentFt / team.gamesPlayed).toFixed(1) : '0.0',
+          avgPtsPercent2pt: season('pts_percent_2pt'),
+          avgPtsPercent3pt: season('pts_percent_3pt'),
+          avgPtsPercentMidrange: season('pts_percent_midrange'),
+          avgPtsPercentPitp: season('pts_percent_pitp'),
+          avgPtsPercentFastbreak: season('pts_percent_fastbreak'),
+          avgPtsPercentSecondChance: season('pts_percent_second_chance'),
+          avgPtsPercentOffTurnovers: season('pts_percent_off_turnovers'),
+          avgPtsPercentFt: season('pts_percent_ft'),
           avgPtsFromTurnovers: team.gamesPlayed > 0 ? (team.totalPtsFromTurnovers / team.gamesPlayed).toFixed(1) : '0.0'
           };
         }).sort((a, b) => parseFloat(b.ppg) - parseFloat(a.ppg)); // Sort by PPG
@@ -4786,6 +4797,7 @@ export default function LeaguePage() {
 
                 {/* Mode Tabs */}
                 <div className="flex items-center gap-2 mb-5">
+                  {playerRatesOnly ? <StatScope scope="season" period={filterRound !== 'all' ? `Round ${filterRound}` : undefined} /> : (
                   <div className="ch-seg">
                     {(['Per Game', 'Total', 'Per 40'] as const).map(mode => (
                       <button
@@ -4799,6 +4811,7 @@ export default function LeaguePage() {
                       </button>
                     ))}
                   </div>
+                  )}
                   {(filterAgeGroup !== 'all' || filterRound !== 'all') && (
                     <button
                       onClick={() => { setFilterAgeGroup('all'); setFilterRound('all'); }}
@@ -4904,9 +4917,9 @@ export default function LeaguePage() {
                               let value: number;
 
                               if (column.key === 'efficiency') {
-                                value = computeEfficiencyFromRawStats(rawStats, player.games, totalMinutes, playerStatsView);
+                                value = computeEfficiencyFromRawStats(rawStats, player.games, totalMinutes, playerStatsMode);
                               } else {
-                              // Rate stats should be averaged, not summed
+                              // Rate stats are never summed: shooting and the like come from season totals, the rest are averaged
                               const rateStats = [
                                 'efg_percent', 'ts_percent', 'three_point_rate',
                                 'ast_percent', 'ast_to_ratio',
@@ -4933,7 +4946,7 @@ export default function LeaguePage() {
                               }, 0);
                               
                               // For rate stats, convert sum to average before passing to applyPlayerMode
-                              const baseValue = isRateStat && rawStats.length > 0 ? aggregatedValue / rawStats.length : aggregatedValue;
+                              const baseValue = isSeasonRate(column.key) ? seasonRate(column.key, rawStats) ?? 0 : isRateStat && rawStats.length > 0 ? aggregatedValue / rawStats.length : aggregatedValue;
                               
                               // Apply the mode transformation
                               value = applyPlayerMode(
@@ -4941,7 +4954,7 @@ export default function LeaguePage() {
                                 baseValue,
                                 player.games,
                                 totalMinutes,
-                                playerStatsView
+                                playerStatsMode
                               );
                               }
                               
@@ -5081,6 +5094,7 @@ export default function LeaguePage() {
 
                 {/* Mode Tabs */}
                 <div className="flex items-center gap-2 mb-5">
+                  {teamRatesOnly ? <StatScope scope="season" /> : (
                   <div className="ch-seg">
                     {(['Per Game', 'Totals', 'Per 100 Possessions'] as const).map(mode => (
                       <button
@@ -5094,6 +5108,7 @@ export default function LeaguePage() {
                       </button>
                     ))}
                   </div>
+                  )}
                 </div>
 
                 {isLoadingTeamStats ? (
@@ -5752,6 +5767,7 @@ export default function LeaguePage() {
                           )}
                         </div>
                       )}
+                      {leadersCategory !== 'Advanced' && (
                       <div className="ch-seg ch-seg-fill">
                         <button
                           onClick={() => setLeagueLeadersView('averages')}
@@ -5776,6 +5792,7 @@ export default function LeaguePage() {
                           Totals
                         </button>
                       </div>
+                      )}
                     </div>
                   </div>
 
@@ -5835,13 +5852,17 @@ export default function LeaguePage() {
                     </div>
                   </div>
 
+                  {leadersCategory === 'Advanced' && (
+                    <StatScope scope="season" period={leadersSubject === 'player' && filterRound !== 'all' ? `Round ${filterRound}` : undefined} className="mb-4" />
+                  )}
+
                   {(() => {
                     const contextParts: string[] = [];
                     if (filterAgeGroup !== 'all') contextParts.push(shortenAgeLabel(filterAgeGroup));
                     if (filterRound !== 'all') contextParts.push(`Round ${filterRound}`);
                     if (isParentLeague && selectedStop !== 'all') contextParts.push(stopLabel(selectedStop, stopNames.get(selectedStop)));
                     const contextLabel = contextParts.join(' · ');
-                    const baseContextFallback = leagueLeadersView === 'totals' ? 'Season Totals' : 'Season Averages';
+                    const baseContextFallback = leadersCategory === 'Advanced' ? 'Season' : leagueLeadersView === 'totals' ? 'Season Totals' : 'Season Averages';
 
                     // Common card renderer used by all 4 (subject × category) variants.
                     // Minimum attempt thresholds for percentage leaderboards —
@@ -6132,7 +6153,7 @@ export default function LeaguePage() {
                         return [merged];
                       });
 
-                      const sections = getAdvancedLeaderSections().map((section) => {
+                      const sections = getAdvancedLeaderSections(Math.max(0, ...aggregated.map((p: any) => p.games_played))).map((section) => {
                         const cards = section.defs.map((def: AdvancedLeaderDef) => {
                           const eligible = aggregated.filter((p: any) => def.qualifies(p));
                           const computed = eligible.flatMap((p: any) => {
@@ -6249,7 +6270,7 @@ export default function LeaguePage() {
                       );
                     }
 
-                    // Team / Advanced — averages of per-game advanced metrics already on teamStatsData.
+                    // Team / Advanced — the season figures already on teamStatsData.
                     const teamAdvCategories = [
                       { title: 'Offensive Rating', field: 'avgOffRating', fmt: (v: number) => teamFmt(v), minGp: 2 },
                       { title: 'Defensive Rating', field: 'avgDefRating', fmt: (v: number) => teamFmt(v), minGp: 2, lower: true },

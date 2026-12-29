@@ -168,12 +168,19 @@ const PLAYER_TRAD: Record<string, { col: keyof d.PlayerGame } & Agg> = {
   second_chance_pts: { col: "second_chance_pts", label: "Second-chance points", unit: "2C/G" },
   pf: { col: "pf", label: "Fouls", unit: "PF/G", lower: true },
 };
-const PLAYER_PCT: Record<string, Agg & { calc: (t: Totals) => number | null }> = {
+/** Season figures from summed box scores (the formulas in shared/seasonRates.ts), never an average of game percentages. */
+const PLAYER_PCT: Record<string, Agg & { calc: (t: Totals, team?: boolean) => number | null }> = {
   fg_pct: { label: "Field-goal %", unit: "FG%", needs: "fga", calc: (t) => (t.fga ? (t.fgm / t.fga) * 100 : null) },
   tp_pct: { label: "3-point %", unit: "3P%", needs: "tpa", calc: (t) => (t.tpa ? (t.tpm / t.tpa) * 100 : null) },
   ft_pct: { label: "Free-throw %", unit: "FT%", needs: "fta", calc: (t) => (t.fta ? (t.ftm / t.fta) * 100 : null) },
   efg_pct: { label: "Effective FG%", unit: "eFG%", needs: "fga", calc: (t) => (t.fga ? ((t.fgm + 0.5 * t.tpm) / t.fga) * 100 : null) },
   ts_pct: { label: "True shooting %", unit: "TS%", needs: "fga", calc: (t) => { const tsa = t.fga + 0.44 * t.fta; return tsa ? (t.pts / (2 * tsa)) * 100 : null; } },
+  three_point_rate: { label: "3-point rate", unit: "3PAr", needs: "fga", calc: (t) => (t.fga ? (t.tpa / t.fga) * 100 : null) },
+  // A team's turnovers are out of its possessions; a player's are out of the plays they finished.
+  tov_pct: { label: "Turnover %", unit: "TOV%", needs: "fga", lower: true, calc: (t, team) => {
+    const plays = team ? t.fga + 0.4 * t.fta - t.oreb + t.tov : t.fga + 0.44 * t.fta + t.ast + t.tov;
+    return plays > 0 ? (t.tov / plays) * 100 : null;
+  } },
   min: { label: "Minutes", unit: "MPG", calc: (t) => t.min },
 };
 const PLAYER_ADV: Record<string, { col: keyof d.AdvancedGame } & Agg> = {
@@ -184,8 +191,6 @@ const PLAYER_ADV: Record<string, { col: keyof d.AdvancedGame } & Agg> = {
   pie: { col: "pie", label: "Player impact estimate", unit: "PIE" },
   ast_pct: { col: "ast_percent", label: "Assist %", unit: "AST%" },
   reb_pct: { col: "reb_percent", label: "Rebound %", unit: "REB%" },
-  tov_pct: { col: "tov_percent", label: "Turnover %", unit: "TOV%", lower: true },
-  three_point_rate: { col: "three_point_rate", label: "3-point rate", unit: "3PAr" },
 };
 const TEAM_TRAD: Record<string, { col: keyof d.TeamGame } & Agg> = {
   pts: { col: "pts", label: "Points", unit: "PPG" }, reb: { col: "reb", label: "Rebounds", unit: "RPG" }, oreb: { col: "oreb", label: "Offensive rebounds", unit: "ORPG" },
@@ -344,7 +349,7 @@ async function leadersAllTime(input: any, ctx: ToolContext): Promise<string> {
     const minAtt = input.min_attempts_per_game ?? (pctDef?.needs === "fga" ? 4 : pctDef?.needs ? 1.5 : 0);
     return list
       .filter((t) => t.games >= minGames(t) && (!pctDef?.needs || t[pctDef.needs] / t.games >= minAtt))
-      .map((t) => ({ t, v: pctDef ? (input.stat === "min" ? t.min / t.games : pctDef.calc(t)) : col ? (per === "total" ? t[col] : t[col] / t.games) : null }))
+      .map((t) => ({ t, v: pctDef ? (input.stat === "min" ? t.min / t.games : pctDef.calc(t, scope === "teams")) : col ? (per === "total" ? t[col] : t[col] / t.games) : null }))
       .filter((x): x is { t: Pile; v: number } => x.v != null && Number.isFinite(x.v))
       .sort((a, b) => (lowerFirst ? a.v - b.v : b.v - a.v))
       .slice(0, limit);
@@ -509,7 +514,7 @@ export const getLeaders: ToolDef = {
     if (tdef || PLAYER_PCT[input.stat]) {
       const totals = Array.from(totalsByTeam(await d.teamGames(ids)).values());
       const pctDef = PLAYER_PCT[input.stat];
-      const ranked = totals.map((t) => ({ t, v: pctDef ? pctDef.calc(t) : per === "total" ? t[tdef.col as TotalKey] : t[tdef.col as TotalKey] / t.games }))
+      const ranked = totals.map((t) => ({ t, v: pctDef ? pctDef.calc(t, true) : per === "total" ? t[tdef.col as TotalKey] : t[tdef.col as TotalKey] / t.games }))
         .filter((x) => x.v != null).sort((a, b) => ((tdef ?? pctDef).lower ? a.v! - b.v! : b.v! - a.v!)).slice(0, limit);
       const label = (tdef ?? pctDef).label;
       card(ctx, { kind: "leaderboard", title: `${label} — ${comp.name}`, unit: pctDef ? pctDef.unit : per === "total" ? "total" : tdef.unit, rows: ranked.map((x, i) => ({ rank: i + 1, name: x.t.name, sub: `${x.t.games} GP`, value: pctDef ? `${x.v!.toFixed(1)}%` : d.fmt1(x.v) })) });
@@ -578,7 +583,7 @@ async function playerProfile(ctx: ToolContext, name: string, comp: d.Competition
     `Averages: ${d.fmt1(t.pts / g)} pts, ${d.fmt1(t.reb / g)} reb (${d.fmt1(t.oreb / g)} off), ${d.fmt1(t.ast / g)} ast, ${d.fmt1(t.stl / g)} stl, ${d.fmt1(t.blk / g)} blk, ${d.fmt1(t.tov / g)} tov, +/- ${d.fmt1(t.plus_minus / g)}`,
     `Shooting: FG ${t.fgm}/${t.fga} (${d.pct(t.fgm, t.fga)}), 3PT ${t.tpm}/${t.tpa} (${d.pct(t.tpm, t.tpa)}), FT ${t.ftm}/${t.fta} (${d.pct(t.ftm, t.fta)}), eFG ${d.pct(t.fgm + 0.5 * t.tpm, t.fga)}, TS ${tsa ? ((t.pts / (2 * tsa)) * 100).toFixed(1) + "%" : "–"}`,
     `League rank (per game, qualified): pts ${rank("pts")}, reb ${rank("reb")}, ast ${rank("ast")}, stl ${rank("stl")}, blk ${rank("blk")}`,
-    adv.length ? `Advanced (mean per game, ${adv.length} games): ORtg ${d.fmt1(d.mean(adv.map((a) => a.off_rating)))}, DRtg ${d.fmt1(d.mean(adv.map((a) => a.def_rating)))}, net ${d.fmt1(d.mean(adv.map((a) => a.net_rating)))}, USG ${d.fmt1(d.mean(adv.map((a) => a.usage_percent)))}%, PIE ${d.fmt1(d.mean(adv.map((a) => a.pie)))}, AST% ${d.fmt1(d.mean(adv.map((a) => a.ast_percent)))}, TOV% ${d.fmt1(d.mean(adv.map((a) => a.tov_percent)))}` : "Advanced: not available",
+    adv.length ? `Advanced (mean per game, ${adv.length} games): ORtg ${d.fmt1(d.mean(adv.map((a) => a.off_rating)))}, DRtg ${d.fmt1(d.mean(adv.map((a) => a.def_rating)))}, net ${d.fmt1(d.mean(adv.map((a) => a.net_rating)))}, USG ${d.fmt1(d.mean(adv.map((a) => a.usage_percent)))}%, PIE ${d.fmt1(d.mean(adv.map((a) => a.pie)))}, AST% ${d.fmt1(d.mean(adv.map((a) => a.ast_percent)))}, TOV% ${d.fmt1(PLAYER_PCT.tov_pct.calc(t))} (season)` : "Advanced: not available",
     onOff ? `On/off: team net rating ${d.fmt1(onOff.on_nrtg)} with them on vs ${d.fmt1(onOff.off_nrtg)} off (swing ${d.fmt1(onOff.adjusted_net_swing ?? onOff.raw_net_swing)}), ${d.fmt1(onOff.on_minutes)} on-court minutes, confidence ${onOff.sample_confidence ?? "?"}` : "On/off: not available",
     `Last ${last5.length} games:\n${last5.join("\n")}`,
     totals.length > 1 ? `Note: other players matched "${name}": ${totals.slice(1, 4).map((x) => `${x.name} (${x.team})`).join(", ")}` : "",
@@ -652,6 +657,15 @@ async function teamProfile(ctx: ToolContext, name: string, comp: d.Competition, 
     };
   };
   const advAll = adv.length ? await d.teamAdvanced(ids) : [];
+  // eFG% and TOV% come from the season's totals, as on the league page.
+  const allTeams = adv.length ? Array.from(totalsByTeam(await d.teamGames(ids)).values()) : [];
+  const seasonPct = (k: "efg_pct" | "tov_pct") => (t ? PLAYER_PCT[k].calc(t, true) : null);
+  const seasonRank = (k: "efg_pct" | "tov_pct") => {
+    const ranked = allTeams.map((x) => ({ n: x.name, v: PLAYER_PCT[k].calc(x, true) })).filter((x): x is { n: string; v: number } => x.v != null)
+      .sort((a, b) => (PLAYER_PCT[k].lower ? a.v - b.v : b.v - a.v));
+    const i = ranked.findIndex((x) => d.isSameTeam(x.n, row.team));
+    return i >= 0 ? `${i + 1}/${ranked.length}` : "–";
+  };
   if (emitCard) {
     card(ctx, {
       kind: "table", title: `${row.team} — ${comp.name}`, subtitle: `${row.wins}-${row.losses}, ${pos + 1}${["st", "nd", "rd"][pos] ?? "th"} · last 5 ${row.last5 || "–"}`,
@@ -663,8 +677,8 @@ async function teamProfile(ctx: ToolContext, name: string, comp: d.Competition, 
           ["Defensive rating", d.fmt1(d.mean(adv.map((a) => a.def_rating))), rk("def_rating", true)(advAll)],
           ["Net rating", d.fmt1(d.mean(adv.map((a) => a.net_rating))), rk("net_rating")(advAll)],
           ["Pace", d.fmt1(d.mean(adv.map((a) => a.pace))), rk("pace")(advAll)],
-          ["eFG%", d.fmt1(d.mean(adv.map((a) => a.efg_percent))), rk("efg_percent")(advAll)],
-          ["TOV%", d.fmt1(d.mean(adv.map((a) => a.tov_percent))), rk("tov_percent", true)(advAll)],
+          ["eFG%", d.fmt1(seasonPct("efg_pct")), seasonRank("efg_pct")],
+          ["TOV%", d.fmt1(seasonPct("tov_pct")), seasonRank("tov_pct")],
           ["OREB%", d.fmt1(d.mean(adv.map((a) => a.oreb_percent))), rk("oreb_percent")(advAll)],
         ] as (string | number | null)[][] : []),
       ],
@@ -677,12 +691,12 @@ async function teamProfile(ctx: ToolContext, name: string, comp: d.Competition, 
     `${row.team} — ${comp.name}: ${row.wins}-${row.losses}, ${pos + 1} of ${standings.length}, last five ${row.last5 || "–"}, streak ${row.streak || "–"}`,
     `Scoring: ${d.fmt1(row.pf / gp)} for, ${d.fmt1(row.pa / gp)} against per game${pa ? "" : ""}`,
     t ? `Per game: ${d.fmt1(t.reb / t.games)} reb, ${d.fmt1(t.ast / t.games)} ast, ${d.fmt1(t.stl / t.games)} stl, ${d.fmt1(t.blk / t.games)} blk, ${d.fmt1(t.tov / t.games)} tov; FG ${d.pct(t.fgm, t.fga)}, 3PT ${d.pct(t.tpm, t.tpa)} on ${d.fmt1(t.tpa / t.games)} att, FT ${d.pct(t.ftm, t.fta)}; paint ${d.fmt1(t.pitp / t.games)}, fast break ${d.fmt1(t.fastbreak_pts / t.games)}, bench ${d.fmt1(t.bench_pts / t.games)}` : "",
-    adv.length ? `Advanced (mean per game, rank in league): ORtg ${d.fmt1(d.mean(adv.map((a) => a.off_rating)))} (${rk("off_rating")(advAll)}), DRtg ${d.fmt1(d.mean(adv.map((a) => a.def_rating)))} (${rk("def_rating", true)(advAll)}), net ${d.fmt1(d.mean(adv.map((a) => a.net_rating)))} (${rk("net_rating")(advAll)}), pace ${d.fmt1(d.mean(adv.map((a) => a.pace)))} (${rk("pace")(advAll)}), eFG ${d.fmt1(d.mean(adv.map((a) => a.efg_percent)))}% (${rk("efg_percent")(advAll)}), TOV% ${d.fmt1(d.mean(adv.map((a) => a.tov_percent)))} (${rk("tov_percent", true)(advAll)}), OREB% ${d.fmt1(d.mean(adv.map((a) => a.oreb_percent)))} (${rk("oreb_percent")(advAll)}), opp eFG ${d.fmt1(d.mean(adv.map((a) => a.opp_efg_percent)))}% (${rk("opp_efg_percent", true)(advAll)})` : "Advanced: not available",
+    adv.length ? `Advanced (season; eFG and TOV% from totals, the rest mean per game; rank in league): ORtg ${d.fmt1(d.mean(adv.map((a) => a.off_rating)))} (${rk("off_rating")(advAll)}), DRtg ${d.fmt1(d.mean(adv.map((a) => a.def_rating)))} (${rk("def_rating", true)(advAll)}), net ${d.fmt1(d.mean(adv.map((a) => a.net_rating)))} (${rk("net_rating")(advAll)}), pace ${d.fmt1(d.mean(adv.map((a) => a.pace)))} (${rk("pace")(advAll)}), eFG ${d.fmt1(seasonPct("efg_pct"))}% (${seasonRank("efg_pct")}), TOV% ${d.fmt1(seasonPct("tov_pct"))} (${seasonRank("tov_pct")}), OREB% ${d.fmt1(d.mean(adv.map((a) => a.oreb_percent)))} (${rk("oreb_percent")(advAll)}), opp eFG ${d.fmt1(d.mean(adv.map((a) => a.opp_efg_percent)))}% (${rk("opp_efg_percent", true)(advAll)})` : "Advanced: not available",
     players.length ? `Top players (ppg): ${players.map((p) => `${p.name} ${d.fmt1(p.pts / p.games)}/${d.fmt1(p.reb / p.games)}/${d.fmt1(p.ast / p.games)} in ${p.games}`).join("; ")}` : "",
     recent.length ? `Recent results:\n${recent.map((g) => `${d.ukDate(g.match_time)} ${g.home_team} ${g.home_score}-${g.away_score} ${g.away_team}`).join("\n")}` : "",
     next ? `Next: ${next.hometeam} v ${next.awayteam}, ${d.ukTime(next.matchtime)} UK (game_key ${next.game_key})` : "Next: no fixture in the next 45 days",
   ].filter(Boolean).join("\n");
-  return { text, row };
+  return { text, row, seasonPct };
 }
 
 export const getTeam: ToolDef = {
@@ -751,7 +765,7 @@ export const compare: ToolDef = {
       line("Points for", ta.row.pf / gpa, tb.row.pf / gpb), line("Points against", ta.row.pa / gpa, tb.row.pa / gpb, true),
       line("Offensive rating", advOf(ta.row.team, "off_rating"), advOf(tb.row.team, "off_rating")), line("Defensive rating", advOf(ta.row.team, "def_rating"), advOf(tb.row.team, "def_rating"), true),
       line("Net rating", advOf(ta.row.team, "net_rating"), advOf(tb.row.team, "net_rating")), line("Pace", advOf(ta.row.team, "pace"), advOf(tb.row.team, "pace")),
-      line("eFG%", advOf(ta.row.team, "efg_percent"), advOf(tb.row.team, "efg_percent")), line("TOV%", advOf(ta.row.team, "tov_percent"), advOf(tb.row.team, "tov_percent"), true),
+      line("eFG%", ta.seasonPct("efg_pct"), tb.seasonPct("efg_pct")), line("TOV%", ta.seasonPct("tov_pct"), tb.seasonPct("tov_pct"), true),
       line("OREB%", advOf(ta.row.team, "oreb_percent"), advOf(tb.row.team, "oreb_percent")), line("Opp eFG%", advOf(ta.row.team, "opp_efg_percent"), advOf(tb.row.team, "opp_efg_percent"), true),
       { label: "Last 5", a: ta.row.last5 || "–", b: tb.row.last5 || "–", better: null },
     ];

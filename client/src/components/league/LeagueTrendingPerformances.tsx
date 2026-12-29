@@ -1,3 +1,4 @@
+import { StatScope } from "@/components/StatScope";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -335,6 +336,7 @@ export default function LeagueTrendingPerformances({ leagueSlug, brandColor, lim
           How Swish Score works
         </a>
       </div>
+      <StatScope scope="game" list className="-mt-2 mb-3" />
       <div className={flat ? "flex flex-col divide-y divide-[color:var(--ch-border)]" : "flex flex-col gap-2"}>
         {perfs.map((perf, index) => (
           <PerfCard

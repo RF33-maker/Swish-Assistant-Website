@@ -325,7 +325,7 @@ export function TeamComparison({ leagueId, allTeams, brandColor, scopedLeagueIds
       left: { name: shortTeamName(s1.name) || s1.name, games: s1.games, logoUrl: team1LogoUrl },
       right: { name: shortTeamName(s2.name) || s2.name, games: s2.games, logoUrl: team2LogoUrl },
       rows: scoreRows(getTeamComparisonRows(comparisonCategory, s1, s2)).map((r) => ({ ...r, value1: String(r.value1), value2: String(r.value2) })),
-      banner: `${inH2H ? 'Head-to-head only' : 'Season averages'} · ${comparisonCategory}`,
+      banner: `${inH2H ? 'Head-to-head only' : comparisonCategory === 'Advanced' || comparisonCategory === 'Scoring' ? 'Season' : 'Season averages'} · ${comparisonCategory}`,
       // In the head-to-head view the middle of the card carries the series score.
       centre: inH2H ? { text: `${h2h.team1Wins}–${h2h.team2Wins}`, caption: 'Series' } : undefined,
       results: inH2H
