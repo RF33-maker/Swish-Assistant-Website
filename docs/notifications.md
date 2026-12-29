@@ -68,7 +68,7 @@
 - **Limits:** two a day per person, finals first, then tomorrow's games. `push_alert_log` stops repeats; its key holds the game's date, so a game that moves is announced again.
 - **Tapping one:** the payload's `url` opens the game (or league) in the app and `link` then opens the seller in the phone's browser (`openOutside` in `client/src/lib/push.ts`). App builds from before `link` existed stop at the game page.
 - **Left out:** fixtures not linked to a competition yet (their names don't say men's or women's), clubs with no ticket page, private and youth competitions.
-- **Finals need `20261230_ticket_finals.sql` (not applied yet).** Until then team reminders work and there are no finals. Add a final before its first reminder is due: on that day it also replaces the home club's link, which would be the wrong seller at a neutral venue.
+- **Finals are kept in `ticket_finals`** (`20261230_ticket_finals.sql`, applied 2026-12-29). Add a final before its first reminder is due: on that day it also replaces the home club's link, which would be the wrong seller at a neutral venue.
 - **To check, without sending:** `npx tsx --env-file=.env scripts/ticket-reminder-preview.ts` (`--at <ISO time>`, `--switch-on`). Tests: `npx tsx --test scripts/ticketReminders.test.ts`.
 
 ## What the sender needs to do

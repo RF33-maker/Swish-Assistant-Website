@@ -7,8 +7,7 @@
 --             'league:super-league-basketball' or 'league:super-league-basketball:women'
 -- matchtime   UK wall-clock time labelled +00, as in game_schedule
 --
--- Not applied yet: needs the owner's OK. Until it is, team reminders work and
--- there are no finals.
+-- Applied to the live database on 2026-12-29.
 create table if not exists public.ticket_finals (
   id uuid primary key default gen_random_uuid(),
   league_key text not null check (league_key ~ '^(league|competition):' and length(league_key) <= 200),
