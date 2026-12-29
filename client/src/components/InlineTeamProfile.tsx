@@ -33,6 +33,8 @@ import {
 import { PlayerHeadshot } from "@/components/PlayerHeadshot";
 import { FlatStat, StatBar } from "@/components/FlatStat";
 import { parseMinutesPlayed, playedInGame } from "@/lib/gamesPlayed";
+import { retryQuery } from "@/lib/retryQuery";
+import { recordLabel, recordOf, teamGameResults } from "@shared/teamResults";
 import { SwishLoader } from "@/components/ui/swish-loader";
 
 interface InlineTeamProfileProps {
@@ -183,12 +185,12 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
     return () => { cancelled = true; };
   }, [effectiveLeagueIds.join(",")]);
 
-  const { data: teamData, isLoading } = useQuery({
+  const { data: teamData, isLoading, refetch } = useQuery({
     queryKey: ['inline-team-profile', normalizedTeamName, activeSeason?.key, effectiveLeagueIds.join(',')],
     queryFn: async () => {
       const { data: identityGames } = await supabase
         .from("game_schedule")
-        .select("hometeam, awayteam, home_team_id, away_team_id")
+        .select("game_key, hometeam, awayteam, home_team_id, away_team_id")
         .in("league_id", effectiveLeagueIds);
       const identityGame = (identityGames || []).find((game: any) => {
         const homeMatches = normalizeTeamName(game.hometeam || "") === normalizedTeamName;
@@ -319,6 +321,7 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
           avgTeamPoints: 0,
           wins: 0,
           losses: 0,
+          resultsFailed: false,
           totals: {},
           perGame: {},
           allStats: [],
@@ -339,58 +342,37 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
         return acc;
       }, {});
 
-      const playerIds = Array.from(new Set(allStats.map((s: any) => s.player_id).filter(Boolean)));
       const gameKeys = Object.keys(gamesByGameKey);
 
-      const [{ data: teamStatsRows }, { data: allGamesStats }] = await Promise.all([
-        supabase.from("team_stats").select("*").in("game_key", gameKeys),
-        supabase.from("player_stats").select("spoints, player_id, game_key").in("game_key", gameKeys),
+      const [teamRows, playerRows] = await Promise.all([
+        retryQuery(() => supabase.from("team_stats").select("game_key, name, side").in("game_key", gameKeys)),
+        retryQuery(() => supabase.from("player_stats").select("id, game_key, team_name, spoints").in("game_key", gameKeys)),
       ]);
+      const results = teamGameResults({
+        ourRows: allStats,
+        playerRows: playerRows.data,
+        teamRows: teamRows.data,
+        isUs: (name) => normalizeTeamName(name) === normalizedTeamName,
+        homeTeams: new Map((identityGames || []).filter((g: any) => g.game_key && g.hometeam).map((g: any) => [g.game_key, g.hometeam])),
+      });
 
-      if (teamStatsRows) {
-        const statsByGame: Record<string, any[]> = {};
-        teamStatsRows.forEach((stat: any) => {
-          if (!statsByGame[stat.game_key]) statsByGame[stat.game_key] = [];
-          statsByGame[stat.game_key].push(stat);
-        });
-        Object.keys(statsByGame).forEach((gameKey: string) => {
-          const teamsInGame = statsByGame[gameKey];
-          const ourTeam = teamsInGame.find((t: any) => normalizeTeamName(t.name) === normalizedTeamName);
-          const opponent = teamsInGame.find((t: any) => normalizeTeamName(t.name) !== normalizedTeamName);
-          if (gamesByGameKey[gameKey] && opponent) {
-            gamesByGameKey[gameKey].opponent_name = opponent.name;
-            gamesByGameKey[gameKey].is_home_game = ourTeam?.side === "1";
-          }
-        });
-      }
+      const scheduleByKey = new Map((identityGames || []).map((g: any) => [g.game_key, g]));
+      const scheduledOpponent = (gameKey: string) => {
+        const g: any = scheduleByKey.get(gameKey);
+        return g && (normalizeTeamName(g.hometeam || "") === normalizedTeamName ? g.awayteam : g.hometeam);
+      };
 
-      const opponentStatsByGame = (allGamesStats || []).reduce((acc: Record<string, any[]>, stat: any) => {
-        if (!playerIds.includes(stat.player_id)) {
-          if (!acc[stat.game_key]) acc[stat.game_key] = [];
-          acc[stat.game_key].push(stat);
-        }
-        return acc;
-      }, {});
-
-      let wins = 0, losses = 0;
       const games = Object.values(gamesByGameKey).map((gameData: any) => {
-        const ourScore = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.spoints || 0), 0);
-        const ourReb = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sreboundstotal || 0), 0);
-        const ourAst = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sassists || 0), 0);
-        const ourStl = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.ssteals || 0), 0);
-        const ourBlk = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sblocks || 0), 0);
-        const ourTpm = gameData.playerStats.reduce((sum: number, stat: any) => sum + (stat.sthreepointersmade || 0), 0);
-        const opponent = gameData.opponent_name || 'Unknown';
-        const isHome = gameData.is_home_game || false;
-        const opponentStats = opponentStatsByGame[gameData.game_key] || [];
-        const opponentScore = opponentStats.reduce((sum: number, stat: any) => sum + (stat.spoints || 0), 0);
-        const isWin = ourScore > opponentScore;
-        if (isWin) wins++; else losses++;
+        const sum = (field: string): number => gameData.playerStats.reduce((total: number, stat: any) => total + (stat[field] || 0), 0);
+        const result = results.get(gameData.game_key);
         return {
-          totalPoints: ourScore, reb: ourReb, ast: ourAst, stl: ourStl, blk: ourBlk, tpm: ourTpm,
-          date: gameData.created_at, opponent, opponentScore, isWin, isHome, game_key: gameData.game_key,
+          totalPoints: sum("spoints"), reb: sum("sreboundstotal"), ast: sum("sassists"),
+          stl: sum("ssteals"), blk: sum("sblocks"), tpm: sum("sthreepointersmade"),
+          date: gameData.created_at, opponent: result?.opponent || scheduledOpponent(gameData.game_key) || 'Unknown', opponentScore: result?.opponentScore,
+          isWin: result?.isWin, isHome: result?.isHome, game_key: gameData.game_key,
         };
       }).sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const { wins, losses } = recordOf(games);
 
       const playerStatsMap = new Map<string, any>();
       allStats.forEach((stat: any) => {
@@ -472,6 +454,7 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
         avgTeamPoints,
         wins,
         losses,
+        resultsFailed: !!playerRows.error,
         totals,
         perGame,
         allStats,
@@ -528,7 +511,7 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
   const gameKeys = useMemo(() => selectedGames.map((g: any) => g.game_key).filter(Boolean) as string[], [selectedGames]);
   const teamNoByGameKey = useMemo(() => {
     const map = new Map<string, number>();
-    for (const g of selectedGames) { if (g.game_key) map.set(g.game_key, g.isHome ? 1 : 2); }
+    for (const g of selectedGames) { if (g.game_key && g.isHome !== undefined) map.set(g.game_key, g.isHome ? 1 : 2); }
     return map;
   }, [selectedGames]);
 
@@ -630,7 +613,7 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
                     <>
                       <span className={pill}>
                         <span className="text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ opacity: 0.7 }}>Record</span>
-                        <span className="font-bold tabular-nums">{teamData.wins}-{teamData.losses}</span>
+                        <span className="font-bold tabular-nums">{recordLabel(teamData)}</span>
                       </span>
                       <span className={pill}>
                         <span className="text-[10px] font-semibold uppercase tracking-[0.1em]" style={{ opacity: 0.7 }}>PPG</span>
@@ -784,18 +767,25 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
               <div className="grid grid-cols-3 gap-x-6">
                 {[
                   { label: "Overall", games: teamData.games },
-                  { label: "Home", games: teamData.games.filter((g: any) => g.isHome) },
-                  { label: "Away", games: teamData.games.filter((g: any) => !g.isHome) },
+                  { label: "Home", games: teamData.games.filter((g: any) => g.isHome === true) },
+                  { label: "Away", games: teamData.games.filter((g: any) => g.isHome === false) },
                 ].map(({ label, games }) => {
-                  const wins = games.filter((g: any) => g.isWin).length;
-                  const losses = games.length - wins;
+                  const { wins, losses } = recordOf(games);
                   return (
-                    <FlatStat key={label} label={label} value={`${wins}-${losses}`}>
-                      <StatBar percent={games.length > 0 ? (wins / games.length) * 100 : 0} color={readableBrand.accent} />
+                    <FlatStat key={label} label={label} value={recordLabel({ wins, losses })}>
+                      <StatBar percent={wins + losses > 0 ? (wins / (wins + losses)) * 100 : 0} color={readableBrand.accent} />
                     </FlatStat>
                   );
                 })}
               </div>
+              {teamData.resultsFailed && (
+                <p className="mt-4 text-sm text-[color:var(--ch-text-2)]" data-testid="results-failed">
+                  The results didn't load.{' '}
+                  <button type="button" onClick={() => refetch()} className="font-semibold text-[color:var(--ch-text)] underline underline-offset-2">
+                    Try again
+                  </button>
+                </p>
+              )}
             </section>
           </div>
 
@@ -870,12 +860,12 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
                     {teamData.games.map((game: any, idx: number) => (
                       <tr key={idx} className="border-b border-[color:var(--ch-border)] text-[color:var(--ch-text)]">
                         <td className="px-2 py-1.5 text-xs text-[color:var(--ch-text-2)] whitespace-nowrap">{formatDate(game.date)}</td>
-                        <td className="px-2 py-1.5 text-xs font-medium whitespace-nowrap">{game.isHome ? 'vs' : '@'} {game.opponent}</td>
-                        <td className={`px-2 py-1.5 text-xs text-center font-bold ${game.isWin ? 'text-[color:var(--ch-win)]' : 'text-[color:var(--ch-loss)]'}`}>
-                          {game.isWin ? 'W' : 'L'}
+                        <td className="px-2 py-1.5 text-xs font-medium whitespace-nowrap">{game.isHome === false ? '@' : 'vs'} {game.opponent}</td>
+                        <td className={`px-2 py-1.5 text-xs text-center font-bold ${game.isWin === undefined ? 'text-[color:var(--ch-text-2)]' : game.isWin ? 'text-[color:var(--ch-win)]' : 'text-[color:var(--ch-loss)]'}`}>
+                          {game.isWin === undefined ? '–' : game.isWin ? 'W' : 'L'}
                         </td>
                         <td className="px-2 py-1.5 text-xs text-center font-bold text-[color:var(--ch-text)]">{game.totalPoints}</td>
-                        <td className="px-2 py-1.5 text-xs text-center">{game.opponentScore}</td>
+                        <td className="px-2 py-1.5 text-xs text-center">{game.opponentScore ?? '–'}</td>
                       </tr>
                     ))}
                   </tbody>
