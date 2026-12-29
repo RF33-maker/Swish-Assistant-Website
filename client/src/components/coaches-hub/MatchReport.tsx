@@ -1,3 +1,4 @@
+import { StatScope } from "@/components/StatScope";
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, FileText, TrendingDown, TrendingUp, Minus } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -271,6 +272,8 @@ export default function MatchReport({ gameKey, leagueId, teamName, brandColor, o
           </p>
         )}
       </div>
+
+      <StatScope scope="game" />
 
       <NarrativeSummary
         headline={narrative?.headline}

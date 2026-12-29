@@ -1,3 +1,4 @@
+import { StatScope } from "@/components/StatScope";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
@@ -576,7 +577,8 @@ export default function LeagueLeadersPage() {
     }
 
     // Advanced — grouped sections
-    return getAdvancedLeaderSections().map(section => {
+    const mostGames = Math.max(0, ...aggregatedPlayers.map(p => p.games_played));
+    return getAdvancedLeaderSections(mostGames).map(section => {
       const cards = section.defs.map((def: AdvancedLeaderDef) => {
         const eligible = aggregatedPlayers.filter(def.qualifies);
         // flatMap with [] for nulls gives us a typed non-null array
@@ -607,6 +609,11 @@ export default function LeagueLeadersPage() {
       return { key: section.key, title: section.title, cards };
     }).filter(section => section.cards.length > 0);
   }, [aggregatedPlayers, statCategory, viewMode]);
+
+  // The month or round the page is filtered to, so a filtered view isn't labelled as the season.
+  const scopePeriod = isParentLeague
+    ? selectedRound !== 'all' ? `Round ${selectedRound}` : undefined
+    : selectedMonth !== 'season' ? `${MONTH_NAMES[parseInt(selectedMonth.split('-')[1]) - 1]} ${selectedMonth.split('-')[0]}` : undefined;
 
   const StatSection = ({ title, players, minLabel }: { title: string; players: any[]; minLabel?: string }) => (
     <div className="mb-6">
@@ -876,8 +883,8 @@ export default function LeagueLeadersPage() {
           </div>
         )}
 
-        {/* Averages / Totals Toggle */}
-        <div className="flex items-center gap-2">
+        {/* Averages / Totals Toggle: advanced figures are rates, so they have neither */}
+        {statCategory === 'Traditional' && <div className="flex items-center gap-2">
           <div className="inline-flex rounded-lg border dark:border-neutral-700 p-1" style={{ borderColor: brandBorderLight, backgroundColor: brandBg50 }}>
             <button
               onClick={() => setViewMode('averages')}
@@ -902,11 +909,12 @@ export default function LeagueLeadersPage() {
               Totals
             </button>
           </div>
-        </div>
+        </div>}
 
         {/* Section Title */}
         <div>
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">{statCategory} stats</h2>
+          {statCategory === 'Advanced' && <StatScope scope="season" period={scopePeriod} className="mt-1" />}
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
             {uniqueGames > 0 ? `Based on ${uniqueGames} game${uniqueGames !== 1 ? 's' : ''}` : 'All games'}
           </p>
@@ -949,7 +957,7 @@ export default function LeagueLeadersPage() {
 
         <div className="dark:bg-neutral-800 border dark:border-neutral-700 rounded-lg p-3 md:p-4 text-center" style={{ backgroundColor: brandBg50, borderColor: brandBorderLight }}>
           <p className="text-xs md:text-sm" style={{ color: readableBrand.body }}>
-            * Shooting percentages require minimum attempts: FG% ({MIN_FGA}+ FGA), 3P% ({MIN_3PA}+ 3PA), FT% ({MIN_FTA}+ FTA). Advanced: eFG% &amp; TS% ({MIN_FGA}+ FGA).
+            * Shooting percentages require minimum attempts: FG% ({MIN_FGA}+ FGA), 3P% ({MIN_3PA}+ 3PA), FT% ({MIN_FTA}+ FTA). Advanced shooting and turnover rates have their own minimum, shown on each card.
           </p>
         </div>
       </main>

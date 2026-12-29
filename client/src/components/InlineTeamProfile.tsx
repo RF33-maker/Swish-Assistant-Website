@@ -1,3 +1,5 @@
+import { StatScope } from "@/components/StatScope";
+import { isSeasonRate, seasonRate } from "@shared/seasonRates";
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
@@ -142,6 +144,9 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
   const plus = usePlusAccess();
   const [playerStatsCategory, setPlayerStatsCategory] = useState<'Traditional' | 'Advanced' | 'Scoring'>('Traditional');
   const [playerStatsView, setPlayerStatsView] = useState<'Total' | 'Per Game' | 'Per 40'>('Per Game');
+  // Advanced and scoring figures are rates for the season, so Per Game / Total / Per 40 doesn't apply to them.
+  const playerRatesOnly = playerStatsCategory === 'Advanced' || playerStatsCategory === 'Scoring';
+  const playerStatsMode = playerRatesOnly ? 'Total' : playerStatsView;
   const [statsSortColumn, setStatsSortColumn] = useState<string>('PTS');
   const [statsSortDirection, setStatsSortDirection] = useState<'asc' | 'desc'>('desc');
   const [shotChartRange, setShotChartRange] = useState<string>("season");
@@ -503,15 +508,15 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
             const v = stat[column.key];
             return acc + (typeof v === 'number' ? v : (typeof v === 'string' && !isNaN(parseFloat(v)) ? parseFloat(v) : 0));
           }, 0);
-          const baseA = isRateStat && a.rawStats.length > 0 ? aggA / a.rawStats.length : aggA;
-          const baseB = isRateStat && b.rawStats.length > 0 ? aggB / b.rawStats.length : aggB;
-          valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsView);
-          valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsView);
+          const baseA = isSeasonRate(column.key) ? seasonRate(column.key, a.rawStats) ?? 0 : isRateStat && a.rawStats.length > 0 ? aggA / a.rawStats.length : aggA;
+          const baseB = isSeasonRate(column.key) ? seasonRate(column.key, b.rawStats) ?? 0 : isRateStat && b.rawStats.length > 0 ? aggB / b.rawStats.length : aggB;
+          valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsMode);
+          valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsMode);
         } else { valueA = 0; valueB = 0; }
       }
       return statsSortDirection === 'desc' ? valueB - valueA : valueA - valueB;
     });
-  }, [teamData?.roster, statsSortColumn, statsSortDirection, playerStatsView, activePlayerStatColumns]);
+  }, [teamData?.roster, statsSortColumn, statsSortDirection, playerStatsMode, activePlayerStatColumns]);
 
   const selectedGames = useMemo(() => {
     if (!teamData?.games) return [];
@@ -905,7 +910,8 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
                 </Select>
               </div>
               <div className="flex-1">
-                <label className="block text-[10px] font-medium text-[color:var(--ch-text-2)] mb-1 uppercase tracking-wider">Mode</label>
+                {!playerRatesOnly && <label className="block text-[10px] font-medium text-[color:var(--ch-text-2)] mb-1 uppercase tracking-wider">Mode</label>}
+                {playerRatesOnly ? <StatScope scope="season" className="flex flex-wrap items-center min-h-8" /> : (
                 <Select value={playerStatsView} onValueChange={(v) => setPlayerStatsView(v as any)}>
                   <SelectTrigger className="w-full h-8 text-xs bg-[color:var(--ch-surface)] border-gray-200 dark:border-neutral-600">
                     <SelectValue />
@@ -916,6 +922,7 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
                     <SelectItem value="Per 40">Per 40</SelectItem>
                   </SelectContent>
                 </Select>
+                )}
               </div>
             </div>
           </div>
@@ -971,8 +978,8 @@ export function InlineTeamProfile({ teamName, brandColor, leagueSlug, leagueId, 
                         const v = stat[column.key];
                         return acc + (typeof v === 'number' ? v : (typeof v === 'string' && !isNaN(parseFloat(v)) ? parseFloat(v) : 0));
                       }, 0);
-                      const baseValue = isRateStat && player.rawStats.length > 0 ? aggregatedValue / player.rawStats.length : aggregatedValue;
-                      const value = applyPlayerMode(column.key, baseValue, player.games, player.totalMinutes || 0, playerStatsView);
+                      const baseValue = isSeasonRate(column.key) ? seasonRate(column.key, player.rawStats) ?? 0 : isRateStat && player.rawStats.length > 0 ? aggregatedValue / player.rawStats.length : aggregatedValue;
+                      const value = applyPlayerMode(column.key, baseValue, player.games, player.totalMinutes || 0, playerStatsMode);
                       return (
                         <td key={column.key} className={cTd}>{value === 0 ? '0.0' : value.toFixed(1)}</td>
                       );

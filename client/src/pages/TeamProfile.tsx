@@ -1,3 +1,5 @@
+import { StatScope } from "@/components/StatScope";
+import { isSeasonRate, seasonRate } from "@shared/seasonRates";
 import { useEffect, useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams, useSearch } from "wouter";
@@ -489,6 +491,9 @@ export default function TeamProfile() {
   const [shotChartRange, setShotChartRange] = useState<string>("season");
   const [playerStatsCategory, setPlayerStatsCategory] = useState<'Traditional' | 'Advanced' | 'Scoring' | 'Misc'>('Traditional');
   const [playerStatsView, setPlayerStatsView] = useState<'Total' | 'Per Game' | 'Per 40'>('Per Game');
+  // Advanced and scoring figures are rates for the season, so Per Game / Total / Per 40 doesn't apply to them.
+  const playerRatesOnly = playerStatsCategory === 'Advanced' || playerStatsCategory === 'Scoring';
+  const playerStatsMode = playerRatesOnly ? 'Total' : playerStatsView;
   const [statsSearch, setStatsSearch] = useState('');
   const [statsSortColumn, setStatsSortColumn] = useState<string>('PTS');
   const [statsSortDirection, setStatsSortDirection] = useState<'asc' | 'desc'>('desc');
@@ -698,10 +703,10 @@ export default function TeamProfile() {
             const v = stat[column.key];
             return acc + (typeof v === 'number' ? v : (typeof v === 'string' && !isNaN(parseFloat(v)) ? parseFloat(v) : 0));
           }, 0);
-          const baseA = isRateStat && a.rawStats.length > 0 ? aggA / a.rawStats.length : aggA;
-          const baseB = isRateStat && b.rawStats.length > 0 ? aggB / b.rawStats.length : aggB;
-          valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsView);
-          valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsView);
+          const baseA = isSeasonRate(column.key) ? seasonRate(column.key, a.rawStats) ?? 0 : isRateStat && a.rawStats.length > 0 ? aggA / a.rawStats.length : aggA;
+          const baseB = isSeasonRate(column.key) ? seasonRate(column.key, b.rawStats) ?? 0 : isRateStat && b.rawStats.length > 0 ? aggB / b.rawStats.length : aggB;
+          valueA = applyPlayerMode(column.key, baseA, a.games, a.totalMinutes || 0, playerStatsMode);
+          valueB = applyPlayerMode(column.key, baseB, b.games, b.totalMinutes || 0, playerStatsMode);
         } else {
           valueA = 0;
           valueB = 0;
@@ -709,7 +714,7 @@ export default function TeamProfile() {
       }
       return statsSortDirection === 'desc' ? valueB - valueA : valueA - valueB;
     });
-  }, [detailedPlayerAverages, statsSearch, statsSortColumn, statsSortDirection, playerStatsView, activePlayerStatColumns]);
+  }, [detailedPlayerAverages, statsSearch, statsSortColumn, statsSortDirection, playerStatsMode, activePlayerStatColumns]);
 
   const teamAggregateStats = useMemo(() => {
     if (!playerStats || playerStats.length === 0) return null;
@@ -2035,7 +2040,8 @@ export default function TeamProfile() {
                 </Select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-[color:var(--ch-text-2)] mb-1.5">Mode</label>
+                {!playerRatesOnly && <label className="block text-xs font-medium text-[color:var(--ch-text-2)] mb-1.5">Mode</label>}
+                {playerRatesOnly ? <StatScope scope="season" className="flex flex-wrap items-center min-h-10" /> : (
                 <Select value={playerStatsView} onValueChange={(value) => setPlayerStatsView(value as any)}>
                   <SelectTrigger className="w-full bg-[color:var(--ch-surface)] border-slate-200 dark:border-neutral-600">
                     <SelectValue placeholder="Select mode" />
@@ -2046,6 +2052,7 @@ export default function TeamProfile() {
                     <SelectItem value="Per 40">Per 40</SelectItem>
                   </SelectContent>
                 </Select>
+                )}
               </div>
             </div>
 
@@ -2131,8 +2138,8 @@ export default function TeamProfile() {
                             if (typeof statValue === 'string' && !isNaN(parseFloat(statValue))) return acc + parseFloat(statValue);
                             return acc;
                           }, 0);
-                          const baseValue = isRateStat && rawStats.length > 0 ? aggregatedValue / rawStats.length : aggregatedValue;
-                          const value = applyPlayerMode(column.key, baseValue, player.games, player.totalMinutes || 0, playerStatsView);
+                          const baseValue = isSeasonRate(column.key) ? seasonRate(column.key, rawStats) ?? 0 : isRateStat && rawStats.length > 0 ? aggregatedValue / rawStats.length : aggregatedValue;
+                          const value = applyPlayerMode(column.key, baseValue, player.games, player.totalMinutes || 0, playerStatsMode);
                           const displayValue = value === 0 ? '0.0' : value.toFixed(1);
                           return (
                             <td key={`${player.id}-${column.key}`} className="py-2 md:py-3 px-2 text-center text-[color:var(--ch-text-2)]">
