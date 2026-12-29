@@ -83,6 +83,7 @@ const InboxItemPage = lazyWithReload(() => import("@/pages/inbox").then((m) => (
 const CoachAccessSuccessPage = lazyWithReload(() => import("@/pages/coach-access-success"));
 const CoachAccessAdminPage = lazyWithReload(() => import("@/pages/admin/coach-access"));
 const GameTimesAdminPage = lazyWithReload(() => import("@/pages/admin/game-times"));
+const FinalsAdminPage = lazyWithReload(() => import("@/pages/admin/finals"));
 const FeedCommentsAdminPage = lazyWithReload(() => import("@/pages/admin/feed-comments"));
 const MediaSpotlightPage = lazyWithReload(() => import("@/pages/media/MediaSpotlightPage"));
 const PhotographersDirectoryPage = lazyWithReload(() => import("@/pages/media/PhotographersDirectoryPage"));
@@ -267,6 +268,7 @@ function Router() {
       <AdminRoute path="/admin/media" component={MediaSpotlightAdminPage} />
       <AdminRoute path="/admin/coach-access" component={CoachAccessAdminPage} />
       <AdminRoute path="/admin/game-times" component={GameTimesAdminPage} />
+      <AdminRoute path="/admin/finals" component={FinalsAdminPage} />
       <AdminRoute path="/admin/media" component={MediaSpotlightAdminPage} />
       <AdminRoute path="/admin/feed-comments" component={FeedCommentsAdminPage} />
 

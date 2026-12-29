@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { Ticket } from "lucide-react";
 import AppGameView, { type AppGameTab } from "./AppGameView";
 import PlayerQuickView, { type QuickViewPlayer } from "./PlayerQuickView";
 import AppStorylines from "./AppStorylines";
@@ -9,6 +10,7 @@ import { GameSection } from "@/components/game/GameOverview";
 import { TeamLogo } from "@/components/TeamLogo";
 import { useGamePreview, type PreviewGame } from "@/components/UpcomingGamePreview";
 import { supabase } from "@/lib/supabase";
+import { useGameTicketUrl } from "@/lib/ticketLinks";
 import { relativeLuminance } from "@/lib/colorContrast";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { playerPath, teamPath } from "@shared/seo";
@@ -79,6 +81,7 @@ export default function AppPreGame({
   const [, navigate] = useLocation();
   const p = useGamePreview(game, { leaderCount: 6 });
   const { colors } = p;
+  const ticketUrl = useGameTicketUrl(game.hometeam, game.league_id);
   const [tab, setTab] = useState(() => lastTab.get(gameKey) ?? "preview");
   const [quick, setQuick] = useState<QuickViewPlayer | null>(null);
   const [quickSlug, setQuickSlug] = useState<string | null>(null);
@@ -126,6 +129,18 @@ export default function AppPreGame({
 
   const previewTab = (
     <div className="space-y-10">
+      {ticketUrl && (
+        <a
+          href={ticketUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="-mb-4 flex h-11 items-center justify-center gap-2 rounded-full bg-orange-500 text-[15px] font-semibold text-white"
+          data-testid="pregame-tickets"
+        >
+          <Ticket className="h-[18px] w-[18px]" aria-hidden="true" />
+          Get tickets
+        </a>
+      )}
       <AppStorylines
         storylines={p.storylines}
         loading={p.storylinesLoading}

@@ -35,6 +35,7 @@ import { registerMemberAccountRoutes } from "./memberAccounts";
 import { registerNewsArticleRoutes } from "./newsArticles";
 import { registerWeekendReportRoutes } from "./weekendReports";
 import { registerPushAlertRoutes } from "./pushAlerts";
+import { registerTicketReminderRoutes } from "./ticketReminders";
 import { registerNblScoreRoutes } from "./nblScores";
 import { registerAllTimeLeaderRoutes, refreshAllTimeForPlayers } from "./allTimeLeaders";
 import { registerNationalCupRoutes } from "./nationalCup";
@@ -2739,6 +2740,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerNewsArticleRoutes(app, requireAdmin);
   registerWeekendReportRoutes(app, { requireAdmin, formatName: formatCanonicalPlayerName });
   registerPushAlertRoutes(app, { requireAdmin });
+  registerTicketReminderRoutes(app);
   registerNblScoreRoutes(app, { requireAdmin });
   registerAllTimeLeaderRoutes(app, { requireAdmin });
   registerNationalCupRoutes(app, { requireAdmin });
