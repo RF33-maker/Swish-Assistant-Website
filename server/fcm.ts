@@ -50,11 +50,11 @@ function body(token: string, m: ApnsMessage) {
       token,
       notification: { title: m.title, body: m.body, ...(m.imageUrl ? { image: m.imageUrl } : {}) },
       // Read by the app when the alert is tapped (push.ts, pushNotificationActionPerformed).
-      data: { url: m.url },
+      data: { url: m.url, ...(m.link ? { link: m.link } : {}) },
       android: {
         priority: "HIGH",
-        // A game moment is old news after an hour, as on iOS.
-        ttl: "3600s",
+        // An hour unless the alert says otherwise, as on iOS.
+        ttl: `${m.ttlSeconds ?? 3600}s`,
         notification: {
           channel_id: "alerts",
           icon: "ic_stat_swish",

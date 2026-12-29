@@ -16,7 +16,7 @@
  */
 
 export type AlertTier = "free" | "plus";
-export type AlertGroup = "scores" | "game" | "player" | "pickem";
+export type AlertGroup = "scores" | "game" | "player" | "pickem" | "tickets";
 export type AlertScope = "following" | "leagues";
 
 export interface AlertType {
@@ -54,6 +54,7 @@ const isAppPage = (opens: string): opens is AppPage => Object.prototype.hasOwnPr
  * The sections of the Notifications screen, each alert with a Following and a
  * Leagues switch. The "pickem" group isn't listed: its one alert has a single
  * on/off switch (stored in `following`), so the screen shows it on its own.
+ * "tickets" is the same: one switch, in its own section of the screen.
  */
 export const ALERT_GROUPS: Array<{ group: AlertGroup; title: string }> = [
   { group: "scores", title: "Scores" },
@@ -91,6 +92,11 @@ export const NOTIFICATION_ALERTS: AlertType[] = [
   // Free: one switch, not per scope. On unless turned off; the sender
   // (runPickemReminder) reads it from `following`. See shared/pickemReminder.ts.
   { key: "pickem_reminder", group: "pickem", tier: "free", label: "Pick'em reminder", detail: "Monday morning, when the week's picks open.", opens: "pickem" },
+
+  // Free: one switch, stored in `following`. Off until someone turns it on (never
+  // add it to the defaults): Apple allows promotional alerts only to people who
+  // asked for them. Rules in shared/ticketReminders.ts.
+  { key: "ticket_reminders", group: "tickets", tier: "free", label: "Ticket reminders", detail: "Your teams' home games and your leagues' finals, three days before and the night before.", opens: "game" },
 ];
 
 const PLUS_KEYS = new Set(NOTIFICATION_ALERTS.filter((a) => a.tier === "plus").map((a) => a.key));

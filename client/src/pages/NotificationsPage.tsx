@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { Check, ChevronRight, Lock } from "lucide-react";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
@@ -126,6 +126,9 @@ function AlertRow({
     </div>
   );
 }
+
+/** The ticket reminders: one switch for both teams and finals, off until it's turned on. */
+const TICKETS = NOTIFICATION_ALERTS.find((a) => a.key === "ticket_reminders")!;
 
 /** "2 teams and 5 players", "1 player", or null for none. */
 function whoLine(teams: number, players: number): string | null {
@@ -293,7 +296,8 @@ export default function NotificationsPage() {
               // While the plan loads Swish+ is unknown: hold the switches rather than flash a lock.
               const locked = plus && !hasPlus && !pending;
               return (
-                <Section key={group} title={title} tag={plus ? PLUS_TAG : undefined} right={<ColumnHeads leaguesOff={leaguesOff} />}>
+                <Fragment key={group}>
+                <Section title={title} tag={plus ? PLUS_TAG : undefined} right={<ColumnHeads leaguesOff={leaguesOff} />}>
                   {locked && (
                     <Link href={plusPath()} className="flex items-center gap-2 py-3 border-b border-[color:var(--ch-border)] text-[14px] font-semibold text-[color:var(--ch-text)]" data-testid={`alerts-plus-${group}`}>
                       <span className="h-6 w-6 shrink-0 rounded-full grid place-items-center bg-[color:var(--ch-accent-soft)] text-[color:var(--ch-accent)]">
@@ -319,6 +323,25 @@ export default function NotificationsPage() {
                     ))}
                   </div>
                 </Section>
+                {group === "scores" && (
+                  <Section title="Tickets">
+                    <div className={`flex items-center gap-4 py-3 ${settings.enabled ? "" : "opacity-50"}`}>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-[15px] font-semibold leading-snug text-[color:var(--ch-text)]">{TICKETS.label}</div>
+                        <div className="mt-0.5 text-[13px] leading-snug text-[color:var(--ch-text-2)]">{TICKETS.detail}</div>
+                      </div>
+                      <span className={COL}>
+                        <Toggle
+                          on={settings.following.includes(TICKETS.key)}
+                          disabled={!settings.enabled}
+                          label={TICKETS.label}
+                          onChange={(on) => { askIfNeeded(on); setAlert("following", TICKETS.key, on, { onError }); }}
+                        />
+                      </span>
+                    </div>
+                  </Section>
+                )}
+                </Fragment>
               );
             })}
           </>
