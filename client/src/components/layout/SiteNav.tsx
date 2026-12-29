@@ -1,7 +1,7 @@
 import { SizedImage } from "@/components/SizedImage";
 import type { ReactNode } from "react"
 import { Link, useLocation } from "wouter"
-import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, Mail, Moon, Sun, Camera, Inbox, SlidersHorizontal, MessageSquareWarning } from "lucide-react"
+import { Home, Radio, Newspaper, Users, Trophy, UserPlus, ExternalLink, Clock3, LogIn, ClipboardList, Settings, LayoutDashboard, Share2, BadgeCheck, UserCheck, Landmark, CreditCard, Sparkles, Mail, Moon, Sun, Camera, Inbox, SlidersHorizontal, MessageSquareWarning, Rss } from "lucide-react"
 import { SheetClose } from "@/components/ui/sheet"
 import { useAskSwish } from "@/components/ask-swish/AskSwishProvider"
 import { ThemeToggle } from "@/components/ThemeToggle"
@@ -276,6 +276,7 @@ export default function SiteNav({
                 }
               : {},
           ), "feed-comments")}
+          {isAdmin && internalLink("/admin/league-news", location.startsWith("/admin/league-news"), row(<Rss className="h-4 w-4" aria-hidden="true" />, "League News"), "league-news")}
           {isAdmin && internalLink("/admin/coach-access", location.startsWith("/admin/coach-access"), row(<CreditCard className="h-4 w-4" aria-hidden="true" />, "Coach Access"), "coach-access")}
           {isAdmin && internalLink("/admin/game-times", location.startsWith("/admin/game-times"), row(<Clock3 className="h-4 w-4" aria-hidden="true" />, "Game Times"), "game-times")}
         </>

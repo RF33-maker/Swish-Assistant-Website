@@ -8,7 +8,7 @@ import { rememberFor } from "@/lib/rememberFor";
 import { useMyClaim } from "@/lib/playerClaims";
 import { gameRecap } from "@shared/recaps";
 import { heatPost, hotShooting, shootingPost, teamHeat, type TeamGameLine, type TeamHeatVisual, type TeamShootingVisual } from "@/lib/feedTeamStats";
-import { clubSlug, isSameTeam } from "@shared/teamIdentity";
+import { clubSlug, feedName, isSameTeam } from "@shared/teamIdentity";
 import { isYouthCompetition } from "@shared/youth";
 import { toStatLine, type FormGame } from "@shared/teamForm";
 import { compareSpells, shiftSentence } from "@shared/teamSpells";
@@ -16,6 +16,8 @@ import { playerFormStorylines, storylineSentence, teamFormStorylines, type TeamR
 import type { RecentGame } from "@/lib/recentStandouts";
 import type { Storyline, StorylineVisual } from "@/lib/gameStorylines";
 import { BRAND_COLUMNS, COMP_COLUMNS, leagueKeys, withoutSeason, type LeagueBrandRow, type LeagueCompRow } from "@/lib/leagueKeys";
+import { fetchLeagueNews } from "@/lib/leagueNews";
+import { cappedPerDay, newsLeague, newsSourceName } from "@shared/leagueNews";
 import { fetchTags, PHOTO_COLUMNS, PHOTOGRAPHER_COLUMNS, weekStart, type Photo, type Photographer, type Spotlight } from "@/lib/mediaSpotlight";
 
 /**
@@ -33,7 +35,7 @@ export function tidyTeamNames(text: string): string {
  * The app's Feed. Posts aren't stored: each is built from the data when the
  * Feed loads, written from the stats by template (like the game recaps), and
  * carries a stable key ("final:<game_key>", "perf:<game_key>:<player_id>",
- * "news:<id>") that likes hang off. Youth competitions are left out.
+ * "news:<id>", "leaguenews:<id>") that likes hang off. Youth competitions are left out.
  *
  * Order: posts about players and teams you follow (or yourself, for a
  * claimed player), then your leagues, then everything else; newest first
@@ -182,8 +184,12 @@ export interface FeedPost {
   /** Replaces the kind's label, e.g. "Triple-double". */
   badge?: string;
   href: string;
+  /** Set on a story from another site: who published it. `href` is then their page. */
+  from?: string;
   /** Who the post is about, for its avatar. */
   team: string | null;
+  /** The league's logo, for a post about a league rather than one team. */
+  leagueLogo?: string | null;
   /** The photographer behind a photos or spotlight post; their avatar replaces the team's logo. */
   author?: FeedAuthor;
   imageUrl: string | null;
@@ -395,7 +401,7 @@ async function loadMediaPosts(since: string): Promise<FeedPost[]> {
 async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }> {
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
-  const [{ data: comps }, { data: brands }, { data: games }, { data: articles }, { data: upcoming }, mediaPosts] = await Promise.all([
+  const [{ data: comps }, { data: brands }, { data: games }, { data: articles }, { data: upcoming }, mediaPosts, leagueNews] = await Promise.all([
     supabase.from("competitions").select(COMP_COLUMNS).eq("is_public", true),
     supabase.from("leagues").select(BRAND_COLUMNS),
     supabase
@@ -421,6 +427,7 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       .order("matchtime")
       .limit(120),
     loadMediaPosts(since),
+    fetchLeagueNews(WINDOW_DAYS),
   ]);
 
   const lk = leagueKeys((comps ?? []) as LeagueCompRow[], (brands ?? []) as LeagueBrandRow[]);
@@ -1309,6 +1316,30 @@ async function loadFeed(): Promise<{ posts: FeedPost[]; leagues: FeedLeague[] }>
       weight: 3,
       team: null,
       imageUrl: a.image_url,
+    });
+  }
+
+  // Headlines from the leagues' own sites. A couple a day from each, and lighter than our own posts.
+  for (const s of cappedPerDay(leagueNews)) {
+    const league = newsLeague(s.league_key);
+    posts.push({
+      key: `leaguenews:${s.id}`,
+      kind: "news",
+      at: s.published_at,
+      leagueKey: s.league_key,
+      leagueId: s.league_id,
+      competition: league?.label ?? null,
+      teams: s.teams,
+      playerIds: [],
+      headline: s.title,
+      body: s.summary ?? "",
+      href: s.url,
+      from: newsSourceName(s.source),
+      weight: 1,
+      // The clubs' logos are filed under the name the feed uses, without "Women".
+      team: s.lead_team ? feedName(s.lead_team) : null,
+      leagueLogo: league ? ((brands ?? []) as LeagueBrandRow[]).find((b) => b.slug === league.brand)?.logo_url : null,
+      imageUrl: null,
     });
   }
 

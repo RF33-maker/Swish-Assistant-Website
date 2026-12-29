@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "wouter";
-import { Newspaper } from "lucide-react";
+import { ExternalLink, Newspaper } from "lucide-react";
 import { HeartIcon } from "@/components/ui/animated-state-icons";
 import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { TeamLogo } from "@/components/TeamLogo";
@@ -327,6 +327,12 @@ function PickBar({ post, state, onPick }: { post: FeedPost; state: PickState | u
   );
 }
 
+/** Where a post's text goes: its page here, or the publisher's site for a story of theirs. */
+function PostLink({ post, open, children }: { post: FeedPost; open?: string; children: ReactNode }) {
+  if (post.from && !open) return <a href={post.href} target="_blank" rel="noopener noreferrer" className="block mt-1">{children}</a>;
+  return <Link href={open ?? post.href} className="block mt-1">{children}</Link>;
+}
+
 /** One post as the Feed draws it. Home's Trending reuses it, with `open` sending its text to the Feed rather than the game. */
 export function Post({ post, like, onLike, pick, onPick, comments, onComments, open }: { post: FeedPost; like: { count: number; mine: boolean } | undefined; onLike: () => void; pick?: PickState; onPick?: (side: PickSide) => void; comments?: number; onComments: () => void; open?: string }) {
   const ago = post.kind === "preview" ? tipOff(post.at) : shortAgo(post.at);
@@ -340,6 +346,8 @@ export function Post({ post, like, onLike, pick, onPick, comments, onComments, o
           </Link>
         ) : post.team && post.leagueId ? (
           <TeamLogo teamName={post.team} leagueId={post.leagueId} size="sm" />
+        ) : post.leagueLogo ? (
+          <img src={post.leagueLogo} alt="" loading="lazy" className="h-8 w-8 object-contain" />
         ) : (
           <div className="h-8 w-8 rounded-full bg-[color:var(--ch-surface-2)] grid place-items-center text-[color:var(--ch-accent)]">
             <Newspaper className="h-4 w-4" aria-hidden="true" />
@@ -360,7 +368,7 @@ export function Post({ post, like, onLike, pick, onPick, comments, onComments, o
             </>
           )}
         </div>
-        <Link href={open ?? post.href} className="block mt-1">
+        <PostLink post={post} open={open}>
           {/* Our own posts are short and shown whole; an article's summary is a teaser. */}
           <h2 className="text-[16px] font-bold leading-snug text-[color:var(--ch-text)]">
             {post.kind === "news" ? post.headline : tidyTeamNames(post.headline)}
@@ -378,7 +386,13 @@ export function Post({ post, like, onLike, pick, onPick, comments, onComments, o
           {post.imageUrl && (
             <img src={post.imageUrl} alt="" loading="lazy" className="mt-3 w-full aspect-[16/9] object-cover rounded-lg" />
           )}
-        </Link>
+          {post.from && (
+            <span className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-medium text-[color:var(--ch-text-2)]">
+              From {post.from}
+              <ExternalLink className="h-3 w-3" aria-label="Opens their site" />
+            </span>
+          )}
+        </PostLink>
         {post.kind === "preview" && onPick && <PickBar post={post} state={pick} onPick={onPick} />}
         {post.visual && (
           <div className="mt-3">
@@ -388,8 +402,8 @@ export function Post({ post, like, onLike, pick, onPick, comments, onComments, o
         <div className="mt-1.5 -ml-0.5 flex items-center gap-3" data-share-skip>
           <LikeButton like={like} onToggle={onLike} />
           <CommentButton count={comments} onOpen={onComments} />
-          {/* A photographer's pictures are theirs: not ours to stamp and hand out. */}
-          {!post.author && <SavePostButton target={article} headline={post.headline} />}
+          {/* A photographer's pictures, and another site's headline, are theirs: not ours to stamp and hand out. */}
+          {!post.author && !post.from && <SavePostButton target={article} headline={post.headline} />}
         </div>
       </div>
     </article>
