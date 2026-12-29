@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import ShareableCard from "@/components/ShareableCard";
 import { ChevronDown, ChevronUp, Info } from "lucide-react";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import { newestSeasonFirst } from "@shared/competitionSeason";
 
 // ---------------------------------------------------------------------------
 // Data: one row of player_on_off_season (filled by refresh_player_on_off)
@@ -344,7 +345,7 @@ export function PlayerPerformanceSplits({
       const byId = new Map((comps ?? []).map((c: any) => [c.league_id as string, c]));
       return found
         .map((r) => ({ ...r, competition: byId.get(r.league_id)?.name ?? "", season: byId.get(r.league_id)?.season ?? "" }))
-        .sort((a, b) => b.season.localeCompare(a.season));
+        .sort((a, b) => newestSeasonFirst({ season: a.season, name: a.competition }, { season: b.season, name: b.competition }));
     },
     enabled: !!playerId,
     staleTime: 5 * 60 * 1000,

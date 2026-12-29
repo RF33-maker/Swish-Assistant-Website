@@ -16,6 +16,7 @@ test("a win streak names the run, margin and last loss", () => {
   const story = s.find((x) => x.id === "form-streak-home")!;
   assert.equal(story.headline, "Reading Rockets have won 4 straight");
   assert.match(story.detail, /^By 15\.0 points a game\. The last loss was to Opp 4 on 11 Dec$/);
+  assert.deepEqual(story.card, { subject: "Reading Rockets", headline: "4 wins in a row", figures: [{ value: "+15.0", label: "Avg margin" }, { value: "5–1", label: "Season" }] });
 });
 
 test("a streak after a bad start is a turnaround", () => {
@@ -60,6 +61,7 @@ test("20+ in straight games is a roll at the highest bar it clears", () => {
   const s = playerFormStorylines(games("Sam Smith", [31, 27, 26, 19, 30]), opts);
   assert.equal(s[0].headline, "Sam Smith has scored 25+ in 3 straight");
   assert.equal(s[0].kind, "hot");
+  assert.deepEqual(s[0].card, { subject: "Sam Smith", headline: "25+ in 3 straight", figures: [{ value: "28.0", label: "PPG" }, { value: "31", label: "High" }] });
 });
 
 test("split ids for the same night count once", () => {

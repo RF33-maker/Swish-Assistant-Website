@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -15,6 +15,7 @@ import {
 import { TeamLogo } from "@/components/TeamLogo";
 import SectionHeader from "@/components/home/SectionHeader";
 import FollowingStories from "@/components/home/FollowingStories";
+import { updatesFirst, type FaceUpdate } from "@/lib/followOrder";
 import { clubDisplayName, isSameTeam } from "@shared/teamIdentity";
 import { SwishLoader } from "@/components/ui/swish-loader";
 
@@ -23,8 +24,9 @@ import { SwishLoader } from "@/components/ui/swish-loader";
  * own profile first (when you've claimed one), then every league, team and
  * player you follow, each with the one number that matters now (last game's
  * points, a live score, the next tip-off). A red ring means live, an orange
- * one a game you haven't looked at yet. Tap a face and its story plays full
- * screen (FollowingStories), then runs on through the rest of the row.
+ * one a game you haven't looked at yet, and ringed faces move to the front of
+ * the row, newest first. Tap a face and its story plays full screen
+ * (FollowingStories), then runs on through the rest of the row.
  */
 
 const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" });
@@ -124,20 +126,23 @@ const isFresh = (date: string | null | undefined) => !!date && ukNowMs() - Date.
 
 /** What one face shows under it, from light queries; the story loads the rest when it's opened. */
 function useFaceData(item: FollowItem, scores: ScoresPayload | undefined) {
-  const youIds = usePlayerIdentity(item.kind === "you" ? item.playerId : undefined).data ?? [];
+  const identity = usePlayerIdentity(item.kind === "you" ? item.playerId : undefined);
+  const youIds = identity.data ?? [];
   const playerIds = item.kind === "you" ? youIds : item.kind === "player" ? item.follow.player_ids : [];
   const player = usePlayerLatest(playerIds);
   const photo = usePlayerPhoto(item.kind === "you" || (item.kind === "player" && !item.follow.image_url) ? playerIds : []).data;
   const team = useTeamLatest(item);
   const leagueFollow = item.kind === "league" ? item.follow : null;
   const leagueIds = useLeagueIds(leagueFollow);
-  const leagueLatest = useLeagueLatestFinal(leagueFollow?.key, leagueIds).data ?? null;
+  const leagueFinal = useLeagueLatestFinal(leagueFollow?.key, leagueIds);
+  const leagueLatest = leagueFinal.data ?? null;
 
   if (item.kind === "league") {
     const inLeague = (g: ScoreGame) => leagueIds.includes(g.league_id);
     const liveGames = scores?.live.filter(inLeague) ?? [];
     const upcoming = scores?.upcoming.games.find(inLeague);
     return {
+      loaded: leagueFinal.isFetched,
       pts: null,
       last: null,
       photo: item.follow.image_url,
@@ -166,6 +171,7 @@ function useFaceData(item: FollowItem, scores: ScoresPayload | undefined) {
     : player.data ? { key: player.data.gameKey, date: player.data.date } : null;
 
   return {
+    loaded: !identity.isLoading && !player.isLoading && !team.isLoading,
     pts: player.data?.pts ?? null,
     last: team.data?.last ?? null,
     photo: item.kind === "player" ? item.follow.image_url ?? photo : photo,
@@ -180,10 +186,22 @@ const faceName = (item: FollowItem) =>
   item.kind === "you" ? "You" : item.kind === "team" ? clubDisplayName(item.follow.label) : item.kind === "league" ? shortLeagueName(item.follow.label) : item.follow.label;
 
 /** One face on the rail: photo or crest, name, and the one number that matters now. */
-function RailFace({ item, scores, seenKey, onOpen }: { item: FollowItem; scores: ScoresPayload | undefined; seenKey: string | undefined; onOpen: () => void }) {
+function RailFace({ item, scores, seenKey, onOpen, onUpdate }: {
+  item: FollowItem;
+  scores: ScoresPayload | undefined;
+  seenKey: string | undefined;
+  onOpen: () => void;
+  onUpdate: (id: string, update: FaceUpdate) => void;
+}) {
   const data = useFaceData(item, scores);
   const { live, next, last, pts } = data;
   const isNew = !!data.latest && data.latest.key !== seenKey && isFresh(data.latest.date);
+  // Tell the row what this face has, so it can put updates first.
+  const isLive = !!live;
+  const newSince = isNew ? data.latest!.date : null;
+  useLayoutEffect(() => {
+    if (data.loaded) onUpdate(item.id, { live: isLive, newSince });
+  }, [item.id, data.loaded, isLive, newSince, onUpdate]);
   // Live beats everything; then something new.
   const ring = live
     ? "ring-2 ring-red-500 ring-offset-2 ring-offset-[color:var(--ch-bg)]"
@@ -243,22 +261,51 @@ function RailFace({ item, scores, seenKey, onOpen }: { item: FollowItem; scores:
   );
 }
 
+/** How long the row waits for every face before putting updates first anyway. */
+const ORDER_WAIT_MS = 2500;
+
 export default function FollowingSection() {
   const { user } = useAuth();
   const { data: follows = [], isLoading } = useFollows();
   const { data: claim } = useMyClaim(user?.id);
   const { data: scores } = useScores();
-  const [storyAt, setStoryAt] = useState<number | null>(null);
+  // The row as it was when a story was opened: reading one clears its ring, and
+  // the faces mustn't change places under the story that's playing.
+  const [story, setStory] = useState<{ items: FollowItem[]; at: number } | null>(null);
   const [seen, setSeen] = useState<Record<string, string>>(readSeen);
   const approvedClaim = claim?.status === "approved" ? claim : null;
 
-  const items: FollowItem[] = [
+  const usual: FollowItem[] = [
     ...(approvedClaim ? [{ id: "you", kind: "you" as const, playerId: approvedClaim.player_id, name: approvedClaim.player_name, team: approvedClaim.team_name }] : []),
     // Your leagues first: one tap from Home to the whole competition.
     ...follows.filter((f) => f.kind === "league").map((f) => ({ id: f.id, kind: "league" as const, follow: f })),
     ...follows.filter((f) => f.kind === "team").map((f) => ({ id: f.id, kind: "team" as const, follow: f })),
     ...follows.filter((f) => f.kind === "player").map((f) => ({ id: f.id, kind: "player" as const, follow: f })),
   ];
+
+  // Ordered once every face has reported, so the row changes places once rather
+  // than a face at a time; one slow face doesn't hold it up for long.
+  const [updates, setUpdates] = useState<Record<string, FaceUpdate>>({});
+  const onUpdate = useCallback((id: string, update: FaceUpdate) => {
+    setUpdates((cur) => (cur[id]?.live === update.live && cur[id]?.newSince === update.newSince ? cur : { ...cur, [id]: update }));
+  }, []);
+  const [waited, setWaited] = useState(false);
+  const hasFaces = usual.length > 0;
+  useEffect(() => {
+    if (!hasFaces) return;
+    const timer = setTimeout(() => setWaited(true), ORDER_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [hasFaces]);
+  const items = story ? story.items : waited || usual.every((i) => updates[i.id]) ? updatesFirst(usual, updates) : usual;
+
+  // Scroll snapping would follow the old first face to its new place, hiding
+  // the update that just took over, so a row sitting at its start stays there.
+  const rail = useRef<HTMLDivElement>(null);
+  const atStart = useRef(true);
+  const order = items.map((i) => i.id).join(",");
+  useLayoutEffect(() => {
+    if (rail.current && atStart.current) rail.current.scrollLeft = 0;
+  }, [order]);
 
   const markSeen = useCallback((id: string, gameKey: string) => {
     setSeen((cur) => {
@@ -272,7 +319,7 @@ export default function FollowingSection() {
       return nextSeen;
     });
   }, []);
-  const closeStory = useCallback(() => setStoryAt(null), []);
+  const closeStory = useCallback(() => setStory(null), []);
 
   return (
     // A solid background, so the rail slides over the scroll story's hanging
@@ -299,10 +346,14 @@ export default function FollowingSection() {
         <>
           {isLoading && items.length === 0 && <SwishLoader size="sm" label="Loading who you follow" className="h-[104px] py-0" />}
           {items.length > 0 && (
-            <div className="-mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x scroll-px-5">
+            <div
+              ref={rail}
+              onScroll={(e) => { atStart.current = e.currentTarget.scrollLeft < 8; }}
+              className="-mx-5 px-5 md:mx-0 md:px-0 overflow-x-auto scrollbar-hide snap-x scroll-px-5"
+            >
               <div className="flex gap-2 w-max pb-1">
                 {items.map((item, i) => (
-                  <RailFace key={item.id} item={item} scores={scores} seenKey={seen[item.id]} onOpen={() => setStoryAt(i)} />
+                  <RailFace key={item.id} item={item} scores={scores} seenKey={seen[item.id]} onOpen={() => setStory({ items, at: i })} onUpdate={onUpdate} />
                 ))}
                 <Link href="/preferences" className="w-[76px] shrink-0 snap-start flex flex-col items-center gap-2 pt-1">
                   <span className="h-[60px] w-[60px] rounded-full border-[1.5px] border-dashed border-[color:var(--ch-border-strong)] flex items-center justify-center text-[color:var(--ch-text-2)]">
@@ -313,8 +364,8 @@ export default function FollowingSection() {
               </div>
             </div>
           )}
-          {storyAt != null && items[storyAt] && (
-            <FollowingStories items={items} startIndex={storyAt} scores={scores} onClose={closeStory} onSeen={markSeen} />
+          {story && (
+            <FollowingStories items={story.items} startIndex={story.at} scores={scores} onClose={closeStory} onSeen={markSeen} />
           )}
           {!isLoading && follows.length === 0 && (
             <div className="py-3">

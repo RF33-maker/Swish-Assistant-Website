@@ -12,6 +12,7 @@
 import { timingSafeEqual } from "crypto";
 import type { Express, Request, Response } from "express";
 import { supabaseAdmin } from "./supabaseServiceClient";
+import { alertJobFailure } from "./jobAlerts";
 import {
   findGameForFixture,
   parseCupDates,
@@ -212,6 +213,7 @@ export function registerNationalCupRoutes(app: Express, { requireAdmin }: Deps) 
       res.json({ results });
     } catch (err: any) {
       console.error("[NationalCup] cron failed", err?.message);
+      await alertJobFailure("National Cup results", err?.message || "Unknown error");
       res.status(502).json({ error: err?.message || "Couldn't read the cup results." });
     }
   });

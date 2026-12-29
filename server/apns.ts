@@ -28,6 +28,13 @@ export interface ApnsMessage {
   body: string;
   /** Site path the app opens when the alert is tapped. */
   url: string;
+  /**
+   * A page outside the app to open on top of `url`, such as a club's ticket
+   * seller. App builds from before it existed just open `url`.
+   */
+  link?: string;
+  /** How long to keep trying a phone that is off. An hour unless set: a game moment is old news by then. */
+  ttlSeconds?: number;
   /** Alerts with the same thread are grouped on the lock screen (one per game). */
   threadId?: string;
   /**
@@ -116,11 +123,12 @@ function payload(m: ApnsMessage): string {
       ...(m.imageUrl ? { "mutable-content": 1 } : {}),
     },
     url: m.url,
+    ...(m.link ? { link: m.link } : {}),
     ...(m.imageUrl ? { image: m.imageUrl } : {}),
   });
 }
 
-type SendHeaders = { pushType: "alert" | "liveactivity"; priority: 5 | 10 };
+type SendHeaders = { pushType: "alert" | "liveactivity"; priority: 5 | 10; ttlSeconds?: number };
 
 function sendOne(
   session: http2.ClientHttp2Session,
@@ -128,7 +136,7 @@ function sendOne(
   body: string,
   topic: string,
   jwt: string,
-  { pushType, priority }: SendHeaders = { pushType: "alert", priority: 10 },
+  { pushType, priority, ttlSeconds = 3600 }: SendHeaders = { pushType: "alert", priority: 10 },
 ): Promise<ApnsResult> {
   return new Promise((resolve) => {
     const req = session.request({
@@ -139,8 +147,8 @@ function sendOne(
       "apns-topic": pushType === "liveactivity" ? `${topic}.push-type.liveactivity` : topic,
       "apns-push-type": pushType,
       "apns-priority": String(priority),
-      // A game moment is old news after an hour: Apple drops it if the phone is off till then.
-      "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600),
+      // Apple drops the alert if the phone is off until then.
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + ttlSeconds),
       "content-type": "application/json",
     });
     let status = 0;
@@ -180,7 +188,7 @@ export async function sendPushes(
     try {
       for (let i = 0; i < mine.length; i += 20) {
         const batch = mine.slice(i, i + 20);
-        results.push(...(await Promise.all(batch.map((j) => sendOne(session, j.token, payload(j.message), topic, jwt)))));
+        results.push(...(await Promise.all(batch.map((j) => sendOne(session, j.token, payload(j.message), topic, jwt, { pushType: "alert", priority: 10, ttlSeconds: j.message.ttlSeconds })))));
       }
     } finally {
       session.close();

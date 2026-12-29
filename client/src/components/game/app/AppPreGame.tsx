@@ -1,17 +1,20 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
+import { Ticket } from "lucide-react";
 import AppGameView, { type AppGameTab } from "./AppGameView";
 import PlayerQuickView, { type QuickViewPlayer } from "./PlayerQuickView";
-import GameStorylines, { StorylinePlayerLink } from "@/components/game/GameStorylines";
+import AppStorylines from "./AppStorylines";
 import { StatCompareRow } from "@/components/game/GameScoreHero";
 import { GameSection } from "@/components/game/GameOverview";
 import { TeamLogo } from "@/components/TeamLogo";
 import { useGamePreview, type PreviewGame } from "@/components/UpcomingGamePreview";
 import { supabase } from "@/lib/supabase";
+import { useGameTicketUrl } from "@/lib/ticketLinks";
 import { relativeLuminance } from "@/lib/colorContrast";
 import { clubDisplayName } from "@shared/teamIdentity";
 import { playerPath, teamPath } from "@shared/seo";
+import type { Storyline } from "@/lib/gameStorylines";
 import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
@@ -25,6 +28,9 @@ import { SwishLoader } from "@/components/ui/swish-loader";
 type Side = "home" | "away";
 type Leader = { name: string; points: number; rebounds?: number; assists?: number; games: number; playerId: string | null; slug?: string | null };
 type FormResult = { won: boolean; teamScore: number; opponentScore: number };
+
+/** The part of the league page a storyline about both sides opens. */
+const LEAGUE_SECTION: Partial<Record<Storyline["kind"], string>> = { standings: "?section=standings" };
 
 // The tab last open on each fixture, so coming back from a profile lands where you were.
 const lastTab = new Map<string, string>();
@@ -75,21 +81,23 @@ export default function AppPreGame({
   const [, navigate] = useLocation();
   const p = useGamePreview(game, { leaderCount: 6 });
   const { colors } = p;
+  const ticketUrl = useGameTicketUrl(game.hometeam, game.league_id);
   const [tab, setTab] = useState(() => lastTab.get(gameKey) ?? "preview");
   const [quick, setQuick] = useState<QuickViewPlayer | null>(null);
   const [quickSlug, setQuickSlug] = useState<string | null>(null);
 
-  // The banner names the competition; a fixture doesn't always carry the name.
-  const { data: lookedUpName } = useQuery({
-    queryKey: ["competition-name", game.league_id],
+  // The banner names the competition, and the league storylines link to it; a fixture doesn't always carry either.
+  const { data: lookedUp } = useQuery({
+    queryKey: ["competition-name-slug", game.league_id],
     queryFn: async () => {
-      const { data } = await supabase.from("competitions").select("name").eq("league_id", game.league_id).limit(1);
-      return ((data?.[0] as { name?: string | null } | undefined)?.name) ?? null;
+      const { data } = await supabase.from("competitions").select("name, slug").eq("league_id", game.league_id).limit(1);
+      return (data?.[0] as { name?: string | null; slug?: string | null } | undefined) ?? null;
     },
-    enabled: !competitionName && !game.competitionname && !!game.league_id,
+    enabled: (!leagueSlug || (!competitionName && !game.competitionname)) && !!game.league_id,
     staleTime: 30 * 60_000,
   });
-  const compName = competitionName || game.competitionname || lookedUpName || null;
+  const compName = competitionName || game.competitionname || lookedUp?.name || null;
+  const competitionSlug = leagueSlug || lookedUp?.slug || undefined;
 
   const teamOf = (side: Side) => (side === "home" ? game.hometeam : game.awayteam);
   const openPlayer = (side: Side, name: string, playerId: string | null, slug?: string | null) => {
@@ -106,31 +114,42 @@ export default function AppPreGame({
     { side: "home", team: game.hometeam, color: colors.home, summary: p.summaries.home, leaders: p.leaders.home as Leader[] },
     { side: "away", team: game.awayteam, color: colors.away, summary: p.summaries.away, leaders: p.leaders.away as Leader[] },
   ];
+  // A storyline opens what it is about: the player, the team, or the league for one about both sides.
+  const storyHref = (s: Storyline): string | null => {
+    if (s.player) {
+      const ids = s.player.playerIds;
+      const slug = ids.map((id) => p.storySlugs?.get(id)).find(Boolean) ?? null;
+      return playerPath({ slug, full_name: s.player.name, id: ids[0] });
+    }
+    if (s.side !== "both") return teamPath(teamOf(s.side), competitionSlug);
+    return competitionSlug ? `/competition/${encodeURIComponent(competitionSlug)}${LEAGUE_SECTION[s.kind] ?? ""}` : null;
+  };
   const contextNote = p.context?.rows.length ? p.contextLabel : null;
   const empty = (text: string) => <p className="pb-4 text-[14px] leading-relaxed text-[color:var(--ch-text-2)]">{text}</p>;
 
   const previewTab = (
     <div className="space-y-10">
-      <div className="[&>section]:!mt-0">
-        <GameStorylines
-          storylines={p.storylines}
-          loading={p.storylinesLoading}
-          colors={colors}
-          seasonNote={p.storylineNote}
-          playerLink={(story, children) => {
-            const ids = story.player?.playerIds ?? [];
-            if (!story.player || !ids.length) return children;
-            const side: Side = story.side === "away" ? "away" : "home";
-            const slug = ids.map((id) => p.storySlugs?.get(id)).find(Boolean) ?? null;
-            const href = playerPath({ slug, full_name: story.player.name, id: ids[0] }) || undefined;
-            return (
-              <StorylinePlayerLink href={href} onClick={() => openPlayer(side, story.player!.name, ids[0], slug)}>
-                {children}
-              </StorylinePlayerLink>
-            );
-          }}
-        />
-      </div>
+      {ticketUrl && (
+        <a
+          href={ticketUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="-mb-4 flex h-11 items-center justify-center gap-2 rounded-full bg-orange-500 text-[15px] font-semibold text-white"
+          data-testid="pregame-tickets"
+        >
+          <Ticket className="h-[18px] w-[18px]" aria-hidden="true" />
+          Get tickets
+        </a>
+      )}
+      <AppStorylines
+        storylines={p.storylines}
+        loading={p.storylinesLoading}
+        colors={colors}
+        teams={{ home: game.hometeam, away: game.awayteam }}
+        leagueId={game.league_id}
+        note={p.isCup ? null : p.storylineNote}
+        hrefFor={storyHref}
+      />
 
       <GameSection title="Form">
         {p.contextLoading ? (
