@@ -98,7 +98,7 @@ export default function PhotoLightbox({
       style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
       onClick={onClose}
     >
-      <div className="flex items-center justify-between gap-3 px-4 py-3 md:px-6" onClick={(e) => e.stopPropagation()}>
+      <div className="clear-clock [--pad:16px] flex items-center justify-between gap-3 px-4 py-3 md:px-6" onClick={(e) => e.stopPropagation()}>
         <div className="min-w-0 text-sm text-white/70">
           <span className="tabular-nums">{index + 1} / {photos.length}</span>
         </div>

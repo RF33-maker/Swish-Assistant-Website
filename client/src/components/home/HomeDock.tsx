@@ -136,7 +136,7 @@ export default function HomeDock({ onAsk, conversation = false, onSearch }: { on
       )}
       {active && (
         <div className="home-dock-focus fixed inset-x-0 top-0 z-[44] flex flex-col">
-          <div className="flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+10px)]">
+          <div className="clear-clock [--pad:16px] flex items-center justify-between px-4 pt-[calc(env(safe-area-inset-top)+10px)]">
             {asking && history.length > 0 ? (
               <button
                 type="button"

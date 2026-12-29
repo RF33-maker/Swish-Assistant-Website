@@ -1139,7 +1139,7 @@ export default function FollowingStories({ items, startIndex, scores, onClose, o
             )}
 
             {/* Progress and who it is */}
-            <div className={`absolute inset-x-0 top-0 px-3 pb-6 transition-opacity duration-200 ${held ? "opacity-0" : ""} ${slide?.backdrop ? "bg-gradient-to-b from-black/75 via-black/40 to-transparent" : slide?.bleed ? "bg-gradient-to-b from-black/60 to-transparent" : ""}`} style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
+            <div className={`clear-clock-sm [--pad:12px] absolute inset-x-0 top-0 px-3 pb-6 transition-opacity duration-200 ${held ? "opacity-0" : ""} ${slide?.backdrop ? "bg-gradient-to-b from-black/75 via-black/40 to-transparent" : slide?.bleed ? "bg-gradient-to-b from-black/60 to-transparent" : ""}`} style={{ paddingTop: "calc(env(safe-area-inset-top) + 8px)" }}>
               <div className="flex gap-1">
                 {(slides ?? [null]).map((s, i) => (
                   <span key={s?.id ?? "loading"} className="h-[3px] flex-1 overflow-hidden rounded-full bg-white/30">

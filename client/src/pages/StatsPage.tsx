@@ -350,7 +350,7 @@ export default function StatsPage() {
       <SiteHeader />
 
       <main className={`max-w-5xl padw:max-w-6xl mx-auto px-4 pad:px-6 ${isNativeApp ? "pt-1" : "pt-5"} pb-28 flex flex-col gap-4`}>
-        <div className="flex items-end justify-between gap-3">
+        <div className="clear-clock [--edge:16px] flex items-end justify-between gap-3">
           <h1 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.6rem] text-[color:var(--ch-text)]">Stats</h1>
           <button
             type="button"
@@ -362,7 +362,7 @@ export default function StatsPage() {
           </button>
         </div>
 
-        <div className="flex border-b border-[color:var(--ch-border)]" role="tablist" aria-label="Stats for">
+        <div className="clear-clock-sm [--edge:16px] flex border-b border-[color:var(--ch-border)]" role="tablist" aria-label="Stats for">
           {tabs.map((t) => (
             <button
               key={t.id}

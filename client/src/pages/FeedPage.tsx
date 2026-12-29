@@ -103,7 +103,7 @@ function ViewSwitch({ view, onPick }: { view: View; onPick: (v: View) => void })
 /** Following / Latest / Popular, underlined like X's tabs. */
 function ModeTabs({ mode, onPick }: { mode: FeedMode; onPick: (m: FeedMode) => void }) {
   return (
-    <div role="tablist" aria-label="Feed" className="-mx-4 px-4 flex border-b border-[color:var(--ch-border)]">
+    <div role="tablist" aria-label="Feed" className="clear-clock-sm [--pad:16px] -mx-4 px-4 flex border-b border-[color:var(--ch-border)]">
       {MODES.map((m) => {
         const on = m.mode === mode;
         return (

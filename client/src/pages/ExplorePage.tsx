@@ -106,7 +106,7 @@ function SwishPlusBanner() {
   return (
     <Link href={plusPath()} className="relative mt-4 block overflow-hidden rounded-[14px] bg-gradient-to-br from-orange-500 via-orange-600 to-orange-800 p-5 text-white active:scale-[0.99] transition-transform" data-testid="explore-plus">
       <span aria-hidden="true" className="pointer-events-none absolute -right-3 -top-10 select-none text-[150px] font-black leading-none text-white/10">+</span>
-      <div className="relative">
+      <div className="clear-clock-sm [--edge:36px] relative">
         <div className="flex items-center gap-2">
           <span className="ch-display uppercase font-bold tracking-tight leading-none text-[1.75rem]">Swish+</span>
           <ChevronRight className="ml-auto h-5 w-5 text-white/90" aria-hidden="true" />

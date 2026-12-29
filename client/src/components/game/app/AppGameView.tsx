@@ -17,7 +17,7 @@ import { clubDisplayName, clubSlug } from "@shared/teamIdentity";
 import { gamePath, teamPath } from "@shared/seo";
 import { useIsDarkLogo } from "@/lib/darkLogo";
 import {
-  AppTabRow, BannerLogo, SAFE, bannerBackground, bannerFadeIn as fadeIn, bannerFadeOut as fadeOut, bannerMove as move,
+  AppTabRow, BannerLogo, SAFE, useClockStrip, bannerBackground, bannerFadeIn as fadeIn, bannerFadeOut as fadeOut, bannerMove as move,
   roundBtn, useBannerProgress, useCutOutLogo, useHtmlClass,
 } from "@/components/app/appChrome";
 import { SwishLoader } from "@/components/ui/swish-loader";
@@ -308,19 +308,22 @@ export default function AppGameView({
   const followsAway = useIsFollowing("team", awayTeam ? clubSlug(awayTeam) : null);
 
   // ── Layout: where each piece sits open, and where it goes when shut ──────────
-  const cx = width / 2;
+  // On an iPhone Duo everything keeps left of the clock, centred on the screen when it fits.
+  const clock = useClockStrip();
+  const usable = width - clock;
+  const strip = Math.min(usable, 720);
+  const cx = Math.min(width / 2, usable - strip / 2);
   const upcoming = state === "upcoming";
   // The one line is centred on the screen. Only when wide scores would reach a
   // button does it slide over, just far enough to clear it.
   const lineHalf = (side: "home" | "away") =>
     (upcoming ? TIP_SHUT + 6 : GAP_SHUT + scoreW[side] * shrink + 8) + SMALL_LOGO;
-  const lineCx = Math.max(BACK_EDGE + lineHalf("home"), Math.min(cx, width - BUTTONS_EDGE - lineHalf("away")));
+  const lineCx = Math.max(BACK_EDGE + lineHalf("home"), Math.min(cx, usable - BUTTONS_EDGE - lineHalf("away")));
   // Open logos sit at the sides, pulled outward when a wide score would reach them.
   const edge = BIG_LOGO / 2 + 14;
-  // On an iPad they stay within a middle strip, near the scores, not at the far edges.
-  const strip = Math.min(width, 720);
+  // On an iPad they stay within a middle strip (720 wide), near the scores, not at the far edges.
   const homeLogoOpen = { x: Math.max(edge, Math.min(cx - strip * 0.35, cx - GAP_OPEN - scoreW.home - 10 - BIG_LOGO / 2)), y: MID_Y };
-  const awayLogoOpen = { x: Math.min(width - edge, Math.max(cx + strip * 0.35, cx + GAP_OPEN + scoreW.away + 10 + BIG_LOGO / 2)), y: MID_Y };
+  const awayLogoOpen = { x: Math.min(usable - edge, Math.max(cx + strip * 0.35, cx + GAP_OPEN + scoreW.away + 10 + BIG_LOGO / 2)), y: MID_Y };
   const homeLogoShut = upcoming
     ? { x: lineCx - TIP_SHUT - 6 - SMALL_LOGO / 2, y: ROW_Y }
     : { x: lineCx - GAP_SHUT - scoreW.home * shrink - 8 - SMALL_LOGO / 2, y: ROW_Y };
@@ -386,11 +389,15 @@ export default function AppGameView({
         >
           <div className="relative" style={{ marginTop: SAFE }}>
             {/* Top row: back, the competition (open only), share and follow. */}
-            <div className="relative flex items-center gap-2 px-3" style={{ height: ROW }}>
+            <div className="clear-clock [--pad:12px] relative flex items-center gap-2 px-3" style={{ height: ROW }}>
               <button type="button" onClick={() => goBack(location, navigate)} className={roundBtn} aria-label="Back">
                 <ChevronLeft className="h-6 w-6 -translate-x-[1px]" strokeWidth={2.4} />
               </button>
-              <div className="min-w-0 flex-1 text-center text-[12px] font-semibold leading-tight text-white/85" style={fadeOut(2.6, 6)}>
+              <div
+                className="relative min-w-0 flex-1 text-center text-[12px] font-semibold leading-tight text-white/85"
+                // Opened wide, a Duo's clock pushes the buttons in; the name stays over the score.
+                style={{ left: clock && width >= 700 ? cx - (width - 32 - clock) / 2 : undefined, ...fadeOut(2.6, 6) }}
+              >
                 {competitionName}
               </div>
               <button type="button" onClick={share} className={roundBtn} aria-label="Share this game" disabled={loading}>
@@ -414,7 +421,7 @@ export default function AppGameView({
                 })}
 
                 {/* Names under the logos, open only. Wrapped, never cut short. */}
-                {[{ team: homeTeam, x: homeLogoOpen.x, room: homeLogoOpen.x - 8 }, { team: awayTeam, x: awayLogoOpen.x, room: width - 8 - awayLogoOpen.x }].map(({ team, x, room }) => {
+                {[{ team: homeTeam, x: homeLogoOpen.x, room: homeLogoOpen.x - 8 }, { team: awayTeam, x: awayLogoOpen.x, room: usable - 8 - awayLogoOpen.x }].map(({ team, x, room }) => {
                   const w = Math.min(strip * 0.3, room * 2);
                   return (
                   <div
@@ -480,7 +487,7 @@ export default function AppGameView({
                 )}
 
                 {when && (
-                  <div className="absolute inset-x-0 text-center text-[12px] font-medium text-white/75" style={{ top: MID_Y + 54, ...fadeOut(2.8, 12) }}>
+                  <div className="absolute left-0 text-center text-[12px] font-medium text-white/75" style={{ width: cx * 2, top: MID_Y + 54, ...fadeOut(2.8, 12) }}>
                     {when}
                   </div>
                 )}

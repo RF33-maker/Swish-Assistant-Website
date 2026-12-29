@@ -44,7 +44,7 @@ function WeekStrip({ selected, onSelect }: { selected: string; onSelect: (d: str
   const month = dayFmt(selected, { month: "long", year: "numeric" });
 
   return (
-    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="mx-auto w-full max-w-[600px] select-none">
+    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="clear-clock-sm [--edge:16px] mx-auto w-full max-w-[600px] select-none">
       <div className="flex items-center justify-between gap-2">
         <button type="button" onClick={() => onSelect(addDays(selected, -7))} aria-label="Previous week" className="h-9 w-9 -ml-2 flex items-center justify-center rounded-full text-[color:var(--ch-text-2)] active:bg-[color:var(--ch-surface-2)]">
           <ChevronLeft className="h-5 w-5" />

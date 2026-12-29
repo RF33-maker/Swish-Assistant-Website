@@ -39,7 +39,7 @@ export default function AskHistory({ onClose, onOpened }: { onClose: () => void;
 
   return createPortal(
     <div className="sa-pro fixed inset-0 z-[60] flex flex-col bg-[color:var(--ch-bg)] ask-history-in" role="dialog" aria-label="Ask history">
-      <div className="flex items-center justify-between gap-3 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3">
+      <div className="clear-clock [--pad:20px] flex items-center justify-between gap-3 px-5 pt-[calc(env(safe-area-inset-top)+12px)] pb-3">
         <h2 className="ch-display text-[26px] font-bold tracking-tight text-[color:var(--ch-text)]">History</h2>
         <button
           type="button"

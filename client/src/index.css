@@ -391,6 +391,27 @@ html.native-app.dark .app-tab-bar {
   }
 }
 
+/* An iPhone Duo keeps its clock (and, closed, its camera) in the top right
+   corner, and reports that strip as the right safe area. Rows along the top
+   stop short of it; pages still scroll under it, as they do under any clock.
+   Everywhere else the strip is 0 and only --pad, the row's own padding, is
+   left. --edge is how far the row already sits from the side of the screen. */
+html.native-app .clear-clock {
+  padding-right: max(var(--pad, 0px), calc(env(safe-area-inset-right, 0px) - var(--edge, 0px)));
+}
+/* For a lone button there: it moves over, and a centred logo stays centred. */
+html.native-app .clock-shift {
+  translate: calc(-1 * max(0px, env(safe-area-inset-right, 0px) - 16px)) 0;
+}
+@media (max-width: 699px) {
+  html.native-app .clear-clock-sm {
+    padding-right: max(var(--pad, 0px), calc(env(safe-area-inset-right, 0px) - var(--edge, 0px)));
+  }
+  html.native-app .app-toast-viewport {
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+}
+
 /* An iPad on its side: Home's Feed on the left, your next game and tables on
    the right, Scores underneath. With no tables yet, Scores fills the right. */
 @media (min-width: 1000px) {

@@ -169,7 +169,7 @@ export default function SiteHeader({
               </div>
               {/* With the logo on the left (a league page's Follow), the right side takes what it needs. */}
               {right ? (
-                <div className={`${logoLeft ? "" : "w-10"} flex-shrink-0 flex justify-end`}>{right}</div>
+                <div className={`${logoLeft ? "" : "w-10"} clock-shift flex-shrink-0 flex justify-end`}>{right}</div>
               ) : (
                 // Balances the back button so a centred logo stays centred.
                 showBack && !logoLeft && <span className="-mr-2 w-10 flex-shrink-0" aria-hidden="true" />
