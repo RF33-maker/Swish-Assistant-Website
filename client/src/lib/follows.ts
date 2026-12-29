@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
+import { track } from "@/lib/usage";
 
 /**
  * The players and teams a signed-in user follows (public.user_follows,
@@ -108,6 +109,7 @@ export function useToggleFollow() {
       );
       return { previous };
     },
+    onSuccess: (_data, { follow, following }) => track(following ? "follow_removed" : "follow_added", { kind: follow.kind }),
     onError: (_err, _vars, context) => {
       queryClient.setQueryData(key, context?.previous);
     },

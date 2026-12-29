@@ -685,6 +685,22 @@ export default function LeaguePage() {
     navigate(`/competition/${slug}`);
   }, [slug, navigate, previousSection]);
 
+  // In the app a storyline on a game's preview links to this same league, so the
+  // address changes while this page stays put. Follow it: out of the game to the
+  // section it names, and back into the game when the reader goes back. The game
+  // is read from the address because useParams keeps a param that has gone.
+  const gameInAddress = location.match(/^\/(?:competition|league)\/[^/]+\/game\/([^/?#]+)/)?.[1] ?? null;
+  useEffect(() => {
+    if (!isNativeApp) return;
+    if (gameInAddress) {
+      setSelectedGameKey(decodeURIComponent(gameInAddress));
+      setActiveSection('game');
+      return;
+    }
+    const section = new URLSearchParams(window.location.search).get('section');
+    setActiveSection((current) => (current !== 'game' ? current : section === 'standings' ? 'standings' : 'overview'));
+  }, [gameInAddress]);
+
   // The app opens a team on its own page, in the same layout as a player or a
   // game, rather than inside this one. Going back lands on the section the
   // team was picked from.
@@ -1965,6 +1981,18 @@ export default function LeaguePage() {
           setLeague(data);
           const ownerStatus = user?.id === data.user_id || user?.id === data.created_by;
           setIsOwner(ownerStatus);
+          // Assigned admins of this competition, or of the season above it, get the same controls.
+          if (user && !ownerStatus) {
+            supabase
+              .from("competition_managers")
+              .select("league_id")
+              .eq("user_id", user.id)
+              .in("league_id", [data.league_id, data.parent_league_id].filter(Boolean))
+              .limit(1)
+              .then(({ data: assigned }) => {
+                if (assigned?.length) setIsOwner(true);
+              });
+          }
           
           if (data.instagram_embed_url) {
             try {

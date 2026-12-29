@@ -1,0 +1,283 @@
+(node:28299) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+Rhys Farrell (Gloucester City Kings Senior Men I, Forward) v Worcester Wolves Senior Men
+Games: yours 11 (played 10), theirs 12. Built in 4.6s.
+
+Your minutes (when you play), Q1..Q4, one character a minute:
+  ░░░░░░▓░▓▓ ▓▓▓▓░░▓▓▓▓ ░░░▓▓▓▓▓██ █▓▓░▓░░░░░
+
+  ▓▓▓▓▓▓████ ▓▓▓███████ ▓▓████████ ▓▓▓█▓▓▓▓▓▓  Marcus Robinson (33.1 mpg, 11/12 g)
+  ▓▓▓▓▓▓▓▓▓▓ ▓▓▓▓▓▓▓▓▓▓ ▓▓▓░░▓▓▓▓▓ ▓▓▓▓▓▓▓▓▓▓  Harry Godwin (24.5 mpg, 12/12 g)
+  █████▓▓░░░ ▓▓█▓▓▓▓█▓▓ ████▓▓▓░·· ·░░▓▓▓▓██▓  Daijaun Julianni Antonio (27.5 mpg, 12/12 g)
+  ▓▓▓▓▓▓░░░▓ ▓░░░░░░░░▓ ▓▓░░░▓░░░░ ░░▓▓▓▓▓▓▓▓  Theodore Bailey (20.8 mpg, 12/12 g)
+  ▓▓▓▓▓▓▓░·░ ░░░░░▓▓▓░░ ▓▓▓▓▓▓░░░░ ·░░▓▓▓▓▓▓▓  Finlay Rennie (24.1 mpg, 10/12 g)
+  ▓▓▓░░▓░▓░░ ░░░░░░░░░░ ▓▓░▓▓░░░░· ·░░░░░░░░░  Christian Rufus Shaba (15.5 mpg, 12/12 g)
+  ······░░░░ ░░░░░░░··· ··░░░░░░░▓ ▓░░░░░░░·░  Rex Agbaso (14.8 mpg, 9/12 g)
+  ·······░░░ ░░░░░░░░░░ ······░░▓▓ ▓░░░····░░  Luke Baldwin (10.3 mpg, 11/12 g)
+  ······░░░░ ▓░░░░····· ····░···░░ ▓░░░░·····  Georgios Stergiopoulos (12.1 mpg, 9/12 g)
+  ·······░░▓ ░░░░░···░░ ····░░░░░░ ░░░░░░░░░░  Luan Ferreira (12.3 mpg, 9/12 g)
+
+=== Q1, 4:00 to 3:00  (you're on 53% of this window when you play) ===
+Expect this group: these five, or four of them, were out together in 5 of 12 games (all five in 0).
+
+ LIKELY. Marcus Robinson, Daijaun Julianni Antonio, Harry Godwin, Finlay Rennie, Christian Rufus Shaba
+    all five together 0/12 games, four or more of them 5/12
+    Defence (this five + units sharing four): 134 min, 265 possessions over 12 games.
+    DRtg 99.2 | opp eFG 47.4% | opp OREB 41.5% | TOV forced 19.2/100 | FT rate 28.1
+    Shots: rim 47/75, paint 17/51, mid 5/20, corner3 7/18, above3 22/72
+    - [attack] Doesn't force many turnovers: 19.2 per 100 possessions (team 24.6, league 21.8). Be patient.
+    - [attack] Gives up 38.9% from the corner three (7/18; team 31.8%, league 30.9%).
+
+ alt 1. Jesse Kilara, Daijaun Julianni Antonio, Rex Agbaso, Marcus Robinson, Finlay Rennie
+    all five together 1/12 games, four or more of them 2/12
+    Defence (this five + units sharing four): 39 min, 84 possessions over 9 games.
+    DRtg 82.1 | opp eFG 51.6% | opp OREB 43.6% | TOV forced 35.7/100 | FT rate 12.9
+    Shots: rim 17/28, paint 3/13, mid 0/3, corner3 0/1, above3 8/17
+    - [respect] Forces turnovers: 35.7 per 100 possessions (team 24.6, league 21.8). Value the ball.
+    - [attack] Gives up 47.1% from above-the-break three (8/17; team 27.8%, league 29.4%).
+    - [attack] More shots against them come at the rim: 45% (team 36%).
+    - [respect] Their best defensive group: 82.1 points per 100 possessions (team 92, league 91.5).
+
+ alt 2. Chukwudumekwu Okibe, Harry Godwin, Daijaun Julianni Antonio, Rex Agbaso, Marcus Robinson
+    all five together 1/12 games, four or more of them 2/12
+    Defence (this five + units sharing four): 34 min, 70 possessions over 7 games. Small sample.
+    DRtg 94.3 | opp eFG 51.9% | opp OREB 42.9% | TOV forced 30/100 | FT rate 33.3
+    Shots: rim 11/19, paint 4/8, mid 1/3, corner3 1/2, above3 7/22
+    - [attack] More shots against them come from above-the-break three: 41% (team 31%).
+    - [respect] Forces turnovers: 30 per 100 possessions (team 24.6, league 21.8). Value the ball.
+
+ Constants: Marcus Robinson 83%, Daijaun Julianni Antonio 72%
+ Likely matchup: Daijaun Julianni Antonio (Guard) or Christian Rufus Shaba (Centre)
+
+=== Q1, 2:00 to 0:00  (you're on 57% of this window when you play) ===
+Their rotation here isn't settled: these five, or four of them, were out together in only 4 of 12 games. Marcus Robinson is nearly always out there. The other options are below.
+
+ LIKELY. Marcus Robinson, Harry Godwin, Luan Ferreira, Christian Rufus Shaba, Rex Agbaso
+    all five together 1/12 games, four or more of them 4/12
+    Defence (this five + units sharing four): 43 min, 85 possessions over 6 games.
+    DRtg 125.9 | opp eFG 65.8% | opp OREB 53.7% | TOV forced 22.4/100 | FT rate 27.4
+    Shots: rim 21/28, paint 1/5, mid 2/6, corner3 5/10, above3 11/24
+    - [attack] Leaky unit: gives up 125.9 points per 100 possessions (team 92, league 91.5).
+    - [attack] Gives up 45.8% from above-the-break three (11/24; team 27.8%, league 29.4%).
+    - [attack] Concedes offensive boards: opponents get 53.7% of their misses back (team 42.6%, league 37.1%). Crash.
+    - [attack] Gives up 75% at the rim (21/28; team 61.9%, league 57.2%).
+
+ alt 1. Georgios Stergiopoulos, Theodore Bailey, Ridley Shema, Marcus Robinson, Luke Baldwin
+    all five together 1/12 games, four or more of them 1/12
+    Defence (this five + units sharing four): 11 min, 21 possessions over 3 games. Very small sample: treat as a hint only.
+    DRtg 128.6 | opp eFG 58.3% | opp OREB 22.2% | TOV forced 9.5/100 | FT rate 38.9
+    Shots: rim 2/3, paint 1/3, mid 0/1, corner3 2/3, above3 3/8
+
+ alt 2. Theodore Bailey, Harry Godwin, Christian Rufus Shaba, Luan Ferreira, Marcus Robinson
+    all five together 1/12 games, four or more of them 2/12
+    Defence (this five + units sharing four): 40 min, 72 possessions over 7 games. Small sample.
+    DRtg 130.6 | opp eFG 63.9% | opp OREB 44.4% | TOV forced 15.3/100 | FT rate 44.3
+    Shots: rim 16/24, paint 2/7, mid 2/7, corner3 4/7, above3 7/14
+    - [attack] Leaky unit: gives up 130.6 points per 100 possessions (team 92, league 91.5).
+    - [attack] Doesn't force many turnovers: 15.3 per 100 possessions (team 24.6, league 21.8). Be patient.
+    - [attack] Gives up 50% from above-the-break three (7/14; team 27.8%, league 29.4%).
+    - [attack] Fouls: 44.3 free throws per 100 shots (team 31). Get downhill.
+
+ Constants: Marcus Robinson 86%
+ Likely matchup: Rex Agbaso (Forward) or Luan Ferreira (Centre, likely)
+
+=== Q2, 10:00 to 6:00  (you're on 61% of this window when you play) ===
+Expect this group: these five, or four of them, were out together in 5 of 12 games (all five in 0).
+
+ LIKELY. Daijaun Julianni Antonio, Harry Godwin, Marcus Robinson, Theodore Bailey, Georgios Stergiopoulos
+    all five together 0/12 games, four or more of them 5/12
+    Defence (this five + units sharing four): 68 min, 136 possessions over 11 games.
+    DRtg 105.9 | opp eFG 54.3% | opp OREB 38.5% | TOV forced 22.1/100 | FT rate 42.9
+    Shots: rim 27/36, paint 8/19, mid 1/9, corner3 2/8, above3 11/31
+    - [attack] Gives up 75% at the rim (27/36; team 61.9%, league 57.2%).
+    - [attack] Leaky unit: gives up 105.9 points per 100 possessions (team 92, league 91.5).
+    - [attack] Fouls: 42.9 free throws per 100 shots (team 31). Get downhill.
+    - [attack] Gives up 35.5% from above-the-break three (11/31; team 27.8%, league 29.4%).
+
+ alt 1. Harry Godwin, Jesse Kilara, Christian Rufus Shaba, Daijaun Julianni Antonio, Marcus Robinson
+    all five together 2/12 games, four or more of them 3/12
+    Defence (this five + units sharing four): 95 min, 190 possessions over 10 games.
+    DRtg 93.7 | opp eFG 45.4% | opp OREB 47.4% | TOV forced 24.2/100 | FT rate 30.2
+    Shots: rim 31/51, paint 13/31, mid 3/17, corner3 4/8, above3 15/57
+    - [attack] Gives up 41.9% in the paint away from the rim (13/31; team 34.3%, league 39.5%).
+
+ alt 2. Georgios Stergiopoulos, Theodore Bailey, Ridley Shema, Daijaun Julianni Antonio, Marcus Robinson
+    all five together 1/12 games, four or more of them 2/12
+    Defence (this five + units sharing four): 22 min, 43 possessions over 5 games. Small sample.
+    DRtg 95.3 | opp eFG 50% | opp OREB 40% | TOV forced 30.2/100 | FT rate 22.2
+    Shots: rim 7/13, paint 3/6, mid 0/2, corner3 2/3, above3 4/12
+    - [respect] Forces turnovers: 30.2 per 100 possessions (team 24.6, league 21.8). Value the ball.
+    - [respect] Tough at the rim: opponents shoot 53.8% (7/13; team 61.9%, league 57.2%).
+
+ Constants: Daijaun Julianni Antonio 72%
+ Likely matchup: Theodore Bailey (Forward) or Georgios Stergiopoulos (Forward, likely)
+
+=== Q2, 4:00 to 0:00  (you're on 58% of this window when you play) ===
+Expect this group: these five, or four of them, were out together in 7 of 12 games (all five in 0).
+
+ LIKELY. Marcus Robinson, Daijaun Julianni Antonio, Harry Godwin, Finlay Rennie, Theodore Bailey
+    all five together 0/12 games, four or more of them 7/12
+    Defence (this five + units sharing four): 178 min, 352 possessions over 12 games.
+    DRtg 94.3 | opp eFG 45.5% | opp OREB 39.3% | TOV forced 20.2/100 | FT rate 32.9
+    Shots: rim 70/112, paint 18/52, mid 6/24, corner3 7/25, above3 19/80
+    - [attack] Doesn't force many turnovers: 20.2 per 100 possessions (team 24.6, league 21.8). Be patient.
+
+ alt 1. Harry Godwin, Christian Rufus Shaba, Daijaun Julianni Antonio, Marcus Robinson, Finlay Rennie
+    all five together 1/12 games, four or more of them 6/12
+    Defence (this five + units sharing four): 134 min, 265 possessions over 12 games.
+    DRtg 99.2 | opp eFG 47.4% | opp OREB 41.5% | TOV forced 19.2/100 | FT rate 28.1
+    Shots: rim 47/75, paint 17/51, mid 5/20, corner3 7/18, above3 22/72
+    - [attack] Doesn't force many turnovers: 19.2 per 100 possessions (team 24.6, league 21.8). Be patient.
+    - [attack] Gives up 38.9% from the corner three (7/18; team 31.8%, league 30.9%).
+
+ alt 2. Harry Godwin, Christian Rufus Shaba, Daijaun Julianni Antonio, Marcus Robinson, Luke Baldwin
+    all five together 1/12 games, four or more of them 6/12
+    Defence (this five + units sharing four): 83 min, 162 possessions over 12 games.
+    DRtg 105.6 | opp eFG 50.3% | opp OREB 48.4% | TOV forced 18.5/100 | FT rate 26.5
+    Shots: rim 32/48, paint 10/24, mid 4/14, corner3 6/12, above3 14/51
+    - [attack] Leaky unit: gives up 105.6 points per 100 possessions (team 92, league 91.5).
+    - [attack] Doesn't force many turnovers: 18.5 per 100 possessions (team 24.6, league 21.8). Be patient.
+    - [attack] Gives up 50% from the corner three (6/12; team 31.8%, league 30.9%).
+    - [attack] Concedes offensive boards: opponents get 48.4% of their misses back (team 42.6%, league 37.1%). Crash.
+
+ Constants: Marcus Robinson 83%, Daijaun Julianni Antonio 79%
+ Likely matchup: Theodore Bailey (Forward) or Daijaun Julianni Antonio (Guard)
+
+=== Q3, 7:00 to 3:00  (you're on 59% of this window when you play) ===
+Expect this group: these five, or four of them, were out together in 8 of 12 games (all five in 3).
+
+ LIKELY. Marcus Robinson, Daijaun Julianni Antonio, Finlay Rennie, Christian Rufus Shaba, Theodore Bailey
+    all five together 3/12 games, four or more of them 8/12
+    Defence (this five + units sharing four): 134 min, 266 possessions over 11 games.
+    DRtg 89.5 | opp eFG 46% | opp OREB 37.5% | TOV forced 22.9/100 | FT rate 24.7
+    Shots: rim 49/79, paint 17/48, mid 5/19, corner3 4/17, above3 17/59
+    - [respect] Tough from the corner three: opponents shoot 23.5% (4/17; team 31.8%, league 30.9%).
+
+ alt 1. Harry Godwin, Christian Rufus Shaba, Daijaun Julianni Antonio, Rex Agbaso, Marcus Robinson
+    all five together 2/12 games, four or more of them 5/12
+    Defence (this five + units sharing four): 96 min, 192 possessions over 12 games.
+    DRtg 103.6 | opp eFG 51.5% | opp OREB 47.7% | TOV forced 21.4/100 | FT rate 25.6
+    Shots: rim 36/54, paint 14/28, mid 4/13, corner3 7/16, above3 16/59
+    - [attack] Gives up 50% in the paint away from the rim (14/28; team 34.3%, league 39.5%).
+    - [attack] Leaky unit: gives up 103.6 points per 100 possessions (team 92, league 91.5).
+    - [attack] Gives up 43.8% from the corner three (7/16; team 31.8%, league 30.9%).
+    - [attack] Concedes offensive boards: opponents get 47.7% of their misses back (team 42.6%, league 37.1%). Crash.
+
+ alt 2. Harry Godwin, Jesse Kilara, Daijaun Julianni Antonio, Rex Agbaso, Marcus Robinson
+    all five together 1/12 games, four or more of them 3/12
+    Defence (this five + units sharing four): 46 min, 95 possessions over 11 games.
+    DRtg 86.3 | opp eFG 45% | opp OREB 46.6% | TOV forced 30.5/100 | FT rate 27.5
+    Shots: rim 12/24, paint 6/12, mid 0/7, corner3 3/5, above3 9/32
+    - [respect] Tough at the rim: opponents shoot 50% (12/24; team 61.9%, league 57.2%).
+    - [attack] More shots against them come from above-the-break three: 40% (team 31%).
+    - [respect] Forces turnovers: 30.5 per 100 possessions (team 24.6, league 21.8). Value the ball.
+    - [attack] Gives up 50% in the paint away from the rim (6/12; team 34.3%, league 39.5%).
+
+ Constants: Marcus Robinson 83%, Daijaun Julianni Antonio 74%
+ Likely matchup: Theodore Bailey (Forward) or Daijaun Julianni Antonio (Guard)
+
+=== Q3, 3:00 to 0:00  (you're on 79% of this window when you play) ===
+Expect this group: these five, or four of them, were out together in 5 of 12 games (all five in 1).
+
+ LIKELY. Marcus Robinson, Harry Godwin, Luke Baldwin, Rex Agbaso, Christian Rufus Shaba
+    all five together 1/12 games, four or more of them 5/12
+    Defence (this five + units sharing four): 43 min, 85 possessions over 7 games.
+    DRtg 102.4 | opp eFG 56.1% | opp OREB 51% | TOV forced 23.5/100 | FT rate 37.9
+    Shots: rim 16/24, paint 1/6, mid 2/5, corner3 4/9, above3 8/22
+    - [attack] Concedes offensive boards: opponents get 51% of their misses back (team 42.6%, league 37.1%). Crash.
+    - [attack] Leaky unit: gives up 102.4 points per 100 possessions (team 92, league 91.5).
+    - [attack] Gives up 36.4% from above-the-break three (8/22; team 27.8%, league 29.4%).
+
+ alt 1. Harry Godwin, Luan Ferreira, Rex Agbaso, Marcus Robinson, Luke Baldwin
+    all five together 1/12 games, four or more of them 4/12
+    Defence (this five + units sharing four): 33 min, 66 possessions over 7 games. Small sample.
+    DRtg 93.9 | opp eFG 49.1% | opp OREB 50% | TOV forced 24.2/100 | FT rate 34
+    Shots: rim 14/20, paint 1/6, mid 2/4, corner3 4/8, above3 2/15
+    - [attack] Concedes offensive boards: opponents get 50% of their misses back (team 42.6%, league 37.1%). Crash.
+    - [respect] Tough from above-the-break three: opponents shoot 13.3% (2/15; team 27.8%, league 29.4%).
+    - [attack] Gives up 70% at the rim (14/20; team 61.9%, league 57.2%).
+
+ alt 2. Theodore Bailey, Harry Godwin, Rex Agbaso, Marcus Robinson, Finlay Rennie
+    all five together 1/12 games, four or more of them 4/12
+    Defence (this five + units sharing four): 46 min, 95 possessions over 9 games.
+    DRtg 83.2 | opp eFG 42.8% | opp OREB 48.3% | TOV forced 26.3/100 | FT rate 35.5
+    Shots: rim 19/34, paint 5/17, mid 0/4, corner3 1/5, above3 4/15
+    - [attack] More shots against them come at the rim: 45% (team 36%).
+    - [attack] Concedes offensive boards: opponents get 48.3% of their misses back (team 42.6%, league 37.1%). Crash.
+    - [respect] Their best defensive group: 83.2 points per 100 possessions (team 92, league 91.5).
+    - [respect] Fewer shots against them come from above-the-break three: 20% (team 31%).
+
+ Constants: Marcus Robinson 85%, Harry Godwin 74%
+ Likely matchup: Rex Agbaso (Forward) or Luke Baldwin (Guard, likely)
+
+=== Q4, 10:00 to 7:00  (you're on 75% of this window when you play) ===
+Their rotation here isn't settled: these five, or four of them, were out together in only 3 of 12 games. Marcus Robinson is nearly always out there. The other options are below.
+
+ LIKELY. Marcus Robinson, Harry Godwin, Luke Baldwin, Rex Agbaso, Christian Rufus Shaba
+    all five together 1/12 games, four or more of them 3/12
+    Defence (this five + units sharing four): 43 min, 85 possessions over 7 games.
+    DRtg 102.4 | opp eFG 56.1% | opp OREB 51% | TOV forced 23.5/100 | FT rate 37.9
+    Shots: rim 16/24, paint 1/6, mid 2/5, corner3 4/9, above3 8/22
+    - [attack] Concedes offensive boards: opponents get 51% of their misses back (team 42.6%, league 37.1%). Crash.
+    - [attack] Leaky unit: gives up 102.4 points per 100 possessions (team 92, league 91.5).
+    - [attack] Gives up 36.4% from above-the-break three (8/22; team 27.8%, league 29.4%).
+
+ alt 1. Theodore Bailey, Harry Godwin, Rex Agbaso, Marcus Robinson, Finlay Rennie
+    all five together 1/12 games, four or more of them 1/12
+    Defence (this five + units sharing four): 46 min, 95 possessions over 9 games.
+    DRtg 83.2 | opp eFG 42.8% | opp OREB 48.3% | TOV forced 26.3/100 | FT rate 35.5
+    Shots: rim 19/34, paint 5/17, mid 0/4, corner3 1/5, above3 4/15
+    - [attack] More shots against them come at the rim: 45% (team 36%).
+    - [attack] Concedes offensive boards: opponents get 48.3% of their misses back (team 42.6%, league 37.1%). Crash.
+    - [respect] Their best defensive group: 83.2 points per 100 possessions (team 92, league 91.5).
+    - [respect] Fewer shots against them come from above-the-break three: 20% (team 31%).
+
+ alt 2. Theodore Bailey, Harry Godwin, Daijaun Julianni Antonio, Marcus Robinson, Chukwudumekwu Okibe
+    all five together 1/12 games, four or more of them 1/12
+    Defence (this five + units sharing four): 53 min, 101 possessions over 11 games.
+    DRtg 104 | opp eFG 49.4% | opp OREB 42.1% | TOV forced 19.8/100 | FT rate 40
+    Shots: rim 22/29, paint 2/11, mid 1/10, corner3 2/6, above3 7/24
+    - [attack] Gives up 75.9% at the rim (22/29; team 61.9%, league 57.2%).
+    - [attack] Leaky unit: gives up 104 points per 100 possessions (team 92, league 91.5).
+    - [attack] Doesn't force many turnovers: 19.8 per 100 possessions (team 24.6, league 21.8). Be patient.
+    - [attack] Fouls: 40 free throws per 100 shots (team 31). Get downhill.
+
+ Constants: Marcus Robinson 76%
+ Likely matchup: Rex Agbaso (Forward) or Luke Baldwin (Guard, likely)
+
+=== Q4, 6:00 to 5:00  (you're on 50% of this window when you play) ===
+Their rotation here isn't settled: these five, or four of them, were out together in only 4 of 12 games. Daijaun Julianni Antonio and Marcus Robinson are nearly always out there. The other options are below.
+
+ LIKELY. Daijaun Julianni Antonio, Marcus Robinson, Theodore Bailey, Finlay Rennie, Harry Godwin
+    all five together 1/12 games, four or more of them 4/12
+    Defence (this five + units sharing four): 178 min, 352 possessions over 12 games.
+    DRtg 94.3 | opp eFG 45.5% | opp OREB 39.3% | TOV forced 20.2/100 | FT rate 32.9
+    Shots: rim 70/112, paint 18/52, mid 6/24, corner3 7/25, above3 19/80
+    - [attack] Doesn't force many turnovers: 20.2 per 100 possessions (team 24.6, league 21.8). Be patient.
+
+ alt 1. Theodore Bailey, Daijaun Julianni Antonio, Rex Agbaso, Marcus Robinson, Finlay Rennie
+    all five together 1/12 games, four or more of them 4/12
+    Defence (this five + units sharing four): 105 min, 200 possessions over 11 games.
+    DRtg 86.5 | opp eFG 45.2% | opp OREB 41% | TOV forced 23.5/100 | FT rate 25.7
+    Shots: rim 36/63, paint 10/35, mid 3/13, corner3 3/11, above3 14/44
+
+ alt 2. Harry Godwin, Christian Rufus Shaba, Daijaun Julianni Antonio, Marcus Robinson, Finlay Rennie
+    all five together 1/12 games, four or more of them 3/12
+    Defence (this five + units sharing four): 134 min, 265 possessions over 12 games.
+    DRtg 99.2 | opp eFG 47.4% | opp OREB 41.5% | TOV forced 19.2/100 | FT rate 28.1
+    Shots: rim 47/75, paint 17/51, mid 5/20, corner3 7/18, above3 22/72
+    - [attack] Doesn't force many turnovers: 19.2 per 100 possessions (team 24.6, league 21.8). Be patient.
+    - [attack] Gives up 38.9% from the corner three (7/18; team 31.8%, league 30.9%).
+
+ Constants: Daijaun Julianni Antonio 75%, Marcus Robinson 72%
+ Likely matchup: Theodore Bailey (Forward) or Daijaun Julianni Antonio (Guard)
+
+Worcester team defence over these games: DRtg 92, eFG 46.4%, OREB 42.6%, TOV 24.6
+League: DRtg 91.5, eFG 45.9%, OREB 37.1%, TOV 21.8
+
+Caveats:
+ - Only 12 opponent games with lineup data (asked for 15).
+ - Overtime is left out.
+
+Wrote docs/rotation-scouting/worcester-test-run.json

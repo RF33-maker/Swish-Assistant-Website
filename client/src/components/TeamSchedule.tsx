@@ -12,6 +12,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { toast } from "@/hooks/use-toast";
 import { dayLabel, formatTipOff } from "@/lib/scores";
 import { useSaveTicketLink, useTicketLinks } from "@/lib/ticketLinks";
+import { track } from "@/lib/usage";
 
 const part = (iso: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...options }).format(new Date(iso));
@@ -40,6 +41,7 @@ function TicketLink({ fixture, url, className }: { fixture: TeamFixture; url: st
   return (
     <a
       href={url}
+      onClick={() => track("ticket_link_opened", { where: "schedule" })}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`Get tickets, ${fixture.isHome ? "vs" : "at"} ${clubDisplayName(fixture.opponent)}, ${fixtureDay(fixture.matchtime)}`}

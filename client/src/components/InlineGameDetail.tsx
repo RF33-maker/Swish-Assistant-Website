@@ -22,12 +22,14 @@ import { playerPath, teamPath } from "@shared/seo";
 import { gameRecap } from "@shared/recaps";
 import { normalizeEventPeriods, normalizeShotPeriods, periodBreakLabel, periodLabel } from "@/lib/periodLabel";
 import { isNativeApp } from "@/lib/nativeApp";
+import { useGameViewers } from "@/lib/gameViewers";
 import { playedInGame } from "@/lib/gamesPlayed";
 import AppGameView, { type AppGameTab } from "./game/app/AppGameView";
 import BrandedCourt from "./game/app/BrandedCourt";
 import PlayerQuickView, { type QuickViewPlayer } from "./game/app/PlayerQuickView";
 import AppPreGame from "./game/app/AppPreGame";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import { track } from "@/lib/usage";
 
 export interface GameInfo {
   date: string;
@@ -218,6 +220,11 @@ export function InlineGameDetail({
   const linkTab = rawLinkTab && !isNativeApp && rawLinkTab === "live" ? "feed" : rawLinkTab;
   const linkPlayerId = linkParams.get("player");
   const [activeTab, setActiveTab] = useState(() => linkTab || (isNativeApp && gameKey && lastAppTab.get(gameKey)) || "game");
+  /** A tab somebody pressed (not one a link opened). */
+  const openTab = (tab: string) => {
+    setActiveTab(tab);
+    track("game_tab_opened", { tab });
+  };
   // Bumped to quietly reload the box score while the game is on.
   const [refreshTick, setRefreshTick] = useState(0);
   const loadedKeyRef = useRef<string | null>(null);
@@ -700,6 +707,8 @@ export function InlineGameDetail({
   }, []);
 
   const isLive = ((gameInfo?.status || "").toLowerCase().includes("live") || gameInfo?.status?.toLowerCase() === "in_progress");
+  // The website counts its viewers too; only the app shows the number.
+  const viewers = useGameViewers(gameKey, isLive);
   const isFinalStatus = ["final", "finished", "completed"].includes((gameInfo?.status || "").toLowerCase());
   const hasStats = homePlayerStats.length > 0 || awayPlayerStats.length > 0;
   const isGamePlayed = isFinalStatus || isLive || hasStats;
@@ -818,7 +827,11 @@ export function InlineGameDetail({
       ?? [periodLabel(liveClock.period, liveClock.periodType), formatLiveClock(liveClock.clock)]
         .filter(Boolean).join(" · ")
     : null;
-  const BoxScoreTable = ({ players, teamName, score, color, totals }: { players: PlayerStat[]; teamName: string; score: number; color: string; totals: TeamStatRow | null }) => (
+  // Called as a function, not used as <BoxScoreTable />: a component made inside
+  // this render would be a new type each time, so React would rebuild both
+  // tables on every update (opening a player, a live refresh). On Android that
+  // briefly shortens the page and the scroll jumps up.
+  const boxScoreTable = (players: PlayerStat[], teamName: string, score: number, color: string, totals: TeamStatRow | null) => (
     <SharedBoxScore
       players={players.map(linked)}
       teamName={teamName}
@@ -971,8 +984,8 @@ export function InlineGameDetail({
             label: "Box Score",
             content: (
               <div className="space-y-6">
-                <BoxScoreTable players={homePlayerStats} teamName={hometeam} score={homeScore} color={colors.homeFill} totals={homeTeamStats} />
-                <BoxScoreTable players={awayPlayerStats} teamName={awayteam} score={awayScore} color={colors.awayFill} totals={awayTeamStats} />
+                {boxScoreTable(homePlayerStats, hometeam, homeScore, colors.homeFill, homeTeamStats)}
+                {boxScoreTable(awayPlayerStats, awayteam, awayScore, colors.awayFill, awayTeamStats)}
                 {capturedWithScorersTable && <ScorersTableNote />}
               </div>
             ),
@@ -1042,11 +1055,12 @@ export function InlineGameDetail({
         awayScore={isGamePlayed ? awayScore : null}
         state={isLive ? "live" : isFinalStatus || hasStats ? "final" : "upcoming"}
         liveLabel={liveLabel}
+        viewers={viewers}
         date={date}
         colors={colors}
         tabs={appTabs}
         tab={appTab}
-        onTab={(t) => { if (gameKey) lastAppTab.set(gameKey, t); setActiveTab(t); }}
+        onTab={(t) => { if (gameKey) lastAppTab.set(gameKey, t); openTab(t); }}
       >
         <PlayerQuickView
           player={quickPlayer}
@@ -1123,7 +1137,7 @@ export function InlineGameDetail({
               players={feedPlayers}
             />
           )}
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <Tabs value={activeTab} onValueChange={openTab} className="w-full">
             {/* Scrolls on a phone, where five labels don't fit; a fixed grid from md up. */}
             <TabsList className={showOnOff ? GAME_TAB_LIST_CLASS.replace("md:grid-cols-5", "md:grid-cols-6") : GAME_TAB_LIST_CLASS}>
               {TABS.map(([v, label]) => (
@@ -1152,8 +1166,8 @@ export function InlineGameDetail({
 
             {/* BOX SCORE TAB */}
             <TabsContent value="boxscore" className="mt-0 space-y-5">
-              <BoxScoreTable players={homePlayerStats} teamName={hometeam} score={homeScore} color={colors.homeFill} totals={homeTeamStats} />
-              <BoxScoreTable players={awayPlayerStats} teamName={awayteam} score={awayScore} color={colors.awayFill} totals={awayTeamStats} />
+              {boxScoreTable(homePlayerStats, hometeam, homeScore, colors.homeFill, homeTeamStats)}
+              {boxScoreTable(awayPlayerStats, awayteam, awayScore, colors.awayFill, awayTeamStats)}
               {capturedWithScorersTable && <ScorersTableNote />}
             </TabsContent>
 

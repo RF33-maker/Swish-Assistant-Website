@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import { App as CapacitorApp } from "@capacitor/app";
 import { registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { supabase } from "@/lib/supabase";
 import { toast } from "@/hooks/use-toast";
 import { isNativeApp, nativePlatform } from "@/lib/nativeApp";
+import { track } from "@/lib/usage";
+import { cleanTicketUrl } from "@shared/ticketLinks";
 
 /**
  * Push notifications in the app.
@@ -19,6 +22,8 @@ import { isNativeApp, nativePlatform } from "@/lib/nativeApp";
  *   "Allow" row or an alert switch on /notifications. Never at launch.
  * - Tapping an alert opens the page in its payload's `url` (a site path such
  *   as "/game/…"), so the sender decides where each alert lands.
+ *   One with a `link` as well (ticket reminders) then opens that outside page
+ *   in the phone's browser, with the app's page waiting behind it.
  *
  * Which alerts a user wants lives in notification_settings; the sender
  * (not built yet, see docs/notifications.md) reads both tables.
@@ -90,6 +95,21 @@ export function openAppSettings() {
   if (isNativeApp) void Device.openSettings();
 }
 
+/**
+ * Opens a page outside the app. Both shells hand a move to another site to the
+ * phone's browser and leave the app where it was, but iOS drops it unless the
+ * app is already in front, and a tapped alert arrives just before that.
+ */
+async function openOutside(link: string) {
+  const open = () => window.setTimeout(() => window.location.assign(link), 300);
+  if ((await CapacitorApp.getState()).isActive) return void open();
+  const listener = await CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+    if (!isActive) return;
+    void listener.remove();
+    open();
+  });
+}
+
 /** Run once at start-up, in the app only. */
 export async function installPush() {
   if (installed || !(await pushSupported())) return;
@@ -117,11 +137,14 @@ export async function installPush() {
 
   // Tapped alert: go to the page it names, inside the app.
   void PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
-    const url = (notification.data as { url?: unknown } | undefined)?.url;
+    track("alert_opened");
+    const { url, link } = (notification.data ?? {}) as { url?: unknown; link?: unknown };
     if (typeof url === "string" && url.startsWith("/")) {
       window.history.pushState(null, "", url);
       window.dispatchEvent(new PopStateEvent("popstate"));
     }
+    const outside = typeof link === "string" ? cleanTicketUrl(link) : null;
+    if (outside) void openOutside(outside);
   });
 
   // Signed in: (re)register so the token is tied to this account. Tokens can

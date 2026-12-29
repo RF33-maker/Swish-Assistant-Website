@@ -10,6 +10,7 @@
 import { timingSafeEqual } from "crypto";
 import type { Express, Request, Response } from "express";
 import { supabaseAdmin } from "./supabaseServiceClient";
+import { alertJobFailure } from "./jobAlerts";
 import { datesInWindow, parseDateOptions, parseGrades, parseResults, parseSeason, type NblGrade, type NblScoreRow } from "../shared/nblScores";
 
 const SITE = "https://basketballengland.co.uk";
@@ -197,9 +198,12 @@ export function registerNblScoreRoutes(app: Express, { requireAdmin }: Deps) {
     try {
       const out = await refreshNblScores();
       console.log("[NblScores] cron", JSON.stringify(out));
+      // Some pools saving doesn't make the run a success: the rest are missing from the card.
+      if (out.failedPools.length > 0) await alertJobFailure("Division Two scores", `Couldn't read ${out.failedPools.join(", ")}.`);
       res.json(out);
     } catch (err: any) {
       console.error("[NblScores] cron run failed", err?.message);
+      await alertJobFailure("Division Two scores", err?.message || "Unknown error");
       res.status(500).json({ error: err?.message || "Couldn't read the scores." });
     }
   });

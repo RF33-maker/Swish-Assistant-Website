@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { PlanSummaryRow } from "@/components/PlanSummaryRow";
+import { UsageSharingSwitch } from "@/components/UsageSharingSwitch";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/hooks/use-auth";
 import { Link, useLocation } from "wouter";
@@ -563,6 +564,8 @@ export default function AccountCentre() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
+            <UsageSharingSwitch />
+
             {/* Data export */}
             <div>
               <h3 className="text-sm font-semibold text-[color:var(--ch-text)] mb-1 flex items-center gap-2">

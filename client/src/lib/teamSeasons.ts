@@ -1,3 +1,5 @@
+import { competitionSeasonLabel as readSeason } from "@shared/competitionSeason";
+
 export type TeamSeasonCompetition = {
   league_id: string;
   name?: string | null;
@@ -25,6 +27,10 @@ export function competitionShortName(name: string | null | undefined): string {
 }
 
 function seasonLabel(competition: TeamSeasonCompetition): string {
+  // The short "26-27" form, which the four-digit patterns below would miss.
+  const named = readSeason(competition);
+  if (/^20\d{2}\/\d{2}$/.test(named)) return named;
+
   const source = `${competition.season || ""} ${competition.name || ""}`.trim();
   const range = source.match(/((?:19|20)\d{2})\s*[-/]\s*((?:19|20)?\d{2})/);
   if (range) {

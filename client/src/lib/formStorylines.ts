@@ -1,4 +1,5 @@
 import { isCupCompetition, shortCompetition, type Storyline, type StorylineTeamRow, type StorylineVisual } from "@/lib/gameStorylines";
+import { clubDisplayName } from "@shared/teamIdentity";
 import { shortDate, type RecentGame } from "@/lib/recentStandouts";
 
 /**
@@ -77,6 +78,7 @@ function runLength(results: TeamResult[], won: boolean): number {
 }
 
 const avgMargin = (rs: TeamResult[]) => rs.reduce((s, r) => s + r.pts - r.opp, 0) / Math.max(1, rs.length);
+const record = (rs: TeamResult[]) => `${rs.filter((r) => r.won).length}–${rs.filter((r) => !r.won).length}`;
 const signed = (v: number) => `${v > 0 ? "+" : ""}${fmt(v)}`;
 
 /**
@@ -105,6 +107,8 @@ export function teamFormStorylines(opts: {
     const won = results[0].won;
     const n = runLength(results, won);
     streaks[side] = { won, n };
+    const subject = clubDisplayName(team);
+    const season = { value: record(results), label: "Season" };
     const base = { kind: "form" as const, side, scope: scope(results.length) };
 
     if (won && n === results.length) {
@@ -113,6 +117,7 @@ export function teamFormStorylines(opts: {
         eyebrow: "Unbeaten",
         headline: `${team} are ${wins}–0`,
         detail: `Still perfect in ${comp}, winning by ${fmt(avgMargin(results))} points a game`,
+        card: { subject, headline: "Still unbeaten", figures: [{ value: record(results), label: "Record" }, { value: signed(avgMargin(results)), label: "Avg margin" }] },
         visual: strip(results, n),
         priority: 90 + Math.min(n, 8),
       });
@@ -131,6 +136,7 @@ export function teamFormStorylines(opts: {
           ? `${team} have won ${n} straight after a ${beforeWins}–${before.length - beforeWins} start`
           : `${team} have won ${n} straight`,
         detail: `By ${fmt(avgMargin(run))} points a game. The last loss was to ${lastLoss.opponent} on ${dayMonth(lastLoss.date)}`,
+        card: { subject, headline: `${n} wins in a row`, figures: [{ value: signed(avgMargin(run)), label: "Avg margin" }, season] },
         visual: strip(results, n),
         priority: Math.min(94, 72 + n * 3 + (turnaround ? 4 : 0)),
       });
@@ -145,6 +151,7 @@ export function teamFormStorylines(opts: {
         detail: lastWin
           ? `Beaten by ${fmt(-avgMargin(results.slice(0, n)))} a game. The last win was over ${lastWin.opponent} on ${dayMonth(lastWin.date)}`
           : `Still looking for a first win in ${comp} (0–${losses})`,
+        card: { subject, headline: lastWin ? `${n} losses in a row` : "Chasing a first win", figures: [{ value: signed(avgMargin(results.slice(0, n))), label: "Avg margin" }, season] },
         visual: strip(results, n),
         priority: 54 + n * 2,
       });
@@ -163,6 +170,7 @@ export function teamFormStorylines(opts: {
         detail: won
           ? `Beat ${last.opponent} ${last.pts}–${last.opp} on ${dayMonth(last.date)}`
           : `Beaten ${last.opp}–${last.pts} by ${last.opponent} on ${dayMonth(last.date)}`,
+        card: { subject, headline: `${prior}-game ${won ? "skid" : "win streak"} over`, figures: [{ value: `${last.pts}–${last.opp}`, label: "Last game" }, season] },
         visual: strip(results, prior + 1),
         priority: 60 + prior,
       });
@@ -181,6 +189,7 @@ export function teamFormStorylines(opts: {
           ...base, id: `form-five-${side}`,
           eyebrow: "Hot form",
           headline: `${team} have won ${w5} of their last 5`,
+          card: { subject, headline: `${w5} wins in 5`, figures: [{ value: signed(avgMargin(five)), label: "Avg margin" }, season] },
           detail: fiveDetail,
           visual: strip(results, 5),
           priority: 64,
@@ -190,6 +199,7 @@ export function teamFormStorylines(opts: {
           ...base, id: `form-five-${side}`,
           eyebrow: "Struggling",
           headline: `${team} have lost ${5 - w5} of their last 5`,
+          card: { subject, headline: `${5 - w5} losses in 5`, figures: [{ value: signed(avgMargin(five)), label: "Avg margin" }, season] },
           detail: fiveDetail,
           visual: strip(results, 5),
           priority: 46,
@@ -209,6 +219,11 @@ export function teamFormStorylines(opts: {
       eyebrow: "Something has to give",
       headline: `W${h.n} meets W${a.n}`,
       detail: `${opts.home.team} and ${opts.away.team} are both on winning runs in ${comp}: one of them ends here`,
+      card: {
+        subject: "Something has to give",
+        headline: "One streak ends here",
+        figures: [{ value: `W${h.n}`, label: clubDisplayName(opts.home.team) }, { value: `W${a.n}`, label: clubDisplayName(opts.away.team) }],
+      },
       scope: opts.competitionName || undefined,
       priority: 97,
     });
@@ -307,6 +322,13 @@ export function playerFormStorylines(
         detail: useDD
           ? `${fmt(avg(run, "pts"))} points, ${fmt(avg(run, "reb"))} rebounds and ${fmt(avg(run, "ast"))} assists a game over the run for ${team}`
           : `${fmt(avg(run, "pts"))} points a game over the run for ${team}${comps.length > 1 && new Set(run.map((g) => g.leagueId)).size > 1 ? ", across competitions" : ""}`,
+        card: {
+          subject: name,
+          headline: useDD ? `${n} straight double-doubles` : `${pts!.t}+ in ${n} straight`,
+          figures: useDD
+            ? (["pts", "reb", "ast"] as const).map((k) => ({ value: fmt(avg(run, k)), label: STAT_UNIT[k] }))
+            : [{ value: fmt(avg(run, "pts")), label: "PPG" }, { value: String(Math.max(...run.map((g) => g.pts))), label: "High" }],
+        },
         scope: scopeOf(run),
         player,
         visual: useDD
@@ -340,6 +362,7 @@ export function playerFormStorylines(
       eyebrow: "Heating up",
       headline: `${name} is heating up`,
       detail: `${fmt(best.recent)} ${unit} over the last three games, up from ${fmt(best.normal)} across the season`,
+      card: { subject: name, headline: "Heating up", figures: [{ value: fmt(best.recent), label: `${unit} last 3` }, { value: fmt(best.normal), label: `${unit} season` }] },
       scope: `${here[0].competition} · last 3 of ${plural(season.games, "game")}`,
       player,
       visual: bars(best.k, played.filter((g) => g.leagueId === opts.currentLeagueId), 3, `${STAT_NAME[best.k]}, game by game`, { value: best.normal, label: `Season ${fmt(best.normal)}` }),

@@ -13,6 +13,8 @@ import AppIntro, { shouldPlayIntro } from "@/components/AppIntro";
 import AppAuthGate from "@/components/app/AppAuthGate";
 import AppTour from "@/components/app/AppTour";
 import AppOnboarding from "@/components/app/AppOnboarding";
+import AppUsagePrompt from "@/components/app/AppUsagePrompt";
+import { UsageTracker } from "@/components/UsageTracker";
 import { isNativeApp } from "@/lib/nativeApp";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import NotFound from "@/pages/not-found";
@@ -77,11 +79,13 @@ const PlusPage = lazyWithReload(() => import("@/pages/plus"));
 const ProPlayerPage = lazyWithReload(() => import("@/pages/pro-player"));
 const PrepPage = lazyWithReload(() => import("@/pages/prep"));
 const PlayerScoutPage = lazyWithReload(() => import("@/pages/player-scout"));
+const RotationScoutPage = lazyWithReload(() => import("@/pages/rotation-scout"));
 const InboxPage = lazyWithReload(() => import("@/pages/inbox"));
 const InboxItemPage = lazyWithReload(() => import("@/pages/inbox").then((m) => ({ default: m.InboxItemPage })));
 const CoachAccessSuccessPage = lazyWithReload(() => import("@/pages/coach-access-success"));
 const CoachAccessAdminPage = lazyWithReload(() => import("@/pages/admin/coach-access"));
 const GameTimesAdminPage = lazyWithReload(() => import("@/pages/admin/game-times"));
+const FinalsAdminPage = lazyWithReload(() => import("@/pages/admin/finals"));
 const FeedCommentsAdminPage = lazyWithReload(() => import("@/pages/admin/feed-comments"));
 const MediaSpotlightPage = lazyWithReload(() => import("@/pages/media/MediaSpotlightPage"));
 const PhotographersDirectoryPage = lazyWithReload(() => import("@/pages/media/PhotographersDirectoryPage"));
@@ -208,6 +212,7 @@ function Router() {
       <Route path="/plus/pro-player" component={ProPlayerPage} />
       <Route path="/prep" component={PrepPage} />
       <Route path="/scout" component={PlayerScoutPage} />
+      <Route path="/rotation-scout" component={RotationScoutPage} />
       <Route path="/inbox" component={InboxPage} />
       <Route path="/inbox/:id" component={InboxItemPage} />
       {/* The app has one game view (inside the competition page); /game/<key> only finds it. */}
@@ -247,9 +252,11 @@ function Router() {
       <AdminRoute path="/social-tools" component={SocialToolsPage} />
       <AdminRoute path="/api-widgets" component={WidgetBuilder} />
 
+      {/* Signed in only: each page shows just the leagues you're an admin of. */}
+      <ProtectedRoute path="/league-management" component={LeagueManagement} />
+      <ProtectedRoute path="/league-admin/:slug" component={LeagueAdmin} />
+
       {/* Admin-only routes — require app_metadata.role === "admin" */}
-      <AdminRoute path="/league-management" component={LeagueManagement} />
-      <AdminRoute path="/league-admin/:slug" component={LeagueAdmin} />
       <AdminRoute path="/teams/:slug" component={TeamsList} />
       <AdminRoute path="/league-teams/:slug" component={LeagueTeams} />
       <AdminRoute path="/team-logos/:slug" component={TeamLogoManager} />
@@ -263,6 +270,7 @@ function Router() {
       <AdminRoute path="/admin/media" component={MediaSpotlightAdminPage} />
       <AdminRoute path="/admin/coach-access" component={CoachAccessAdminPage} />
       <AdminRoute path="/admin/game-times" component={GameTimesAdminPage} />
+      <AdminRoute path="/admin/finals" component={FinalsAdminPage} />
       <AdminRoute path="/admin/media" component={MediaSpotlightAdminPage} />
       <AdminRoute path="/admin/feed-comments" component={FeedCommentsAdminPage} />
 
@@ -279,7 +287,8 @@ function Router() {
  */
 function ConditionalAnalytics() {
   const hasConsent = useAnalyticsConsent();
-  return hasConsent ? <Analytics /> : null;
+  // Vercel's page counts are for the website: the app has no server of its own to load them from.
+  return hasConsent && !isNativeApp ? <Analytics /> : null;
 }
 
 function App() {
@@ -305,11 +314,13 @@ function App() {
                   {isNativeApp && <AppAuthGate />}
                   {isNativeApp && <AppTour />}
                   {isNativeApp && <AppOnboarding />}
+                  {isNativeApp && <AppUsagePrompt />}
                   {/* The home-screen Team widget offers the teams you follow. */}
                   {isNativeApp && <TeamWidgetSync />}
                   {intro && <AppIntro />}
                   <ConditionalAnalytics />
-                  {/* The app sets essential storage only, so it has nothing to ask. */}
+                  <UsageTracker />
+                  {/* The app asks in its first-run setup instead (AppUsagePrompt). */}
                   {!isNativeApp && <CookieBanner />}
                 </AskSwishProvider>
               </TooltipProvider>

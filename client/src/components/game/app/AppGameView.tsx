@@ -21,6 +21,7 @@ import {
   roundBtn, useBannerProgress, useCutOutLogo, useHtmlClass,
 } from "@/components/app/appChrome";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import { ViewerCount } from "@/components/game/ViewerCount";
 
 /**
  * The app's game screen. The teams' colours fill the top of the screen, up
@@ -58,6 +59,8 @@ interface AppGameViewProps {
   state: "live" | "final" | "upcoming";
   /** "Q3 · 4:12" or "Halftime" while live. */
   liveLabel?: string | null;
+  /** How many people have the live game open, when there are enough to show. */
+  viewers?: number | null;
   date?: string | null;
   colors: MatchupColors;
   tabs: AppGameTab[];
@@ -248,7 +251,7 @@ function FollowSheet({ open, onOpenChange, homeTeam, awayTeam, leagueId, leagueS
 }
 
 export default function AppGameView({
-  gameKey, leagueId, leagueSlug, competitionName, homeTeam, awayTeam, homeScore, awayScore, state, liveLabel, date,
+  gameKey, leagueId, leagueSlug, competitionName, homeTeam, awayTeam, homeScore, awayScore, state, liveLabel, viewers, date,
   colors, tabs, tab, onTab, loading = false, children,
 }: AppGameViewProps) {
   const [location, navigate] = useLocation();
@@ -348,6 +351,7 @@ export default function AppGameView({
         <PulseDot /> Live
       </span>
       {liveLabel && <span className="mt-1.5 text-[13px] font-semibold tabular-nums text-white whitespace-nowrap">{liveLabel}</span>}
+      {viewers != null && <ViewerCount count={viewers} label className="mt-1 text-[12px] text-white/85" />}
     </>
   ) : (
     <span className="rounded-full bg-black/30 px-2.5 py-[3px] text-[11px] font-bold uppercase tracking-[0.14em] text-white ring-1 ring-inset ring-white/20">

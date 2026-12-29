@@ -50,6 +50,7 @@ async function cachedReport(claimId: string, load: () => ReturnType<typeof playe
   const hit = cache.get(claimId);
   if (hit && Date.now() - hit.at < REPORT_TTL_MS) return hit.value;
   const value = await load();
+  if (value.report?.plan?.rotationFailed) return value; // half a report: build it again next time
   cache.set(claimId, { at: Date.now(), value });
   return value;
 }
@@ -129,6 +130,8 @@ async function scoutForClaim(
   const full = await playerReportFor(claimCtx, { now: ctx.now, schedule: ctx.schedule, sameSide: ctx.sameSide, ai: !ctx.dryRun });
   const report = full.report;
   if (!report || report.player.line.gp < 2) return { ...base, ...about, outcome: "no data", detail: report?.empty ?? undefined };
+  // Half a report: leave it for the next run, unless the game is close.
+  if (report.plan?.rotationFailed && new Date(light.fixture.matchtime).getTime() - ctx.now.getTime() > 8 * 3_600_000) return { ...base, ...about, outcome: "failed", detail: "rotations couldn't be read; next run tries again" };
   const matchups = report.matchups.map((m) => `${m.name} (${m.position.position}${m.position.source === "likely" ? ", likely" : ""})`);
   if (ctx.dryRun) return { ...base, ...about, matchups, outcome: "would deliver", detail: playerScoutInboxItem(report).summary ?? undefined };
   const itemId = await deliverToInboxWithId(claim.user_id, playerScoutInboxItem(report));

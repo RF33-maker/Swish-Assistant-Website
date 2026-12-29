@@ -7,6 +7,7 @@ import SiteHeader, { SITE_RAIL_OFFSET } from "@/components/layout/SiteHeader";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TeamLogo } from "@/components/TeamLogo";
 import PlayerQuickView, { type QuickViewPlayer } from "@/components/game/app/PlayerQuickView";
+import { useStoredState } from "@/hooks/useStoredState";
 import { useTeamBranding } from "@/hooks/useTeamBranding";
 import { ensureContrast } from "@/lib/colorContrast";
 import { extractTeamColors } from "@/lib/colorExtractor";
@@ -32,6 +33,8 @@ import { SwishLoader } from "@/components/ui/swish-loader";
  * sort by any column. We host more than one league, so a League picker sits
  * on top; it opens on the league you follow (or a followed team's league).
  * Everything is in the URL, so back from a player returns to the same table.
+ * The last table is also kept for the session: the tab links to a bare /stats,
+ * which reopens it. Only a fresh start of the app goes back to your league.
  */
 
 type View = "players" | "teams" | "lineups";
@@ -268,7 +271,12 @@ function Empty({ title, detail }: { title: string; detail?: string }) {
 
 export default function StatsPage() {
   const [, setLocation] = useLocation();
-  const params = new URLSearchParams(useSearch());
+  const search = useSearch();
+  const [lastSearch, setLastSearch] = useStoredState("sa_stats_last_search", "", "session");
+  useEffect(() => {
+    if (search) setLastSearch(search);
+  }, [search, setLastSearch]);
+  const params = new URLSearchParams(search || lastSearch);
   const view: View = params.get("view") === "teams" ? "teams" : params.get("view") === "lineups" ? "lineups" : "players";
   const mode: Mode = params.get("mode") === "tot" ? "tot" : params.get("mode") === "p40" && view === "players" ? "p40" : "pg";
   const page = Math.max(1, Number(params.get("page")) || 1);
@@ -324,6 +332,7 @@ export default function StatsPage() {
     if (q.get("view") === "players") q.delete("view");
     if (q.get("page") === "1") q.delete("page");
     const s = q.toString();
+    setLastSearch(s);
     setLocation(s ? `/stats?${s}` : "/stats", { replace: true });
   };
 
