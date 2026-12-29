@@ -22,6 +22,7 @@ import { playerPath, teamPath } from "@shared/seo";
 import { gameRecap } from "@shared/recaps";
 import { normalizeEventPeriods, normalizeShotPeriods, periodBreakLabel, periodLabel } from "@/lib/periodLabel";
 import { isNativeApp } from "@/lib/nativeApp";
+import { useGameViewers } from "@/lib/gameViewers";
 import { playedInGame } from "@/lib/gamesPlayed";
 import AppGameView, { type AppGameTab } from "./game/app/AppGameView";
 import BrandedCourt from "./game/app/BrandedCourt";
@@ -700,6 +701,8 @@ export function InlineGameDetail({
   }, []);
 
   const isLive = ((gameInfo?.status || "").toLowerCase().includes("live") || gameInfo?.status?.toLowerCase() === "in_progress");
+  // The website counts its viewers too; only the app shows the number.
+  const viewers = useGameViewers(gameKey, isLive);
   const isFinalStatus = ["final", "finished", "completed"].includes((gameInfo?.status || "").toLowerCase());
   const hasStats = homePlayerStats.length > 0 || awayPlayerStats.length > 0;
   const isGamePlayed = isFinalStatus || isLive || hasStats;
@@ -1046,6 +1049,7 @@ export function InlineGameDetail({
         awayScore={isGamePlayed ? awayScore : null}
         state={isLive ? "live" : isFinalStatus || hasStats ? "final" : "upcoming"}
         liveLabel={liveLabel}
+        viewers={viewers}
         date={date}
         colors={colors}
         tabs={appTabs}

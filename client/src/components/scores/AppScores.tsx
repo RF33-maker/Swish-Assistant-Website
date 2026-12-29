@@ -7,6 +7,7 @@ import ScoreGameCard from "@/components/scores/ScoreGameCard";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { addDays, ukToday, useDayGames, usePrefetchNeighbourWeeks, useWeekCounts, weekStart, type DayGame, type DayLeague } from "@/lib/dayScores";
 import { useMyGames } from "@/lib/myGames";
+import { shownViewers, useViewerCounts } from "@/lib/gameViewers";
 import { SwishLoader } from "@/components/ui/swish-loader";
 
 /**
@@ -125,6 +126,7 @@ export default function AppScores() {
     .map(([d]) => d)
     .sort()[0];
   const my = useMyGames();
+  const viewerCounts = useViewerCounts((games ?? []).filter((g) => g.kind === "live").map((g) => g.game_key));
 
   const go = (next: { date?: string; league?: string }) => {
     const d = next.date ?? date;
@@ -235,7 +237,7 @@ export default function AppScores() {
               <span className="shrink-0 text-[12px] tabular-nums text-[color:var(--ch-muted)]">{g.games.length}</span>
             </div>
             <div className="flex flex-col gap-2.5">
-              {g.games.map((game) => <ScoreGameCard key={game.game_key} game={game} kind={game.kind} hideLeague />)}
+              {g.games.map((game) => <ScoreGameCard key={game.game_key} game={game} kind={game.kind} hideLeague viewers={shownViewers(viewerCounts?.get(game.game_key))} />)}
             </div>
           </section>
         ))}

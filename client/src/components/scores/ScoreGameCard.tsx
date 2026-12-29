@@ -4,6 +4,7 @@ import { TeamLogo } from "@/components/TeamLogo";
 import { normalizeTeamName } from "@/lib/teamUtils";
 import { formatTipOff, liveLabel, type ScoreGame } from "@/lib/scores";
 import { LiveDot } from "@/components/ui/live-dot";
+import { ViewerCount } from "@/components/game/ViewerCount";
 
 function TeamRow({
   name, leagueId, score, muted, starred,
@@ -38,7 +39,7 @@ function tipOffDay(iso: string): string {
 }
 
 /** One game as a small scoreboard: league and status on top, a line per team. */
-export default function ScoreGameCard({ game, kind, hideLeague = false, isStarred, withDay = false }: {
+export default function ScoreGameCard({ game, kind, hideLeague = false, isStarred, withDay = false, viewers }: {
   game: ScoreGame;
   kind: "live" | "upcoming" | "result";
   /** Under a league heading, the card needn't name it again. */
@@ -47,6 +48,8 @@ export default function ScoreGameCard({ game, kind, hideLeague = false, isStarre
   isStarred?: (team: string) => boolean;
   /** Upcoming games outside a day heading say which day as well as the time. */
   withDay?: boolean;
+  /** Live games: how many people have the game open, when there are enough to show. */
+  viewers?: number | null;
 }) {
   const hasScores = game.home_score != null && game.away_score != null;
   const homeWon = kind === "result" && hasScores && game.home_score! > game.away_score!;
@@ -61,6 +64,7 @@ export default function ScoreGameCard({ game, kind, hideLeague = false, isStarre
         <span className="truncate text-slate-500 dark:text-neutral-400">{hideLeague ? (kind === "upcoming" ? "Tip-off" : "") : game.league_name}</span>
         {kind === "live" ? (
           <span className="flex items-center gap-1.5 shrink-0 font-semibold text-red-600 dark:text-red-400">
+            {viewers != null && <ViewerCount count={viewers} className="mr-1.5 text-slate-500 dark:text-neutral-400" />}
             <LiveDot />
             {liveLabel(game.status)}
           </span>
