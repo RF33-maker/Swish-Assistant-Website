@@ -60,7 +60,7 @@ export default function CookiePolicyPage() {
               <td className="p-3 border border-[color:var(--ch-border)] font-medium text-[color:var(--ch-text)]">Analytics</td>
               <td className="p-3 border border-[color:var(--ch-border)]">
                 Counts of the pages you open and the features you use (such as following a team or
-                sharing a page), to help us improve Swish. When you are signed in they are linked to
+                sharing a page), and crash reports from the iPhone app, to help us improve Swish. When you are signed in they are linked to
                 your account by a code. They never include your name, your email, your network
                 address or the questions you ask.
               </td>
@@ -93,7 +93,8 @@ export default function CookiePolicyPage() {
       <div className="mb-6"><UsageSharingSwitch /></div>
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-6">
         You can change your mind at any time with this switch, which is also in Account → Your data
-        rights. Turning it off stops the counting on this device straight away. You can also manage or
+        rights. Turning it off stops the counting, and the iPhone app's crash reports, on this device
+        straight away. You can also manage or
         block cookies in your browser's privacy settings, but blocking strictly necessary cookies
         will prevent you from signing in.
       </p>

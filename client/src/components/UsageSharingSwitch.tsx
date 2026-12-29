@@ -16,7 +16,7 @@ export function UsageSharingSwitch() {
       <span className="min-w-0">
         <span className="block text-[15px] font-semibold text-[color:var(--ch-text)]">Share how I use Swish</span>
         <span className="mt-0.5 block text-sm leading-snug text-[color:var(--ch-text-2)]">
-          Lets us count the pages and features you use on this device, to improve Swish.
+          Lets us count the pages and features you use on this device, and get crash reports from the iPhone app, to improve Swish.
         </span>
       </span>
       <Switch

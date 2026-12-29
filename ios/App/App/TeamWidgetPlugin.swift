@@ -1,7 +1,6 @@
 import Foundation
 import Capacitor
 import WidgetKit
-import PostHog
 
 /// Hands the teams you follow to the home-screen Team widget.
 ///
@@ -45,8 +44,7 @@ public class TeamWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         if changed {
             WidgetCenter.shared.reloadTimelines(ofKind: "TeamWidget")
-            PostHogSDK.shared.capture("team_widget_teams_updated", properties: ["team_count": teams.count])
-            PostHogSDK.shared.logger?.info("team widget teams updated", attributes: ["team_count": teams.count])
+            UsageReporting.count(.teamWidgetTeamsUpdated, ["team_count": teams.count])
         }
         call.resolve(["count": teams.count])
     }

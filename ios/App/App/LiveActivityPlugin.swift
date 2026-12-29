@@ -1,7 +1,6 @@
 import Foundation
 import Capacitor
 import UIKit
-import PostHog
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -90,12 +89,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 content: ActivityContent(state: state, staleDate: nil),
                 pushType: .token
             )
-            PostHogSDK.shared.capture("live_activity_started", properties: [
-                "game_key": gameKey,
-                "league": attributes.league ?? "",
-                "game_status": state.status
-            ])
-            PostHogSDK.shared.logger?.info("live activity started", attributes: ["game_key": gameKey, "game_status": state.status])
+            UsageReporting.count(.liveActivityStarted, ["league": attributes.league ?? "", "game_status": state.status])
             var answered = false
             Task {
                 for await data in activity.pushTokenUpdates {
@@ -109,8 +103,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         } catch {
-            PostHogSDK.shared.capture("live_activity_start_failed", properties: ["game_key": gameKey])
-            PostHogSDK.shared.logger?.error("live activity start failed", attributes: ["game_key": gameKey, "error_type": String(describing: type(of: error))])
+            UsageReporting.count(.liveActivityStartFailed)
             call.reject(error.localizedDescription, "START_FAILED")
         }
     }
@@ -128,10 +121,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 endedCount += 1
             }
             if endedCount > 0 {
-                PostHogSDK.shared.capture("live_activity_ended", properties: [
-                    "game_key": gameKey ?? "all",
-                    "ended_count": endedCount
-                ])
+                UsageReporting.count(.liveActivityEnded, ["ended_count": endedCount])
             }
             call.resolve()
         }

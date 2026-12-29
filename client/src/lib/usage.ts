@@ -1,5 +1,7 @@
 import { App } from "@capacitor/app";
+import { registerPlugin } from "@capacitor/core";
 import { isNativeApp, nativePlatform } from "@/lib/nativeApp";
+import { createNativeUsage } from "@/lib/nativeUsage";
 import { CONSENT_EVENT, readChoice, usageConfigured } from "@/lib/usageConsent";
 import type { UsageEventName, UsageEvents } from "@/lib/usageEvents";
 import { createUsageSender, type UsageSender } from "@/lib/usageSender";
@@ -12,6 +14,13 @@ import { createUsageSender, type UsageSender } from "@/lib/usageSender";
 
 let sender: UsageSender | null = null;
 
+// Only the iPhone app has a side of its own that reports anything.
+const Device = registerPlugin<{ setUsage(answer: { allowed: boolean; person?: string }): Promise<void> }>("Device");
+const native =
+  nativePlatform === "ios"
+    ? createNativeUsage((answer) => void Device.setUsage(answer).catch((err) => console.error("[usage] telling the app failed", err)))
+    : null;
+
 /** Counts one thing somebody did. Safe to call anywhere: it does nothing without their yes. */
 export function track<E extends UsageEventName>(event: E, ...rest: UsageEvents[E] extends Record<string, never> ? [] : [UsageEvents[E]]) {
   sender?.track(event, rest[0] ?? {});
@@ -20,10 +29,12 @@ export function track<E extends UsageEventName>(event: E, ...rest: UsageEvents[E
 /** Who is signed in, once that's known. */
 export function setUsagePerson(id: string | null, role: "visitor" | "member" | "coach" | "admin") {
   sender?.setPerson(id, role);
+  native?.setPerson(id);
 }
 
 /** Run once at start-up. */
 export function installUsage() {
+  if (!usageConfigured) native?.setAllowed(false);
   if (!usageConfigured || sender) return;
   const created = createUsageSender({
     key: import.meta.env.VITE_POSTHOG_KEY,
@@ -39,11 +50,15 @@ export function installUsage() {
     post: (url, body, leaving) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: leaving }),
   });
   sender = created;
-  created.setAllowed(readChoice() === "all");
+  const setAllowed = (allowed: boolean) => {
+    created.setAllowed(allowed);
+    native?.setAllowed(allowed);
+  };
+  setAllowed(readChoice() === "all");
 
-  window.addEventListener(CONSENT_EVENT, (e) => created.setAllowed(((e as CustomEvent).detail ?? readChoice()) === "all"));
+  window.addEventListener(CONSENT_EVENT, (e) => setAllowed(((e as CustomEvent).detail ?? readChoice()) === "all"));
   // Answered in another tab.
-  window.addEventListener("storage", () => created.setAllowed(readChoice() === "all"));
+  window.addEventListener("storage", () => setAllowed(readChoice() === "all"));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void created.flush(true);
   });

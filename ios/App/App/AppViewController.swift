@@ -1,7 +1,6 @@
 import UIKit
 import Capacitor
 import Photos
-import PostHog
 
 /// The app's web view. It exists to register the app's own plugins, which
 /// live in this target rather than in an npm package.
@@ -60,7 +59,7 @@ public class PhotosPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                PostHogSDK.shared.capture("photos_access_denied")
+                UsageReporting.count(.photosAccessDenied)
                 call.reject("Photos access was not allowed", "DENIED")
                 return
             }
@@ -68,7 +67,7 @@ public class PhotosPlugin: CAPPlugin, CAPBridgedPlugin {
                 PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
             }) { saved, error in
                 if saved {
-                    PostHogSDK.shared.capture("image_saved_to_photos")
+                    UsageReporting.count(.imageSavedToPhotos)
                     call.resolve()
                 } else {
                     call.reject(error?.localizedDescription ?? "The image could not be saved")
@@ -86,7 +85,8 @@ public class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "pushEnvironment", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setUsage", returnType: CAPPluginReturnPromise)
     ]
 
     /// The app's own light or dark theme, which can differ from the phone's.
@@ -99,6 +99,16 @@ public class DevicePlugin: CAPPlugin, CAPBridgedPlugin {
             if let view = self.bridge?.viewController?.view {
                 AppAppearance.apply(dark: dark, to: view)
             }
+            call.resolve()
+        }
+    }
+
+    /// Whether they said yes to usage counts, and their account id when signed in.
+    @objc func setUsage(_ call: CAPPluginCall) {
+        let allowed = call.getBool("allowed") ?? false
+        let person = call.getString("person")
+        DispatchQueue.main.async {
+            UsageReporting.set(allowed: allowed, person: person)
             call.resolve()
         }
     }

@@ -20,9 +20,9 @@ PostHog. It is **off** until the settings below are added: without
 4. App: put `VITE_POSTHOG_KEY=phc_…` in `client/.env.production` (git ignores
    it) on the Mac that makes the app builds, then make new iOS and Android builds.
 5. Update the store answers before those builds go out:
-   - **App Store, App Privacy:** Usage Data (Product Interaction) and
-     Identifiers (User ID), both *linked to the user*, used for *Analytics*,
-     *not* used for tracking.
+   - **App Store, App Privacy:** Usage Data (Product Interaction),
+     Identifiers (User ID) and Diagnostics (Crash Data), all *linked to the
+     user*, used for *Analytics*, *not* used for tracking.
    - **Google Play, Data safety:** App interactions and User IDs, collected,
      optional, for Analytics, with deletion on request.
 
@@ -52,7 +52,18 @@ The full list is `client/src/lib/usageEvents.ts`; `track()` accepts nothing else
 | `setup_finished` | Whether people complete the first-run setup |
 | `plan_tapped`, `checkout_started` | Interest in Swish+ |
 
-Every event also has `platform` (`ios`, `android`, `web`), `role` (`visitor`,
+The iPhone app's own side adds these, through PostHog's iOS library
+(`UsageReporting` in `ios/App/App/AppDelegate.swift`). It starts only after the
+same yes, and everything else that library collects by itself is switched off:
+
+| Event | Tells you |
+|---|---|
+| `live_activity_started`, `live_activity_start_failed`, `live_activity_ended` | Use of "Follow live" (league and game status, never the game) |
+| `team_widget_teams_updated` | Use of the Team widget (how many teams) |
+| `image_saved_to_photos`, `photos_access_denied` | Images saved |
+| `$exception` | Crash reports, with the iPhone model and iOS version. Sent at the next launch. |
+
+Every event from the page also has `platform` (`ios`, `android`, `web`), `role` (`visitor`,
 `member`, `coach`, `admin`) and, in the app, `app_version`. Signed-in people are
 identified by account id, everyone else by a random id. No names, emails, player
 or game ids, page addresses or IP addresses are included.
