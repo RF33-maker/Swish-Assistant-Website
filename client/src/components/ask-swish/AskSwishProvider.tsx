@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLocation } from "wouter";
 import { useAuth } from "@/hooks/use-auth";
 import { fetchQuota, streamAsk, type AskQuota, type AskScope, type AskSurface, type AskTurn } from "@/lib/askSwish";
+import { track } from "@/lib/usage";
 
 /**
  * One conversation for the whole site.
@@ -196,6 +197,7 @@ export function AskSwishProvider({ children }: { children: ReactNode }) {
     ]);
     setTurns((prev) => [...prev, turn]);
     setBusy(true);
+    track("question_asked", { from: surface, about: scope ? "one_page" : "everything" });
     const controller = new AbortController();
     abortRef.current = controller;
     const update = (patch: (t: AskTurn) => AskTurn) => setTurns((prev) => prev.map((t) => (t.id === id ? patch(t) : t)));

@@ -47,6 +47,7 @@ import { registerContactRequestRoutes } from "./contactRequests";
 import { registerSeoRoutes } from "./seoIndex";
 import { SITE_BASE } from "@shared/seo";
 import { compileAccountExport, liveAccountDataDeps, runAccountDeletion, type StepResult } from "./accountData";
+import { liveUsageData } from "./usageData";
 import { getStripe, stripeConfigured, stripeTestMode } from "./billing/stripeClient";
 
 /** Account export and deletion run against the service-role client and the payment provider. */
@@ -69,6 +70,7 @@ function accountDataDeps() {
           },
         }
       : null,
+    liveUsageData(),
   );
 }
 import multer from 'multer';

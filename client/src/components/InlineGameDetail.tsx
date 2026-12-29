@@ -29,6 +29,7 @@ import BrandedCourt from "./game/app/BrandedCourt";
 import PlayerQuickView, { type QuickViewPlayer } from "./game/app/PlayerQuickView";
 import AppPreGame from "./game/app/AppPreGame";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import { track } from "@/lib/usage";
 
 export interface GameInfo {
   date: string;
@@ -219,6 +220,11 @@ export function InlineGameDetail({
   const linkTab = rawLinkTab && !isNativeApp && rawLinkTab === "live" ? "feed" : rawLinkTab;
   const linkPlayerId = linkParams.get("player");
   const [activeTab, setActiveTab] = useState(() => linkTab || (isNativeApp && gameKey && lastAppTab.get(gameKey)) || "game");
+  /** A tab somebody pressed (not one a link opened). */
+  const openTab = (tab: string) => {
+    setActiveTab(tab);
+    track("game_tab_opened", { tab });
+  };
   // Bumped to quietly reload the box score while the game is on.
   const [refreshTick, setRefreshTick] = useState(0);
   const loadedKeyRef = useRef<string | null>(null);
@@ -1054,7 +1060,7 @@ export function InlineGameDetail({
         colors={colors}
         tabs={appTabs}
         tab={appTab}
-        onTab={(t) => { if (gameKey) lastAppTab.set(gameKey, t); setActiveTab(t); }}
+        onTab={(t) => { if (gameKey) lastAppTab.set(gameKey, t); openTab(t); }}
       >
         <PlayerQuickView
           player={quickPlayer}
@@ -1131,7 +1137,7 @@ export function InlineGameDetail({
               players={feedPlayers}
             />
           )}
-          <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+          <Tabs value={activeTab} onValueChange={openTab} className="w-full">
             {/* Scrolls on a phone, where five labels don't fit; a fixed grid from md up. */}
             <TabsList className={showOnOff ? GAME_TAB_LIST_CLASS.replace("md:grid-cols-5", "md:grid-cols-6") : GAME_TAB_LIST_CLASS}>
               {TABS.map(([v, label]) => (

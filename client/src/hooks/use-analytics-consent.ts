@@ -1,48 +1,32 @@
 /**
- * useAnalyticsConsent
- *
- * Returns true only when the user has explicitly accepted analytics cookies
- * via the cookie banner (localStorage key "cookie_consent_v1" === "all").
- *
- * Re-evaluates whenever localStorage is updated by the CookieBanner component
- * (which dispatches a "cookieConsentChanged" CustomEvent on window after every
- * choice so that components in the same tab are notified immediately).
+ * useAnalyticsConsent: true only when the person has said yes to analytics
+ * (cookie banner on the site, first-run setup in the app). Updates as soon as
+ * they answer or change their mind, in this tab or another.
  */
 import { useEffect, useState } from "react";
+import { CONSENT_EVENT, readChoice, type ConsentChoice } from "@/lib/usageConsent";
 
-const STORAGE_KEY = "cookie_consent_v1";
-
-function readConsent(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) === "all";
-  } catch {
-    return false;
-  }
-}
-
-export function useAnalyticsConsent(): boolean {
-  const [hasConsent, setHasConsent] = useState<boolean>(readConsent);
+/** Their answer, or null when they haven't been asked yet. */
+export function useConsentChoice(): ConsentChoice | null {
+  const [choice, setChoice] = useState<ConsentChoice | null>(readChoice);
 
   useEffect(() => {
-    const handler = () => setHasConsent(readConsent());
-    window.addEventListener("cookieConsentChanged", handler);
-    // Also handle cross-tab storage events.
-    window.addEventListener("storage", handler);
+    // The event carries the answer, so it counts even if storage fails.
+    const onChoice = (e: Event) => setChoice((e as CustomEvent<ConsentChoice>).detail ?? readChoice());
+    const onStorage = () => setChoice(readChoice());
+    window.addEventListener(CONSENT_EVENT, onChoice);
+    window.addEventListener("storage", onStorage);
     return () => {
-      window.removeEventListener("cookieConsentChanged", handler);
-      window.removeEventListener("storage", handler);
+      window.removeEventListener(CONSENT_EVENT, onChoice);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
-  return hasConsent;
+  return choice;
 }
 
-function readChoiceMade(): boolean {
-  try {
-    return localStorage.getItem(STORAGE_KEY) !== null;
-  } catch {
-    return false;
-  }
+export function useAnalyticsConsent(): boolean {
+  return useConsentChoice() === "all";
 }
 
 /**
@@ -51,19 +35,5 @@ function readChoiceMade(): boolean {
  * pill) wait for this so they never sit on top of the banner's buttons.
  */
 export function useCookieChoiceMade(): boolean {
-  const [made, setMade] = useState<boolean>(readChoiceMade);
-
-  useEffect(() => {
-    // The banner closes on the click even if storage fails, so trust the event.
-    const onChoice = () => setMade(true);
-    const onStorage = () => setMade(readChoiceMade());
-    window.addEventListener("cookieConsentChanged", onChoice);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener("cookieConsentChanged", onChoice);
-      window.removeEventListener("storage", onStorage);
-    };
-  }, []);
-
-  return made;
+  return useConsentChoice() !== null;
 }

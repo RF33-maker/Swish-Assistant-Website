@@ -1,3 +1,5 @@
+import { track } from "@/lib/usage";
+
 /**
  * Phones can't write to Photos directly from a web page; the share sheet's
  * "Save Image" is the way in. Only touch devices that can share files get it, so
@@ -16,6 +18,7 @@ export function supportsFileSharing(file: File): boolean {
 export async function shareImageFile(file: File): Promise<"shared" | "cancelled" | "failed"> {
   try {
     await navigator.share({ files: [file] });
+    track("shared", { what: "image" });
     return "shared";
   } catch (err) {
     return (err as Error)?.name === "AbortError" ? "cancelled" : "failed";

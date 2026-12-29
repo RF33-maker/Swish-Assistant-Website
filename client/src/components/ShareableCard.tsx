@@ -22,6 +22,7 @@ import {
   ensureContrast,
 } from "@/lib/colorContrast";
 import { SwishLoader } from "@/components/ui/swish-loader";
+import { track } from "@/lib/usage";
 
 export { normalizeHex, shadeHex, withAlpha, tintHex, contrastRatio, ensureContrast };
 
@@ -537,6 +538,7 @@ export default function ShareableCard({
           title: `${player.name} — ${title}`,
           text: `${player.name} on Swish Assistant`,
         });
+        track("shared", { what: "image" });
         toast({ title: "Shared" });
       } else {
         if (navigator.clipboard && "write" in navigator.clipboard) {
