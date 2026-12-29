@@ -43,6 +43,7 @@ export default function PrivacyPolicyPage() {
       <h3 className="text-base font-semibold text-[color:var(--ch-text)] mt-6 mb-2">2b. Usage data</h3>
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-6 marker:text-[color:var(--ch-muted)]">
         <li>If you allow it, the pages you open and the features you use on the site and in the app, linked to your account by a code when you are signed in. This never includes your name, your email or the questions you ask.</li>
+        <li>If you allow it, crash reports from the iPhone app: what the app was doing when it stopped, the app version, your iPhone model and iOS version, linked to your account by the same code when you are signed in. We use them only to find and fix faults.</li>
         <li>Device type and browser via cookies and similar technologies.</li>
       </ul>
 
@@ -60,7 +61,7 @@ export default function PrivacyPolicyPage() {
         <li><strong>Contract</strong> — processing your account and providing the service you signed up for.</li>
         <li><strong>Legal obligation</strong> — retaining consent audit records and responding to regulatory requests.</li>
         <li><strong>Legitimate interests</strong> — security monitoring, fraud prevention, and platform improvement.</li>
-        <li><strong>Consent</strong> — optional marketing emails and usage analytics. You can withdraw consent at any time.</li>
+        <li><strong>Consent</strong> — optional marketing emails, usage analytics and crash reports. You can withdraw consent at any time.</li>
       </ul>
 
       <h2 className="ch-display uppercase font-bold tracking-tight leading-none text-[1.4rem] md:text-[1.55rem] text-[color:var(--ch-text)] mt-10 mb-3">4. Marketing Communications</h2>
@@ -75,7 +76,8 @@ export default function PrivacyPolicyPage() {
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-4">
         We use strictly necessary cookies for authentication and session management. With your
         consent (asked by the cookie banner, or while setting up the app) we also count how the
-        site and app are used. See our{" "}
+        site and app are used, and the iPhone app sends us crash reports. Without your consent
+        neither is collected. See our{" "}
         <a href="/cookies" className="font-medium text-[color:var(--ch-accent)] underline underline-offset-2 hover:opacity-80">Cookie Policy</a>{" "}
         for full details and how to manage preferences.
       </p>
@@ -112,7 +114,7 @@ export default function PrivacyPolicyPage() {
               <td className="p-3 border border-[color:var(--ch-border)]">Legitimate interests</td>
             </tr>
             <tr>
-              <td className="p-3 border border-[color:var(--ch-border)]">Analytics cookies</td>
+              <td className="p-3 border border-[color:var(--ch-border)]">Usage counts and crash reports</td>
               <td className="p-3 border border-[color:var(--ch-border)]">Per cookie policy (typically 12 months)</td>
               <td className="p-3 border border-[color:var(--ch-border)]">Consent</td>
             </tr>
@@ -129,7 +131,7 @@ export default function PrivacyPolicyPage() {
       </p>
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-6 marker:text-[color:var(--ch-muted)]">
         <li>Your account access is revoked immediately (you are signed out on all devices).</li>
-        <li>A deletion record is created and your personal data (profile, email, uploaded files, usage counts) is deleted by our operations team within 30 days. To request earlier deletion, email us.</li>
+        <li>A deletion record is created and your personal data (profile, email, uploaded files, usage counts, crash reports) is deleted by our operations team within 30 days. To request earlier deletion, email us.</li>
         <li>Consent audit records, security logs, and any data required by law are retained for the periods shown above and then deleted or anonymised by our team.</li>
         <li>Public basketball statistics are not personal data owned by your account and are not affected by a deletion request.</li>
       </ul>
@@ -152,7 +154,7 @@ export default function PrivacyPolicyPage() {
       <ul className="list-disc pl-6 space-y-2 text-[color:var(--ch-text-2)] mb-6 marker:text-[color:var(--ch-muted)]">
         <li><strong>Our database and sign-in provider</strong> — authentication and database hosting (data stored in EU region).</li>
         <li><strong>Our AI provider</strong> — AI-generated summaries (data processed under that provider's API data policy).</li>
-        <li><strong>Our analytics provider</strong> — the pages and features you use (only if you allowed it).</li>
+        <li><strong>Our analytics provider</strong> — the pages and features you use, and crash reports from the iPhone app (only if you allowed it).</li>
         <li>Regulatory authorities, if required by law.</li>
       </ul>
       <p className="text-[color:var(--ch-text-2)] leading-relaxed mb-4">
@@ -174,7 +176,7 @@ export default function PrivacyPolicyPage() {
         <li><strong>Portability</strong> — receive your data in a machine-readable format.</li>
         <li><strong>Restriction</strong> — ask us to pause processing while a dispute is resolved.</li>
         <li><strong>Object</strong> — object to processing based on legitimate interests.</li>
-        <li><strong>Withdraw consent</strong> — withdraw marketing or analytics consent at any time.</li>
+        <li><strong>Withdraw consent</strong> — withdraw marketing, analytics or crash report consent at any time.</li>
         <li><strong>Complain</strong> — lodge a complaint with the Information Commissioner's Office (ICO) at{" "}
           <a href="https://ico.org.uk" className="font-medium text-[color:var(--ch-accent)] underline underline-offset-2 hover:opacity-80" rel="noopener noreferrer">ico.org.uk</a>.
         </li>

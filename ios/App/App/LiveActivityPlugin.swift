@@ -89,6 +89,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 content: ActivityContent(state: state, staleDate: nil),
                 pushType: .token
             )
+            UsageReporting.count(.liveActivityStarted, ["league": attributes.league ?? "", "game_status": state.status])
             var answered = false
             Task {
                 for await data in activity.pushTokenUpdates {
@@ -102,6 +103,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         } catch {
+            UsageReporting.count(.liveActivityStartFailed)
             call.reject(error.localizedDescription, "START_FAILED")
         }
     }
@@ -113,8 +115,13 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         let gameKey = call.getString("gameKey")
         Task {
+            var endedCount = 0
             for activity in Activity<GameActivityAttributes>.activities where gameKey == nil || activity.attributes.gameKey == gameKey {
                 await activity.end(nil, dismissalPolicy: .immediate)
+                endedCount += 1
+            }
+            if endedCount > 0 {
+                UsageReporting.count(.liveActivityEnded, ["ended_count": endedCount])
             }
             call.resolve()
         }

@@ -1,5 +1,18 @@
 apply plugin: 'com.android.application'
 
+// Release signing: ~/.swish-android/keystore.properties (made by
+// scripts/android-make-key.sh, outside the repo) names the key file and its
+// passwords; android/keystore.properties overrides it. Without either, release
+// builds come out unsigned and the distribute script stops.
+def keystoreProps = new Properties()
+def keystoreFile = rootProject.file('keystore.properties')
+if (!keystoreFile.exists()) keystoreFile = new File(System.getProperty('user.home'), '.swish-android/keystore.properties')
+if (keystoreFile.exists()) keystoreFile.withInputStream { keystoreProps.load(it) }
+
+// Every build gets a higher versionCode (minutes since 1 Jan 2026), so phones
+// always take a new upload as an update. versionName is the human-readable one.
+def buildMinutes = (int) ((System.currentTimeMillis() - Date.parse('yyyy-MM-dd', '2026-01-01').time) / 60000L)
+
 android {
     namespace = "com.swishassistant.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +20,8 @@ android {
         applicationId "com.swishassistant.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode buildMinutes
+        versionName "1.0 (" + buildMinutes + ")"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +29,19 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (keystoreProps['storeFile']) {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keystoreProps['storeFile']) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -19,7 +19,7 @@ export const USAGE_TITLE = "Help us improve Swish?";
 export const USAGE_TEXT = "Let us count which screens and features you use, so we know what to work on next.";
 
 const POINTS = [
-  { icon: MousePointerClick, title: "What we count", text: "Screens you open and actions like following, sharing and making picks." },
+  { icon: MousePointerClick, title: "What we count", text: "Screens you open, actions like following, sharing and making picks, and crash reports on iPhone." },
   { icon: UserRoundX, title: "What we leave out", text: "Your name, your email and the questions you ask. Counts are linked to your account by a code." },
   { icon: Ban, title: "Never for adverts", text: "We don't sell it or use it to target you." },
 ];
