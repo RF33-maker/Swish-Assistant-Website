@@ -249,19 +249,36 @@ export interface MatchupCandidate {
   position: PositionRead;
   /** Of the opponent's last few games (up to 3), how many they played in. */
   recent: { played: number; of: number };
+  /** Where they sit on the 1-3 line for matching (matchScale); position.scale when left out. */
+  scale?: number;
+  /** Minutes the two would share the floor, from both teams' rotations. Null or left out without substitution data. */
+  sharedMins?: number | null;
 }
 
 export interface RankedMatchup extends MatchupCandidate {
-  /** 0-1: how alike the two are by position (65%) and minutes (35%). */
+  /** 0-1: how alike the two are by position (65%) and minutes (35%); with both rotations, position 55% and shared minutes 45%. */
   fit: number;
   /** "Same position, similar minutes (24 v 26)". */
   why: string;
+}
+
+/**
+ * The point on the line to match by. A stored position is coarse ("Guard" covers point guards and
+ * wings), so it is blended with the estimate from how they play; the label stays the stored one.
+ */
+export function matchScale(card: PlayerCard | null, model: PositionModel | null, stored: string | null | undefined, heightCm?: number | null): number | null {
+  const read = readPosition(card, model, stored, heightCm);
+  if (!read || read.source !== "profile") return read?.scale ?? null;
+  const est = readPosition(card, model, null, heightCm);
+  return est ? Math.round(((2 * read.scale + est.scale) / 3) * 100) / 100 : read.scale;
 }
 
 /** Fewer games than this and the report says the numbers rest on a small sample. */
 export const SMALL_SAMPLE_GAMES = 4;
 /** Taken off the fit of a matchup with fewer than SMALL_SAMPLE_GAMES games, so a full season ranks ahead of three games. */
 export const SMALL_SAMPLE_PENALTY = 0.08;
+/** Under this share of the player's minutes together, an opponent isn't a matchup to prepare for. */
+const RARELY_TOGETHER = 0.25;
 /** With minutes in the box scores, someone playing fewer than this isn't a likely matchup. */
 const MIN_MATCHUP_MPG = 8;
 
@@ -271,26 +288,34 @@ const MIN_MATCHUP_MPG = 8;
  * games; with minutes, also 8+ a game. Fewer than four games costs 0.08.
  * Position closeness: 1 at the same
  * point, 0 two steps apart (Guard v Centre). Minutes closeness: 1 for the same
- * minutes, falling with the gap as a share of the larger.
+ * minutes, falling with the gap as a share of the larger. Where both rotations
+ * are known, the share of the player's minutes the two would be on court
+ * together takes the place of minutes closeness.
  */
-export function rankMatchups(me: { position: PositionRead; mpg: number | null }, opponents: MatchupCandidate[], max = 3): RankedMatchup[] {
-  return opponents
+export function rankMatchups(me: { position: PositionRead; mpg: number | null; scale?: number; rotationMins?: number | null }, opponents: MatchupCandidate[], max = 3): RankedMatchup[] {
+  const ranked = opponents
     .filter((o) => o.card.gp >= 2 && o.recent.played > 0 && (o.card.mpg == null || o.card.mpg >= MIN_MATCHUP_MPG))
     .map((o) => {
-      const dPos = Math.abs(me.position.scale - o.position.scale);
+      const dPos = Math.abs((me.scale ?? me.position.scale) - (o.scale ?? o.position.scale));
       const posFit = 1 - Math.min(1, dPos / 2);
-      const minFit = me.mpg != null && o.card.mpg != null ? 1 - Math.abs(me.mpg - o.card.mpg) / Math.max(me.mpg, o.card.mpg, 1) : 0.5;
+      const together = o.sharedMins != null && me.rotationMins ? Math.min(1, o.sharedMins / me.rotationMins) : null;
+      // Someone who has missed recent games shares fewer minutes than their rotation says.
+      const turnout = o.recent.of ? 0.5 + (0.5 * o.recent.played) / o.recent.of : 1;
+      const minFit = together != null ? together * turnout : (me.mpg != null && o.card.mpg != null ? 1 - Math.abs(me.mpg - o.card.mpg) / Math.max(me.mpg, o.card.mpg, 1) : 0.5);
       // Small samples read worse than the league average (Scouting Lab, "Backtest - reads"): a step down.
       const small = o.card.gp < SMALL_SAMPLE_GAMES ? SMALL_SAMPLE_PENALTY : 0;
-      const fit = Math.round((0.65 * posFit + 0.35 * minFit - small) * 100) / 100;
+      const fit = Math.round(((together != null ? 0.55 * posFit + 0.45 * minFit : 0.65 * posFit + 0.35 * minFit) - small) * 100) / 100;
       const pos = dPos < 0.5 ? "Same position" : dPos <= 1 ? "Next position over" : "Different position";
-      const mins = me.mpg != null && o.card.mpg != null
+      const mins = together != null
+        ? `on court for about ${Math.round(o.sharedMins!)} of your ${Math.round(me.rotationMins!)} minutes`
+        : me.mpg != null && o.card.mpg != null
         ? `${Math.abs(me.mpg - o.card.mpg) <= 5 ? "similar" : o.card.mpg > me.mpg ? "more" : "fewer"} minutes (${Math.round(o.card.mpg)} a game, you ${Math.round(me.mpg)})`
         : "no minutes in the box scores";
-      return { ...o, fit, why: `${pos}, ${mins}` };
+      return { ...o, fit, why: `${pos}, ${mins}`, rarely: together != null && (minFit < RARELY_TOGETHER || dPos > 1) };
     })
-    .sort((a, b) => b.fit - a.fit || (b.card.mpg ?? 0) - (a.card.mpg ?? 0) || b.card.ppg - a.card.ppg)
-    .slice(0, max);
+    .sort((a, b) => b.fit - a.fit || (b.card.mpg ?? 0) - (a.card.mpg ?? 0) || b.card.ppg - a.card.ppg);
+  // Someone they'd hardly share the floor with, or two positions away, only fills a gap.
+  return [...ranked.filter((o) => !o.rarely), ...ranked.filter((o) => o.rarely)].slice(0, max).map(({ rarely: _r, ...o }) => o);
 }
 
 // ---------------------------------------------------------------------------

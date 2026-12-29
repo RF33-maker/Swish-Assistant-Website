@@ -64,6 +64,15 @@ type Row = Record<string, any>;
       ].filter(Boolean).join("\n");
     });
     const cues = r.cues.map((c) => `- ${c.text} (\`${c.key}\`, against ${r.matchups.find((m) => m.playerId === c.about)?.name ?? "?"})`);
+    const pl = r.plan ?? null;
+    const lines = (ls: Array<{ text: string; why: string; small?: boolean }>) => (ls.length ? ls.map((l) => `- **${l.text}.** ${l.why}${l.small ? " (small sample)" : ""}`) : ["- _Nothing clear._"]);
+    const plan = pl ? [
+      "## Plan", "",
+      "### Your strengths against them", "", ...(pl.strengths.length ? pl.strengths.map((s) => `- **${s.label}:** ${s.value}${s.against ? `. ${s.against} (${s.verdict})` : ""}${s.small ? " (small sample)" : ""}`) : ["- _Nothing clear._"]), "",
+      ...r.matchups.flatMap((m) => [`### Prep: ${m.name}`, "", ...lines(pl.matchups[m.playerId]?.lines ?? []), ""]),
+      ...(pl.rotation ? ["### All game", "", ...lines(pl.rotation.always), "", ...pl.rotation.spells.flatMap((s) => [`### ${s.label}`, "", `Likely group (${s.seen.games} of ${s.seen.of} games): ${s.group.map((g) => g.name).join(", ")}`, "", ...lines(s.lines), ""])] : []),
+      "### Team approach: with the ball", "", ...lines(pl.team.withBall), "", "### Team approach: without the ball", "", ...lines(pl.team.withoutBall), "",
+    ] : [];
     const c = meta.check;
     const after = c
       ? [
@@ -114,13 +123,11 @@ type Row = Record<string, any>;
       ...r.player.strengths.map((n) => `- Strength: ${n.label}, ${n.value}${n.compare ? ` (${n.compare})` : ""}`),
       ...r.player.weaknesses.map((n) => `- Weakness: ${n.label}, ${n.value}${n.compare ? ` (${n.compare})` : ""}`),
       "",
-      "## Cues",
-      "",
-      ...(cues.length ? cues : ["_None: no edge, risk or clear note in the top matchups._"]),
-      "",
+      ...(pl ? [] : ["## Cues", "", ...(cues.length ? cues : ["_None: no edge, risk or clear note in the top matchups._"]), ""]),
       "## Likely matchups",
       "",
       ...(matchups.length ? matchups.flatMap((m) => [m, ""]) : [`_${r.empty ?? "None."}_`, ""]),
+      ...plan,
       ...after,
       "## Player feedback",
       "",
