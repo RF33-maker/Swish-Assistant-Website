@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from "react";
 import type { PlayerPerformanceV1Data } from "@/types/socialCards";
+import { activeLogoLayout, fitLogoStrip, LOGO_STRIPS, type LogoStripSpec } from "@/lib/logoLayout";
 import swishAssistantLogo from "@/assets/Swish Assistant Logo.png";
 import { HalloweenPanelWebs } from "./HalloweenCardOverlay";
 
@@ -306,6 +307,37 @@ function LogoRow({ data }: { data: PhotoOverlayData }) {
   );
 }
 
+/** The added logos on their own, one line, sized to their shapes. */
+function LogoStrip({ urls, spec }: { urls: string[]; spec: LogoStripSpec }) {
+  // Width ÷ height of each logo; null once one has failed to load, so it leaves no hole.
+  const [aspects, setAspects] = useState<Record<string, number | null>>({});
+  const shown = urls.filter((url) => aspects[url] !== null);
+  const { boxes, gap } = fitLogoStrip(shown.map((url) => aspects[url] ?? 1.5), spec);
+  const setAspect = (url: string, aspect: number | null) =>
+    setAspects((current) => (current[url] === aspect ? current : { ...current, [url]: aspect }));
+
+  return (
+    <div
+      data-testid="photo-overlay-logo-strip"
+      style={{ alignItems: "center", display: "flex", gap, height: spec.height, justifyContent: "center", width: "100%" }}
+    >
+      {shown.map((url, index) => (
+        <img
+          key={`${index}-${url}`}
+          src={url}
+          alt={`Sponsor ${index + 1}`}
+          onLoad={(event) => {
+            const { naturalWidth, naturalHeight } = event.currentTarget;
+            setAspect(url, naturalWidth && naturalHeight ? naturalWidth / naturalHeight : null);
+          }}
+          onError={() => setAspect(url, null)}
+          style={{ display: "block", flex: "none", height: boxes[index].height, maxWidth: "none", width: boxes[index].width }}
+        />
+      ))}
+    </div>
+  );
+}
+
 /**
  * Share-ready, photographic performance card. The fixed canvas is intentional:
  * social-tools captures each variant at its native export dimensions.
@@ -348,12 +380,23 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
   // breathing room and moves every decision-critical element into the center
   // safe area used by social apps when they crop previews.
   const canvasHeight = reel ? 1920 : 1350;
-  const panelBottom = reel ? 450 : 226;
-  const panelHeight = reel ? 390 : 350;
+  const layout = activeLogoLayout(data);
+  const logoUrls = (data.sponsor_logo_urls || []).filter(Boolean);
+  // With the standard logo row gone the panel can sit lower, unless the added logos take its place.
+  const postPanelBottom = layout === "all" ? 226 : layout === "bottom" ? 222 : 88;
+  const panelBottom = reel ? 450 : postPanelBottom;
+  const panelHeight = (layout !== "all" ? 324 : reel ? 390 : 350) + (layout === "inside" ? 136 : 0);
   const panelLeft = reel ? 80 : 190;
   const panelWidth = reel ? 920 : 700;
   const logoLeft = reel ? 70 : 90;
   const logoWidth = reel ? 940 : 900;
+  // The standard row keeps its own place on a reel; the other layouts stay close under the panel.
+  const footerBottom = reel ? (layout === "all" ? 92 : panelBottom - postPanelBottom + 28) : 28;
+  const pct = (y: number) => `${((y / canvasHeight) * 100).toFixed(2)}%`;
+  const aboveTop = canvasHeight - panelBottom - panelHeight - 28 - LOGO_STRIPS.above.height;
+  // Clear of the historic banner, and of the app's own buttons on a reel.
+  const topStripTop = reel ? 270 : historic ? BANNER_HEIGHT + 36 : 44;
+  const topShadeHeight = topStripTop + 316;
 
   return (
     <div
@@ -431,21 +474,38 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
 
       <div
         style={{
-          background: "linear-gradient(180deg, rgba(11,11,11,0) 32%, rgba(10,10,10,.20) 51%, rgba(8,8,8,.94) 91%, #090909 100%)",
+          background:
+            layout === "above"
+              ? `linear-gradient(180deg, rgba(8,8,8,0) ${pct(aboveTop - 281)}, rgba(8,8,8,.5) ${pct(aboveTop - 106)}, rgba(8,8,8,.93) ${pct(aboveTop + 16)}, #090909 100%)`
+              : "linear-gradient(180deg, rgba(11,11,11,0) 32%, rgba(10,10,10,.20) 51%, rgba(8,8,8,.94) 91%, #090909 100%)",
           inset: 0,
           position: "absolute",
         }}
       />
+      {layout === "top" && (
+        <div
+          style={{
+            background: `linear-gradient(180deg, rgba(6,6,6,.96) 0%, rgba(6,6,6,.92) ${(((topStripTop + 129) / topShadeHeight) * 100).toFixed(2)}%, rgba(6,6,6,0) 100%)`,
+            height: topShadeHeight,
+            left: 0,
+            position: "absolute",
+            top: 0,
+            width: 1080,
+            // Over the seasonal layers (zIndex 6), so no snow shows through the logos.
+            zIndex: 7,
+          }}
+        />
+      )}
       {historic ? (
         bannerImage && (
           <img
             src={bannerImage}
             alt="Historic performance"
             data-testid="photo-overlay-historic-banner"
-            style={{ display: "block", height: BANNER_HEIGHT, left: 0, position: "absolute", top: reel ? 150 : 0, width: 1080 }}
+            style={{ display: "block", height: BANNER_HEIGHT, left: 0, position: "absolute", top: reel ? 150 : 0, width: 1080, ...(layout === "top" ? { zIndex: 7 } : {}) }}
           />
         )
-      ) : (
+      ) : layout === "top" ? null : (
         <>
           <div
             style={{
@@ -486,7 +546,7 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
           height: panelHeight,
           left: panelLeft,
           overflow: "hidden",
-          padding: "26px 28px 24px",
+          padding: layout === "inside" ? "20px 28px 24px" : "26px 28px 24px",
           position: "absolute",
           width: panelWidth,
           // Its own stacking context, so the Halloween webs can sit behind the text but above the fill.
@@ -494,6 +554,11 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
         }}
       >
         {halloween && <HalloweenPanelWebs width={panelWidth} height={panelHeight} />}
+        {layout === "inside" && (
+          <div style={{ borderBottom: "1px solid rgba(255,255,255,.13)", margin: "0 0 20px", paddingBottom: 18 }}>
+            <LogoStrip urls={logoUrls} spec={{ ...LOGO_STRIPS.inside, width: panelWidth - 58 }} />
+          </div>
+        )}
         <div
           style={{
             alignItems: "end",
@@ -603,8 +668,28 @@ export function PhotoOverlayPlayerPerformanceCardV1({ data, reel = false, hallow
         </div>
       </section>
 
-      <div style={{ bottom: reel ? 92 : 28, left: logoLeft, position: "absolute", width: logoWidth }}>
-        <LogoRow data={overlayData} />
+      {(layout === "above" || layout === "top") && (
+        <div
+          style={{
+            left: (1080 - LOGO_STRIPS[layout].width) / 2,
+            position: "absolute",
+            top: layout === "above" ? aboveTop : topStripTop,
+            width: LOGO_STRIPS[layout].width,
+            // Over the seasonal layers too.
+            zIndex: 7,
+          }}
+        >
+          <LogoStrip urls={logoUrls} spec={LOGO_STRIPS[layout]} />
+        </div>
+      )}
+
+      <div style={{ bottom: footerBottom, left: logoLeft, position: "absolute", width: logoWidth }}>
+        {layout === "all" && <LogoRow data={overlayData} />}
+        {layout === "bottom" && (
+          <div style={{ marginBottom: 20 }}>
+            <LogoStrip urls={logoUrls} spec={LOGO_STRIPS.bottom} />
+          </div>
+        )}
         <div
           style={{
             color: "rgba(255,255,255,.48)",
