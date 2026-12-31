@@ -94,7 +94,7 @@ export default function FeedHighlights() {
     // A solid background with a soft top edge, so the hanging hoop stays
     // behind the posts, which have no box of their own.
     <section
-      className="relative bg-[color:var(--ch-bg)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:h-10 before:bg-gradient-to-b before:from-transparent before:to-[color:var(--ch-bg)] max-w-7xl mx-auto w-full px-5 md:px-8 pt-8 pb-6"
+      className="relative bg-[color:var(--ch-bg)] before:pointer-events-none before:absolute before:inset-x-0 before:-top-10 before:h-10 before:bg-gradient-to-b before:from-transparent before:to-[color:var(--ch-bg)] pad:before:hidden max-w-7xl mx-auto w-full px-5 md:px-8 pt-8 pb-6"
       aria-labelledby="feed-trending-heading"
     >
       <SectionHeader

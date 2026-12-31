@@ -114,7 +114,7 @@ function Onboarding({ onDone }: { onDone: () => void }) {
       className="sa-pro onb fixed inset-0 z-[92] flex flex-col bg-[color:var(--ch-bg)] text-[color:var(--ch-text)]"
     >
       {step !== "welcome" && (
-        <div className="relative z-10 shrink-0 px-4" style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}>
+        <div className="clear-clock [--pad:16px] relative z-10 shrink-0 px-4" style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}>
           <div className="flex h-10 items-center gap-3">
             <button type="button" onClick={back} aria-label="Back" className="-ml-1.5 grid h-10 w-10 place-items-center rounded-full text-[color:var(--ch-text)]">
               <ChevronLeft className="h-6 w-6" />

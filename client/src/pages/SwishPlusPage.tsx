@@ -110,7 +110,7 @@ export default function SwishPlusPage() {
             type="button"
             onClick={close}
             aria-label="Close"
-            className="absolute right-4 top-[max(12px,env(safe-area-inset-top))] z-10 grid h-10 w-10 place-items-center rounded-full bg-[color:var(--ch-surface-3)] text-[color:var(--ch-text)]"
+            className="absolute right-4 max-[699px]:right-[max(1rem,env(safe-area-inset-right))] top-[max(12px,env(safe-area-inset-top))] z-10 grid h-10 w-10 place-items-center rounded-full bg-[color:var(--ch-surface-3)] text-[color:var(--ch-text)]"
             data-testid="plus-close"
           >
             <X className="h-5 w-5" aria-hidden="true" />

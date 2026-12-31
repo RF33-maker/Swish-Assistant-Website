@@ -40,6 +40,23 @@ class AppViewController: CAPBridgeViewController {
         super.viewDidAppear(animated)
         AppAppearance.applySaved(to: view)
     }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        clearWindowControls()
+    }
+
+    /// On an iPad the app can sit in a window, whose close and resize buttons
+    /// float over its top left corner, right where every page has its back
+    /// button. Growing the safe area by their height moves the pages (which
+    /// already keep below it) clear of them. Nothing to clear in full screen.
+    private func clearWindowControls() {
+        guard #available(iOS 26.0, *), traitCollection.userInterfaceIdiom == .pad, let window = view.window else { return }
+        // Measured on the window, whose safe area doesn't include what's added here.
+        let clear = window.edgeInsets(for: .safeArea(cornerAdaptation: .vertical)).top
+        let extra = max(0, clear - window.safeAreaInsets.top)
+        if abs(additionalSafeAreaInsets.top - extra) > 0.5 { additionalSafeAreaInsets.top = extra }
+    }
 }
 
 /// Saves an image straight into Photos. Add-only access is enough, so iOS

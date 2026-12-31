@@ -665,7 +665,7 @@ function ScoresList({
       {loading ? (
         <SwishLoader label="Loading games" className="min-h-[220px]" />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-4 pad:grid pad:grid-cols-2 pad:gap-x-10 pad:gap-y-6 pad:space-y-0">
           {groups.map((group) => (
             <div key={group.key}>
               <div className={`text-[11px] font-semibold uppercase tracking-[0.12em] ${group.key === "live" ? "text-red-500" : "text-[color:var(--ch-muted)]"}`}>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { TeamLogo } from "@/components/TeamLogo";
 import { getTeamLogoCached } from "@/utils/teamLogoCache";
 import { logoWithoutWhiteBackdrop } from "@/lib/logoKnockout";
@@ -14,6 +14,27 @@ export const SAFE = "env(safe-area-inset-top)";
 
 export const roundBtn =
   "pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full bg-black/25 text-white ring-1 ring-inset ring-white/20 backdrop-blur-md active:scale-95 transition-transform";
+
+/**
+ * How wide a strip the phone keeps for itself down the right side: an iPhone
+ * Duo's clock and camera sit there. 0 on every other phone and on iPads.
+ */
+export function useClockStrip() {
+  const [strip, setStrip] = useState(0);
+  useLayoutEffect(() => {
+    // Watched through an element as wide as the strip, because it changes
+    // when the phone opens or closes and nothing announces that.
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;top:0;left:0;height:1px;width:env(safe-area-inset-right,0px);visibility:hidden;pointer-events:none";
+    document.body.appendChild(probe);
+    const read = () => setStrip(probe.offsetWidth);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(probe);
+    return () => { ro.disconnect(); probe.remove(); };
+  }, []);
+  return strip;
+}
 
 /** A dark logo gets the site's soft light edge, so it still reads on a dark team colour. */
 export const darkLift = "[filter:drop-shadow(0_0_1px_rgba(255,255,255,0.75))_drop-shadow(0_0_7px_rgba(255,255,255,0.32))]";
@@ -174,6 +195,8 @@ export function AppTabRow({ tabs, tab, onPick, label, height, scrollKey }: {
   scrollKey?: string;
 }) {
   const rowRef = useRef<HTMLDivElement>(null);
+  const clock = useClockStrip();
+  const narrow = clock > 0 && window.innerWidth < 700;
   // Keep the open tab's label in view when the row scrolls sideways.
   useEffect(() => {
     const row = rowRef.current;
@@ -183,7 +206,14 @@ export function AppTabRow({ tabs, tab, onPick, label, height, scrollKey }: {
   }, [tab, scrollKey]);
   return (
     <div className="absolute inset-x-0 bottom-0 z-20 rounded-t-[20px] bg-[color:var(--ch-bg)]" style={{ height }}>
-      <div ref={rowRef} className="flex h-full overflow-x-auto scrollbar-hide px-2" role="tablist" aria-label={label}>
+      <div
+        ref={rowRef}
+        className="flex h-full overflow-x-auto scrollbar-hide px-2 pad:mx-auto pad:max-w-[820px]"
+        // Closed up to one line, the banner lifts the tabs level with a Duo's clock.
+        style={{ marginRight: narrow && clock ? `calc(var(--p) * ${clock - 8}px)` : undefined }}
+        role="tablist"
+        aria-label={label}
+      >
         {tabs.map((t) => (
           <button
             key={t.id}

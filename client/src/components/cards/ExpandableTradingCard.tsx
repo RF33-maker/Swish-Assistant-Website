@@ -289,8 +289,8 @@ function ExpandedCard({
         type="button"
         onClick={close}
         aria-label="Close"
-        className="absolute right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md hover:bg-white/20"
-        style={{ top: "max(16px, env(safe-area-inset-top))", opacity: controlsOpacity }}
+        className="absolute flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 backdrop-blur-md hover:bg-white/20"
+        style={{ top: "max(16px, env(safe-area-inset-top))", right: "max(16px, env(safe-area-inset-right))", opacity: controlsOpacity }}
         data-testid="expanded-card-close"
       >
         <X className="h-5 w-5" />

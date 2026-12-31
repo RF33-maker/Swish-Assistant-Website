@@ -12,7 +12,7 @@ import { useExistingFollow, useToggleFollow, type NewFollow } from "@/lib/follow
 import { ensureContrast } from "@/lib/colorContrast";
 import { useIsDarkLogo } from "@/lib/darkLogo";
 import {
-  AppTabRow, BannerLogo, SAFE, bannerBackground, bannerFadeIn, bannerFadeOut, bannerMove,
+  AppTabRow, BannerLogo, SAFE, useClockStrip, bannerBackground, bannerFadeIn, bannerFadeOut, bannerMove,
   roundBtn, useBannerProgress, useCutOutImage, useCutOutLogo, useHtmlClass,
 } from "./appChrome";
 import { SwishLoader } from "@/components/ui/swish-loader";
@@ -133,6 +133,9 @@ function RoundFollow({ follow }: { follow: NewFollow }) {
     </button>
   );
 }
+
+/** The widest the page under the banner gets, on an iPad. */
+const PAGE_MAX = 1080;
 
 /**
  * Shrinks the name until it fits two lines of its column and the block fits
@@ -269,24 +272,30 @@ export default function AppProfileView({
   };
 
   // ── Layout ──────────────────────────────────────────────────────────────────
+  // On an iPhone Duo everything keeps left of the clock, centred on the screen when it fits.
+  const clock = useClockStrip();
+  const usable = width - clock;
   const cx = width / 2;
   // The one line: the small photo or logo, then the name, centred on the screen
   // unless that would reach a button. A long name gets smaller, never cut.
-  const room = width - BACK_EDGE - BUTTONS_EDGE - SMALL - 8;
+  const room = usable - BACK_EDGE - BUTTONS_EDGE - SMALL - 8;
   const nameScale = Math.min(1, room / Math.max(1, nameW));
   const shutFont = Math.max(12, NAME_SHUT * nameScale);
   const wraps = NAME_SHUT * nameScale < 12;
   const shutNameW = Math.min(room, nameW * (shutFont / NAME_SHUT));
   const lineW = SMALL + 8 + shutNameW;
-  const lineCx = Math.max(BACK_EDGE + lineW / 2, Math.min(cx, width - BUTTONS_EDGE - lineW / 2));
+  const lineCx = Math.max(BACK_EDGE + lineW / 2, Math.min(cx, usable - BUTTONS_EDGE - lineW / 2));
   const lineLeft = lineCx - lineW / 2;
 
   const roundUrl = art.kind === "photo" && !art.url ? art.roundUrl ?? null : null;
   const artW = art.kind === "photo" ? (art.url ? 150 : roundUrl ? 116 : 104) : LOGO_BIG + 24;
-  const textW = width - 16 - artW;
+  // On an iPad on its side the banner lines up with the page's column below it.
+  const inset = Math.max(16, (width - PAGE_MAX) / 2 + 16);
+  const artInset = Math.max(inset, clock);
+  const textW = width - inset - artInset + 16 - artW;
   const { ref: nameRef, blockRef } = useFitName(name, textW, loading, CONTENT_H);
 
-  const logoOpen = { x: width - 16 - LOGO_BIG / 2, y: CONTENT_MID };
+  const logoOpen = { x: width - artInset - LOGO_BIG / 2, y: CONTENT_MID };
   const logoShut = { x: lineLeft + SMALL / 2, y: ROW_Y };
 
   const fill = ensureContrast(loading ? "#334155" : color || "#334155", "#ffffff", 3);
@@ -326,8 +335,9 @@ export default function AppProfileView({
             {/* The photo stands on the tab row and drifts up a little slower than the page. */}
             {art.kind === "photo" && art.url && (
               <div
-                className="pointer-events-none absolute right-0 select-none overflow-hidden"
+                className="pointer-events-none absolute select-none overflow-hidden"
                 style={{
+                  right: artInset - 16,
                   bottom: T - 8, height: PHOTO_H, aspectRatio: "0.96",
                   opacity: "calc(1 - var(--p) * 1.7)" as unknown as number,
                   transform: "translateY(calc(var(--p) * 44px))",
@@ -347,7 +357,7 @@ export default function AppProfileView({
             {roundUrl && (
               <div
                 className="pointer-events-none absolute overflow-hidden rounded-full bg-white/15 ring-[3px] ring-white/85 shadow-[0_10px_24px_-10px_rgba(0,0,0,0.6)]"
-                style={{ right: 16, width: 96, height: 96, top: `calc(${SAFE} + ${CONTENT_MID - 48}px)`, ...fadeAway }}
+                style={{ right: artInset, width: 96, height: 96, top: `calc(${SAFE} + ${CONTENT_MID - 48}px)`, ...fadeAway }}
                 aria-hidden="true"
               >
                 <img src={roundUrl} alt="" draggable={false} className="h-full w-full object-cover" style={{ objectPosition: "center 20%" }} />
@@ -356,7 +366,7 @@ export default function AppProfileView({
             {art.kind === "photo" && !art.url && !roundUrl && (
               <div
                 className="pointer-events-none absolute flex items-center justify-center rounded-full bg-white/15 ring-1 ring-inset ring-white/30"
-                style={{ right: 16, width: 84, height: 84, top: `calc(${SAFE} + ${CONTENT_MID - 42}px)`, ...fadeAway }}
+                style={{ right: artInset, width: 84, height: 84, top: `calc(${SAFE} + ${CONTENT_MID - 42}px)`, ...fadeAway }}
                 aria-hidden="true"
               >
                 <span className="ch-display text-[30px] font-bold text-white">{art.initials}</span>
@@ -365,8 +375,8 @@ export default function AppProfileView({
 
             {/* The name, a line about them and the numbers, bottom-aligned above the tabs. */}
             <div
-              className="absolute left-4 flex flex-col justify-end text-white"
-              style={{ top: `calc(${SAFE} + ${ROW}px)`, height: CONTENT_H, width: textW, ...fadeAway }}
+              className="absolute flex flex-col justify-end text-white"
+              style={{ left: inset, top: `calc(${SAFE} + ${ROW}px)`, height: CONTENT_H, width: textW, ...fadeAway }}
             >
               <div ref={blockRef}>
               {eyebrow && (
@@ -401,7 +411,7 @@ export default function AppProfileView({
           style={{ height: `calc(${SAFE} + ${C}px)`, transform: `translateY(calc(var(--p) * ${D}px))` }}
         >
           <div className="relative" style={{ marginTop: SAFE }}>
-            <div className="relative flex items-center gap-2 px-3" style={{ height: ROW }}>
+            <div className="clear-clock [--pad:12px] relative flex items-center gap-2 px-3" style={{ height: ROW }}>
               <button
                 type="button"
                 onClick={() => (onBack ? onBack() : goBack(location, navigate))}
@@ -464,8 +474,9 @@ export default function AppProfileView({
       </header>
 
       <main
-        className="px-4 pt-4"
+        className="mx-auto px-4 pt-4"
         style={{
+          maxWidth: PAGE_MAX,
           // Tall enough that any tab can close the banner, and clear of the tab bar.
           minHeight: `calc(100dvh - ${SAFE} - ${C - R + T}px)`,
           paddingBottom: "calc(var(--app-tab-bar-height, 84px) + 24px)",

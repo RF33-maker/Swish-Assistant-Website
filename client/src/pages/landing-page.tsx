@@ -228,20 +228,33 @@ export default function LandingPage() {
       {/* The app is the user's own: who they follow, their next game, their
           leagues' tables and Feed come before everything else. */}
       {isNativeApp && <>
-        <FollowingSection />
-        <UpNextCard />
-        <YourLeaguesSection />
-        <FeedHighlights />
+        <div className="app-home-col">
+          <FollowingSection />
+        </div>
+        {/* An iPad on its side puts the Feed beside the next game, tables and scores (app-home-split). */}
+        <div className="app-home-col app-home-split">
+          <div>
+            <UpNextCard />
+            <YourLeaguesSection />
+          </div>
+          <div><FeedHighlights /></div>
+          <div className="px-5 md:px-8"><ScoresBlock /></div>
+        </div>
       </>}
 
       {/* data-story="scores": the scores and the performances — the hoop
           from the search bar hangs behind both as they scroll over it. */}
       <div data-story="scores">
-        <div className="max-w-7xl mx-auto w-full px-5 md:px-8">
-          <ScoresBlock />
-        </div>
+        {!isNativeApp && (
+          <div className="max-w-7xl mx-auto w-full px-5 md:px-8">
+            <ScoresBlock />
+          </div>
+        )}
 
-        <TrendingPerformanceSection preferred={isNativeApp ? followedLeagues : undefined} />
+        <TrendingPerformanceSection
+          preferred={isNativeApp ? followedLeagues : undefined}
+          headerClassName={isNativeApp ? "app-home-col px-5 md:px-8" : undefined}
+        />
       </div>
 
       {/* The app has league chips at the top and its own tabs; this is for the website. */}
@@ -251,12 +264,12 @@ export default function LandingPage() {
         </div>
       )}
 
-      <div data-story="news">
+      <div data-story="news" className={isNativeApp ? "app-home-col" : undefined}>
         <LatestNewsSection />
       </div>
 
       {/* Podcast, top players & socials; the app keeps the top players. */}
-      <div data-story="media">
+      <div data-story="media" className={isNativeApp ? "app-home-col" : undefined}>
       {!isNativeApp && <PodcastSection />}
       <TopPlayersSection />
       {/* Photographer of the Week, from the Media Spotlight schedule; app and site alike. */}

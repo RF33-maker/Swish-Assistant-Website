@@ -84,7 +84,7 @@ export default function AppStorylines({ storylines, loading, colors, teams, leag
     <section aria-labelledby="storylines-heading">
       <h2 id="storylines-heading" className="ch-section-title">Storylines</h2>
       {note && <p className="mt-1.5 text-[12px] text-[color:var(--ch-text-2)]">{note}</p>}
-      <div className="mt-4 grid gap-3">
+      <div className="mt-4 grid gap-3 pad:grid-cols-2">
         {shown.map((s) => {
           const card = s.card!;
           return (

@@ -132,7 +132,7 @@ export default function ScoresBlock() {
             </p>
           </div>
         ) : isNativeApp ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="app-home-scores grid grid-cols-1 pad:grid-cols-2 gap-3">
             {appGames.map((game, i) => (
               <Reveal key={`${tab}-${game.game_key}`} delay={i * 60}>
                 <ScoreGameCard game={game} kind={kind} isStarred={my.isMyTeam} withDay={kind === "upcoming"} />

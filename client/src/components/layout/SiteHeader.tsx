@@ -35,8 +35,9 @@ import { goBack, isTabRoot } from "@/lib/appHistory"
  * homepage uses it because it has its own, bigger search further down; every
  * other page keeps the search here for navigation.
  */
-export const SITE_RAIL_OFFSET =
-  "lg:pl-[var(--site-rail-w,64px)] lg:transition-[padding-left] lg:duration-[220ms] lg:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+export const SITE_RAIL_OFFSET = isNativeApp
+  ? "" // The app has its tab bar instead of the rail, on an iPad too.
+  : "lg:pl-[var(--site-rail-w,64px)] lg:transition-[padding-left] lg:duration-[220ms] lg:ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
 /** The collapsed rail's width in px, for code that lays out against it. */
 export const SITE_RAIL_COLLAPSED_PX = 64
 const SITE_RAIL_EXPANDED_PX = 240
@@ -86,7 +87,7 @@ export default function SiteHeader({
 
   return (
     <>
-      <aside
+      {!isNativeApp && <aside
         aria-label="Site navigation"
         style={{ width: railOpen ? SITE_RAIL_EXPANDED_PX : SITE_RAIL_COLLAPSED_PX }}
         onMouseEnter={() => openRail(RAIL_OPEN_DELAY_MS)}
@@ -118,7 +119,7 @@ export default function SiteHeader({
           </span>
         </button>
         <SiteNav layout="rail" expanded={railOpen} />
-      </aside>
+      </aside>}
 
       {/* In the app the header has no rule: its white runs on from the status
           bar and fades into the page (and the Home's orange glow) below. */}
@@ -135,7 +136,7 @@ export default function SiteHeader({
         {/* Fixed height on desktop so this bottom border meets the rail's logo
             row border in one continuous line. The rail row is 65px because its
             border is inside its box, while this one sits outside the 64px row. */}
-        <div className={`w-full flex items-center gap-3 md:gap-4 px-4 md:px-6 ${compact ? "pt-1 pb-0.5" : "py-3"} lg:py-0 lg:h-16`}>
+        <div className={`w-full flex items-center gap-3 md:gap-4 px-4 md:px-6 ${compact ? "pt-1 pb-0.5" : "py-3"} ${isNativeApp ? "" : "lg:py-0 lg:h-16"}`}>
           {hideSearch ? (
             <>
               {/* Mobile: balances the menu button so the logo sits dead centre. */}
@@ -168,7 +169,7 @@ export default function SiteHeader({
               </div>
               {/* With the logo on the left (a league page's Follow), the right side takes what it needs. */}
               {right ? (
-                <div className={`${logoLeft ? "" : "w-10"} flex-shrink-0 flex justify-end`}>{right}</div>
+                <div className={`${logoLeft ? "" : "w-10"} clock-shift flex-shrink-0 flex justify-end`}>{right}</div>
               ) : (
                 // Balances the back button so a centred logo stays centred.
                 showBack && !logoLeft && <span className="-mr-2 w-10 flex-shrink-0" aria-hidden="true" />

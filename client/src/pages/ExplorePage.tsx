@@ -106,7 +106,7 @@ function SwishPlusBanner() {
   return (
     <Link href={plusPath()} className="relative mt-4 block overflow-hidden rounded-[14px] bg-gradient-to-br from-orange-500 via-orange-600 to-orange-800 p-5 text-white active:scale-[0.99] transition-transform" data-testid="explore-plus">
       <span aria-hidden="true" className="pointer-events-none absolute -right-3 -top-10 select-none text-[150px] font-black leading-none text-white/10">+</span>
-      <div className="relative">
+      <div className="clear-clock-sm [--edge:36px] relative">
         <div className="flex items-center gap-2">
           <span className="ch-display uppercase font-bold tracking-tight leading-none text-[1.75rem]">Swish+</span>
           <ChevronRight className="ml-auto h-5 w-5 text-white/90" aria-hidden="true" />
@@ -154,9 +154,12 @@ export default function ExplorePage() {
   return (
     <div className={`${SITE_RAIL_OFFSET} sa-pro min-h-screen`}>
       <SiteHeader right={<AccountButton />} />
-      <main className={`max-w-2xl mx-auto px-4 ${isNativeApp ? "pt-0" : "pt-5"} pb-28`}>
+      <main className={`max-w-2xl padw:max-w-[1080px] mx-auto px-4 ${isNativeApp ? "pt-0" : "pt-5"} pb-28`}>
         <h1 className="sr-only">Explore</h1>
 
+        {/* Side by side on an iPad turned sideways: places on the left, yours on the right. */}
+        <div className="padw:grid padw:grid-cols-2 padw:gap-x-12">
+        <div>
         <SwishPlusBanner />
 
         <Section title="Around Swish">
@@ -189,6 +192,8 @@ export default function ExplorePage() {
           </Section>
         )}
 
+        </div>
+        <div className="padw:[&>section:first-child]:mt-4">
         <Section title="You">
           {user ? (
             <>
@@ -244,6 +249,8 @@ export default function ExplorePage() {
           <Row href="/cookies" icon={icon(Cookie)} label="Cookie policy" />
           {isNativeApp && usageConfigured && <Row href="/cookies#choices" icon={icon(ChartNoAxesColumn)} label="Share how I use Swish" detail="Turn this on or off." />}
         </Section>
+        </div>
+        </div>
       </main>
     </div>
   );
