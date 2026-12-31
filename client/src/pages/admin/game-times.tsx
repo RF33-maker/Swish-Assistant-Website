@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { authHeaders } from "@/lib/billingApi";
 import AdminPageShell, { AdminPageNotice } from "@/components/layout/AdminPageShell";
 import { BTN_GHOST, BTN_PRIMARY, ERROR, FIELD, HINT, Panel } from "@/components/layout/proUi";
+import FixtureCheckPanel from "@/components/admin/FixtureCheckPanel";
 
 /**
  * Admin: games whose listed time looks wrong, and a log of every time change.
@@ -118,9 +119,13 @@ export default function GameTimesAdminPage() {
   return (
     <AdminPageShell
       title={TITLE}
-      description="Games whose listed time disagrees with what the scorers' feed did. Nothing changes until you change it here, and every change is logged."
+      description="Fixtures that don't match the official schedule, and games whose listed time disagrees with what the scorers' feed did. Nothing changes until you change it here."
       width="max-w-5xl"
     >
+      <FixtureCheckPanel />
+
+      <div className="h-8" />
+
       {needsMigration && (
         <div className={`mb-4 flex items-start gap-2 ${ERROR}`} data-testid="game-times-migration">
           <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />

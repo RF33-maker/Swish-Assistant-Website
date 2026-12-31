@@ -1,8 +1,9 @@
 import { Trophy, Loader2, Filter, Search, ChevronDown, RefreshCw, AlertTriangle, ImagePlus, X, ChevronLeft, ChevronRight, RotateCcw, CameraOff, Check } from "lucide-react";
 import { PostQueueSection } from "@/components/social/PostQueueSection";
+import { LogoLayoutPicker } from "@/components/social/LogoLayoutPicker";
 import { PlayerPhotoControl } from "@/components/social/PlayerPhotoControl";
 import { BTN_GHOST, ERROR, FIELD, HINT, Panel, RangeField, SaveActions, SELECT_MENU } from "@/components/social/studioUi";
-import type { PerformanceRank, PlayerPerformanceV1Data } from "@/types/socialCards";
+import type { LogoLayout, PerformanceRank, PlayerPerformanceV1Data } from "@/types/socialCards";
 import { useRef, useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { trimLogo } from "@/lib/trimLogo";
@@ -503,6 +504,7 @@ export default function TopPerformancesStudio() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [performanceOffset, setPerformanceOffset] = useState(0);
   const [sponsorLogos, setSponsorLogos] = useState<SponsorLogo[]>([]);
+  const [logoLayout, setLogoLayout] = useState<LogoLayout>("all");
 
   // Preview state — generated once when a performance is selected.
   const [previewImgUrl, setPreviewImgUrl] = useState<string | null>(null);
@@ -1061,6 +1063,15 @@ export default function TopPerformancesStudio() {
     applySponsorLogos(next);
   };
 
+  /** Photo Overlay: where the added logos sit, on every card in the queue. */
+  const changeLogoLayout = (next: LogoLayout) => {
+    setLogoLayout(next);
+    setQueueCardCache((previous) =>
+      Object.fromEntries(Object.entries(previous).map(([id, card]) => [id, { ...card, logo_layout: next }])),
+    );
+    applyPhotoFraming({ logo_layout: next });
+  };
+
   const removeSponsorLogo = (id: string) => {
     applySponsorLogos(sponsorLogos.filter((logo) => logo.id !== id));
   };
@@ -1128,6 +1139,7 @@ export default function TopPerformancesStudio() {
     const brand = competition ? leagueBrandById.get(competition.brand_id) : undefined;
     const cardData = await buildPlayerPerformanceCardData(perf, competition, brand);
     cardData.sponsor_logo_urls = sponsorLogos.map((logo) => logo.url);
+    cardData.logo_layout = logoLayout;
     cardData.accent_hex = accentHex;
     return cardData;
   };
@@ -1617,7 +1629,11 @@ export default function TopPerformancesStudio() {
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-[13px] font-semibold text-[color:var(--ch-text)]">Sponsor logos</p>
-                      <p className={HINT}>Optional · up to 4 · included in preview and PNG</p>
+                      <p className={HINT}>
+                        {overlayTemplate && sponsorLogos.length === 0
+                          ? "Optional · up to 4 · add one to choose where it sits"
+                          : "Optional · up to 4 · included in preview and PNG"}
+                      </p>
                     </div>
                     {sponsorLogos.length < 4 && (
                       <label className={`${BTN_GHOST} flex-none cursor-pointer`}>
@@ -1677,6 +1693,11 @@ export default function TopPerformancesStudio() {
                           </button>
                         </div>
                       ))}
+                      {overlayTemplate ? (
+                        <LogoLayoutPicker value={logoLayout} onChange={changeLogoLayout} />
+                      ) : (
+                        <p className={HINT}>Pick a Photo Overlay template to choose where these logos sit.</p>
+                      )}
                     </div>
                   )}
                 </div>

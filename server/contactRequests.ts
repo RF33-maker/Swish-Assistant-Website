@@ -21,7 +21,7 @@ type Topic = (typeof TOPICS)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const NOTIFY_TO = process.env.ADMIN_NOTIFY_EMAIL || "automatedathleteswa@gmail.com";
+export const NOTIFY_TO = process.env.ADMIN_NOTIFY_EMAIL || "automatedathleteswa@gmail.com";
 const SITE_URL = (process.env.SITE_URL || "https://swishassistant.com").replace(/\/$/, "");
 
 const SUBJECTS: Record<Topic, string> = {
