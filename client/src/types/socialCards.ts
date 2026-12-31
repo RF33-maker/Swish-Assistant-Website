@@ -1,3 +1,5 @@
+export type LogoLayout = "all" | "bottom" | "above" | "top" | "inside";
+
 export type PlayerPerformanceV1Data = {
   player_name: string;
   team_name: string;
@@ -32,6 +34,8 @@ export type PlayerPerformanceV1Data = {
   league_name?: string;
   league_logo_url?: string;
   sponsor_logo_urls?: string[];
+  /** Photo Overlay: where sponsor_logo_urls sit. Anything but "all" shows them without the Swish, StatsThread, team and league marks. */
+  logo_layout?: LogoLayout;
   /** Background-removed photo, when the player has one; the canvas styles stand it in front of the type. */
   cutout_photo_url?: string;
   /** "photo" uses the game photo even when a cut-out exists. */
