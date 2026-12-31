@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link } from "wouter";
 import {
   Bell, Camera, ChartNoAxesColumn, CircleUserRound, ChevronRight, Clock3, Cookie, Crosshair, CreditCard, FileText, Gauge, Instagram, Landmark, LayoutDashboard, Inbox, ListChecks, Mail,
-  MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Sparkles, Trophy, UserCheck, UserRound, Users,
+  MessageSquareWarning, Newspaper, Share2, ShieldCheck, Signpost, SlidersHorizontal, Sparkles, Trophy, UserCheck, UserRound, Users, Rss,
 } from "lucide-react";
 import { usageConfigured } from "@/lib/usageConsent";
 import { clubDisplayName } from "@shared/teamIdentity";
@@ -227,6 +227,7 @@ export default function ExplorePage() {
             <Row href="/social-tools" icon={icon(Share2)} label="Swish Social" />
             <Row href="/admin/player-claims" icon={icon(UserCheck)} label="Player claims" badge={<Count n={pendingClaims} label="pending" />} />
             <Row href="/admin/feed-comments" icon={icon(MessageSquareWarning)} label="Comments" badge={<Count n={heldComments} label="waiting" />} />
+            <Row href="/admin/league-news" icon={icon(Rss)} label="League news" />
             <Row href="/admin/coach-access" icon={icon(CreditCard)} label="Coach access" />
             <Row href="/admin/game-times" icon={icon(Clock3)} label="Game times" />
           </Section>

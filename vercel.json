@@ -5,6 +5,7 @@
   "crons": [
     { "path": "/api/cron/nbl-scores", "schedule": "0 21 * * 6,0" },
     { "path": "/api/cron/national-cup", "schedule": "30 22 * * *" },
+    { "path": "/api/cron/league-news", "schedule": "7,37 * * * *" },
     { "path": "/api/cron/fixture-check", "schedule": "0 8 * * *" },
     { "path": "/api/cron/weekend-reports", "schedule": "0 7 * * 1,4" },
     { "path": "/api/cron/coach-access", "schedule": "0 3 * * *" },
